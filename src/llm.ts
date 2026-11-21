@@ -1,19 +1,24 @@
 import "dotenv/config";
 import OpenAI from "openai";
 
-const baseURL = process.env.LLM_BASE_URL;
-const model = process.env.LLM_MODEL;
+function requiredEnv(name: string): string {
+  const value = process.env[name];
 
-if (!baseURL || !model) {
-  throw new Error("Missing LLM_BASE_URL or LLM_MODEL in .env");
+  if (!value) {
+    throw new Error(`Missing environment variable: ${name}`);
+  }
+
+  return value;
 }
 
-const client = new OpenAI({
-  baseURL,
+export const client = new OpenAI({
+  baseURL: requiredEnv("LLM_BASE_URL"),
   apiKey: process.env.LLM_API_KEY ?? "ollama",
   timeout: 180_000,
   maxRetries: 0,
 });
+
+const model = requiredEnv("LLM_MODEL");
 
 export async function askLLM(
   messages: OpenAI.Chat.ChatCompletionMessageParam[]
@@ -26,11 +31,13 @@ export async function askLLM(
     const response = await client.chat.completions.create({
       model,
       messages,
-      stream: false,
     });
 
     console.log(
-      `[Forge] Response received in ${((Date.now() - startTime) / 1000).toFixed(1)}s`
+      `[Forge] Response received in ${(
+        (Date.now() - startTime) /
+        1000
+      ).toFixed(1)}s`
     );
 
     return response.choices[0]?.message;

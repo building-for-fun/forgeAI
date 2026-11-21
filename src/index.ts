@@ -1,16 +1,13 @@
-import { askLLM } from "./llm";
+import { runAgent } from "./agent";
 
 async function main() {
-  console.log("Forge is starting...");
+  console.log("Forge is starting...\n");
 
-  const response = await askLLM([
-    {
-      role: "user",
-      content: "Explain what an AI coding agent is in 3 sentences.",
-    },
-  ]);
+  const response = await runAgent(
+    "Read package.json and tell me the project name and version."
+  );
 
-  console.log("\nResponse from AI:\n");
+  console.log("\nForge:\n");
   console.log(response);
 }
 
