@@ -1,10 +1,13 @@
+
 import { runAgent } from "./agent";
 
 async function main() {
   console.log("Forge is starting...\n");
 
   const response = await runAgent(
-    "Read package.json and tell me the project name and version."
+    "Inspect package.json, src/index.ts, and src/llm.ts. " +
+    "Explain how this project is structured and how " +
+    "the local LLM integration works."
   );
 
   console.log("\nForge:\n");

@@ -18,7 +18,7 @@ export const client = new OpenAI({
   maxRetries: 0,
 });
 
-const model = requiredEnv("LLM_MODEL");
+export const model = requiredEnv("LLM_MODEL");
 
 export async function askLLM(
   messages: OpenAI.Chat.ChatCompletionMessageParam[]

@@ -1,105 +1,127 @@
 
-import OpenAI from "openai";
-import { client } from "./llm";
+import type OpenAI from "openai";
+import { client, model } from "./llm";
 import { readFileTool } from "./tools/read-file";
 
-const readFileDefinition: OpenAI.Chat.ChatCompletionTool = {
-  type: "function",
-  function: {
-    name: "read_file",
-    description:
-      "Read a UTF-8 text file from the current project.",
-    parameters: {
-      type: "object",
-      properties: {
-        path: {
-          type: "string",
-          description:
-            "Relative file path, such as package.json",
+const MAX_ITERATIONS = 5;
+
+const tools: OpenAI.Chat.ChatCompletionTool[] = [
+  {
+    type: "function",
+    function: {
+      name: "read_file",
+      description: "Read a UTF-8 file inside the current project.",
+      parameters: {
+        type: "object",
+        properties: {
+          path: {
+            type: "string",
+            description: "Relative file path, e.g. src/index.ts",
+          },
         },
+        required: ["path"],
+        additionalProperties: false,
       },
-      required: ["path"],
-      additionalProperties: false,
     },
   },
-};
+];
 
-export async function runAgent(task: string) {
+async function executeTool(
+  name: string,
+  argsJSON: string
+): Promise<string> {
+  try {
+    const args: unknown = JSON.parse(argsJSON);
+
+    if (name !== "read_file") {
+      throw new Error(`Unknown tool: ${name}`);
+    }
+
+    if (
+      !args ||
+      typeof args !== "object" ||
+      !("path" in args) ||
+      typeof args.path !== "string"
+    ) {
+      throw new Error("Invalid read_file arguments");
+    }
+
+    console.log(`[Forge] Reading: ${args.path}`);
+
+    return await readFileTool(args.path);
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : String(error);
+
+    console.error(`[Forge] Tool error: ${message}`);
+    return `Tool error: ${message}`;
+  }
+}
+
+export async function runAgent(task: string): Promise<string> {
   const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+    {
+      role: "system",
+      content:
+        "You are Forge, a coding agent. Use tools to inspect files " +
+        "when needed. Never invent file contents. " +
+        "When you have enough information, answer the user.",
+    },
     {
       role: "user",
       content: task,
     },
   ];
 
-  console.log("[Forge] Asking LLM...");
+  for (let iteration = 1; iteration <= MAX_ITERATIONS; iteration++) {
+    console.log(
+      `\n[Forge] Iteration ${iteration}/${MAX_ITERATIONS}`
+    );
 
-  const response = await client.chat.completions.create({
-    model: process.env.LLM_MODEL!,
-    messages,
-    tools: [readFileDefinition],
-    tool_choice: "auto",
-  });
+    const response = await client.chat.completions.create({
+      model,
+      messages,
+      tools,
+      tool_choice: "auto",
+    });
 
-  const message = response.choices[0]?.message;
+    const message = response.choices[0]?.message;
 
-  if (!message) {
-    throw new Error("No response from model");
-  }
-
-  if (!message.tool_calls?.length) {
-    return message.content;
-  }
-
-  messages.push(message);
-
-  for (const call of message.tool_calls) {
-    if (call.type !== "function") {
-      continue;
+    if (!message) {
+      throw new Error("Model returned no message");
     }
 
-    let result: string;
+    messages.push(message);
 
-    try {
-      if (call.function.name !== "read_file") {
-        throw new Error("Unknown tool");
+    if (!message.tool_calls?.length) {
+      console.log("[Forge] Task completed.");
+      return message.content ?? "";
+    }
+
+    for (const call of message.tool_calls) {
+      if (call.type !== "function") {
+        continue;
       }
 
-      const args: unknown = JSON.parse(
+      console.log(
+        `[Forge] Tool requested: ${call.function.name}`
+      );
+
+      const result = await executeTool(
+        call.function.name,
         call.function.arguments
       );
 
-      if (
-        !args ||
-        typeof args !== "object" ||
-        !("path" in args) ||
-        typeof args.path !== "string"
-      ) {
-        throw new Error("Invalid read_file arguments");
-      }
-
-      console.log(`[Forge] Reading: ${args.path}`);
-
-      result = await readFileTool(args.path);
-    } catch (error) {
-      result =
-        error instanceof Error ? error.message : String(error);
+      messages.push({
+        role: "tool",
+        tool_call_id: call.id,
+        content: result,
+      });
     }
-
-    messages.push({
-      role: "tool",
-      tool_call_id: call.id,
-      content: result,
-    });
   }
 
-  console.log("[Forge] Sending tool results to LLM...");
-
-  const finalResponse = await client.chat.completions.create({
-    model: process.env.LLM_MODEL!,
-    messages,
-    tool_choice: "none",
-  });
-
-  return finalResponse.choices[0]?.message.content;
+  return (
+    `Forge stopped after ${MAX_ITERATIONS} iterations ` +
+    `without producing a final answer.`
+  );
 }
