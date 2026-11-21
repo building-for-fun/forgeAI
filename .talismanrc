@@ -1,0 +1,4 @@
+fileignoreconfig:
+- filename: .env.sample
+  checksum: 9543fa8dc59c124b088d389fae0c2735275b1dd6fe457e7a21e714c177fc9633
+version: ""
