@@ -5,9 +5,10 @@ async function main() {
   console.log("Forge is starting...\n");
 
 const response = await runAgent(
-  "Check the Git repository status and inspect any " +
-  "unstaged changes. Summarize which files changed " +
-  "and what those changes do. Do not modify anything."
+  "Check the Git status, then create src/greet.ts " +
+  "exporting a function greet(name: string) " +
+  "that returns a greeting. " +
+  "Do not modify any existing files."
 );
 
   console.log("\nForge:\n");
