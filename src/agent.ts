@@ -1,8 +1,8 @@
-
 import type OpenAI from "openai";
 import { client, model } from "./llm";
 import { readFileTool } from "./tools/read-file";
 import { listFilesTool } from "./tools/list-files";
+import { searchFilesTool } from "./tools/search-files";
 
 const MAX_ITERATIONS = 5;
 
@@ -25,34 +25,54 @@ const tools: OpenAI.Chat.ChatCompletionTool[] = [
       },
     },
   },
-{
-  type: "function",
-  function: {
-    name: "list_files",
-    description:
-      "List files recursively in a project directory. " +
-      "Use this when you need to discover filenames.",
-    parameters: {
-      type: "object",
-      properties: {
-        directory: {
-          type: "string",
-          description:
-            "Relative directory path, such as src or .",
+  {
+    type: "function",
+    function: {
+      name: "list_files",
+      description:
+        "List files recursively in a project directory. " +
+        "Use this when you need to discover filenames.",
+      parameters: {
+        type: "object",
+        properties: {
+          directory: {
+            type: "string",
+            description: "Relative directory path, such as src or .",
+          },
         },
+        required: ["directory"],
+        additionalProperties: false,
       },
-      required: ["directory"],
-      additionalProperties: false,
     },
   },
-}
+  {
+    type: "function",
+    function: {
+      name: "search_files",
+      description:
+        "Search project files for an exact text pattern. " +
+        "Returns matching filenames, line numbers, and text. " +
+        "Use this to locate functions, classes, imports, or variables.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: {
+            type: "string",
+            description: "Exact text to search for, e.g. new OpenAI",
+          },
+          directory: {
+            type: "string",
+            description: "Relative directory to search, e.g. src or .",
+          },
+        },
+        required: ["query"],
+        additionalProperties: false,
+      },
+    },
+  },
 ];
 
-
-async function executeTool(
-  name: string,
-  argsJSON: string
-): Promise<string> {
+async function executeTool(name: string, argsJSON: string): Promise<string> {
   try {
     const args: unknown = JSON.parse(argsJSON);
 
@@ -70,10 +90,7 @@ async function executeTool(
     }
 
     if (name === "list_files") {
-      if (
-        !("directory" in args) ||
-        typeof args.directory !== "string"
-      ) {
+      if (!("directory" in args) || typeof args.directory !== "string") {
         throw new Error("Invalid list_files arguments");
       }
 
@@ -81,10 +98,24 @@ async function executeTool(
       return await listFilesTool(args.directory);
     }
 
+    if (name === "search_files") {
+      if (!("query" in args) || typeof args.query !== "string") {
+        throw new Error("Invalid search_files query");
+      }
+
+      const directory =
+        "directory" in args && typeof args.directory === "string"
+          ? args.directory
+          : ".";
+
+      console.log(`[Forge] Searching for "${args.query}" in ${directory}`);
+
+      return await searchFilesTool(args.query, directory);
+    }
+
     throw new Error(`Unknown tool: ${name}`);
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : String(error);
+    const message = error instanceof Error ? error.message : String(error);
 
     console.error(`[Forge] Tool error: ${message}`);
     return `Tool error: ${message}`;
@@ -107,9 +138,7 @@ export async function runAgent(task: string): Promise<string> {
   ];
 
   for (let iteration = 1; iteration <= MAX_ITERATIONS; iteration++) {
-    console.log(
-      `\n[Forge] Iteration ${iteration}/${MAX_ITERATIONS}`
-    );
+    console.log(`\n[Forge] Iteration ${iteration}/${MAX_ITERATIONS}`);
 
     const response = await client.chat.completions.create({
       model,
@@ -136,13 +165,11 @@ export async function runAgent(task: string): Promise<string> {
         continue;
       }
 
-      console.log(
-        `[Forge] Tool requested: ${call.function.name}`
-      );
+      console.log(`[Forge] Tool requested: ${call.function.name}`);
 
       const result = await executeTool(
         call.function.name,
-        call.function.arguments
+        call.function.arguments,
       );
 
       messages.push({
