@@ -5,9 +5,10 @@ async function main() {
   console.log("Forge is starting...\n");
 
   const response = await runAgent(
-    "Find where the OpenAI client is initialized in this " +
-    "project. Search the source code, read the relevant file, " +
-    "and explain how the client is configured."
+    "Check the current Git repository status. " +
+    "Tell me which branch I'm on, whether there are " +
+    "uncommitted changes, and which files are affected. " +
+    "Do not modify anything."
   );
 
   console.log("\nForge:\n");

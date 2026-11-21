@@ -3,6 +3,7 @@ import { client, model } from "./llm";
 import { readFileTool } from "./tools/read-file";
 import { listFilesTool } from "./tools/list-files";
 import { searchFilesTool } from "./tools/search-files";
+import { gitStatusTool } from "./tools/git-status";
 
 const MAX_ITERATIONS = 5;
 
@@ -70,6 +71,24 @@ const tools: OpenAI.Chat.ChatCompletionTool[] = [
       },
     },
   },
+
+{
+  type: "function",
+  function: {
+    name: "git_status",
+    description:
+      "Inspect the current Git repository. Returns the repository " +
+      "root, current branch, HEAD commit, and working-tree changes. " +
+      "Use this before planning code modifications.",
+    parameters: {
+      type: "object",
+      properties: {},
+      required: [],
+      additionalProperties: false,
+    },
+  },
+}
+
 ];
 
 async function executeTool(name: string, argsJSON: string): Promise<string> {
@@ -112,7 +131,10 @@ async function executeTool(name: string, argsJSON: string): Promise<string> {
 
       return await searchFilesTool(args.query, directory);
     }
-
+if (name === "git_status") {
+  console.log("[Forge] Checking Git status");
+  return await gitStatusTool();
+}
     throw new Error(`Unknown tool: ${name}`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
