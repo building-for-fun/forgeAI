@@ -5,9 +5,8 @@ async function main() {
   console.log("Forge is starting...\n");
 
   const response = await runAgent(
-    "Inspect package.json, src/index.ts, and src/llm.ts. " +
-    "Explain how this project is structured and how " +
-    "the local LLM integration works."
+    "Explore the src directory, identify the application " +
+    "entry point, read that file, and explain what it does."
   );
 
   console.log("\nForge:\n");

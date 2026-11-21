@@ -2,6 +2,7 @@
 import type OpenAI from "openai";
 import { client, model } from "./llm";
 import { readFileTool } from "./tools/read-file";
+import { listFilesTool } from "./tools/list-files";
 
 const MAX_ITERATIONS = 5;
 
@@ -24,7 +25,29 @@ const tools: OpenAI.Chat.ChatCompletionTool[] = [
       },
     },
   },
+{
+  type: "function",
+  function: {
+    name: "list_files",
+    description:
+      "List files recursively in a project directory. " +
+      "Use this when you need to discover filenames.",
+    parameters: {
+      type: "object",
+      properties: {
+        directory: {
+          type: "string",
+          description:
+            "Relative directory path, such as src or .",
+        },
+      },
+      required: ["directory"],
+      additionalProperties: false,
+    },
+  },
+}
 ];
+
 
 async function executeTool(
   name: string,
@@ -33,22 +56,32 @@ async function executeTool(
   try {
     const args: unknown = JSON.parse(argsJSON);
 
-    if (name !== "read_file") {
-      throw new Error(`Unknown tool: ${name}`);
+    if (!args || typeof args !== "object") {
+      throw new Error("Invalid tool arguments");
     }
 
-    if (
-      !args ||
-      typeof args !== "object" ||
-      !("path" in args) ||
-      typeof args.path !== "string"
-    ) {
-      throw new Error("Invalid read_file arguments");
+    if (name === "read_file") {
+      if (!("path" in args) || typeof args.path !== "string") {
+        throw new Error("Invalid read_file arguments");
+      }
+
+      console.log(`[Forge] Reading: ${args.path}`);
+      return await readFileTool(args.path);
     }
 
-    console.log(`[Forge] Reading: ${args.path}`);
+    if (name === "list_files") {
+      if (
+        !("directory" in args) ||
+        typeof args.directory !== "string"
+      ) {
+        throw new Error("Invalid list_files arguments");
+      }
 
-    return await readFileTool(args.path);
+      console.log(`[Forge] Listing: ${args.directory}`);
+      return await listFilesTool(args.directory);
+    }
+
+    throw new Error(`Unknown tool: ${name}`);
   } catch (error) {
     const message =
       error instanceof Error ? error.message : String(error);
