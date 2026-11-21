@@ -4,12 +4,11 @@ import { runAgent } from "./agent";
 async function main() {
   console.log("Forge is starting...\n");
 
-  const response = await runAgent(
-    "Check the current Git repository status. " +
-    "Tell me which branch I'm on, whether there are " +
-    "uncommitted changes, and which files are affected. " +
-    "Do not modify anything."
-  );
+const response = await runAgent(
+  "Check the Git repository status and inspect any " +
+  "unstaged changes. Summarize which files changed " +
+  "and what those changes do. Do not modify anything."
+);
 
   console.log("\nForge:\n");
   console.log(response);

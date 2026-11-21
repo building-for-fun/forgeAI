@@ -4,6 +4,7 @@ import { readFileTool } from "./tools/read-file";
 import { listFilesTool } from "./tools/list-files";
 import { searchFilesTool } from "./tools/search-files";
 import { gitStatusTool } from "./tools/git-status";
+import { gitDiffTool } from "./tools/git-diff";
 
 const MAX_ITERATIONS = 5;
 
@@ -71,7 +72,6 @@ const tools: OpenAI.Chat.ChatCompletionTool[] = [
       },
     },
   },
-
 {
   type: "function",
   function: {
@@ -84,6 +84,28 @@ const tools: OpenAI.Chat.ChatCompletionTool[] = [
       type: "object",
       properties: {},
       required: [],
+      additionalProperties: false,
+    },
+  },
+},
+
+{
+  type: "function",
+  function: {
+    name: "git_diff",
+    description:
+      "Inspect staged or unstaged Git changes. " +
+      "Use this to understand existing modifications before editing.",
+    parameters: {
+      type: "object",
+      properties: {
+        mode: {
+          type: "string",
+          enum: ["staged", "unstaged"],
+          description: "Which changes to inspect",
+        },
+      },
+      required: ["mode"],
       additionalProperties: false,
     },
   },
@@ -134,6 +156,19 @@ async function executeTool(name: string, argsJSON: string): Promise<string> {
 if (name === "git_status") {
   console.log("[Forge] Checking Git status");
   return await gitStatusTool();
+}
+
+if (name === "git_diff") {
+  if (
+    !("mode" in args) ||
+    (args.mode !== "staged" && args.mode !== "unstaged")
+  ) {
+    throw new Error("Invalid git_diff mode");
+  }
+
+  console.log(`[Forge] Inspecting ${args.mode} changes`);
+
+  return await gitDiffTool(args.mode);
 }
     throw new Error(`Unknown tool: ${name}`);
   } catch (error) {
