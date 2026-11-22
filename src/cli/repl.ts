@@ -1,12 +1,14 @@
 
-import { runAgent } from "../agent";
+import { createAgentSession } from "../agent";
 import { terminal } from "./terminal";
 
-function showHelp(): void {
+export function showHelp(): void {
   console.log(`
 Forge commands:
 
   /help      Show this help
+  /clear     Clear conversation history
+  /status    Show current session status
   /exit      Exit Forge
   /quit      Exit Forge
 
@@ -15,6 +17,8 @@ Type any other message to ask Forge to work on a task.
 }
 
 export async function startREPL(): Promise<void> {
+  const session = createAgentSession();
+
   console.log("\n⚒ Forge Interactive");
   console.log("Type /help for commands, /exit to quit.\n");
 
@@ -40,13 +44,28 @@ export async function startREPL(): Promise<void> {
       continue;
     }
 
+    if (prompt === "/clear") {
+      session.clear();
+      console.log("Conversation cleared.\n");
+      continue;
+    }
+
+    if (prompt === "/status") {
+      console.log(
+        `\nModel: forge-fast\n` +
+        `Completed turns: ${session.getTurnCount()}\n` +
+        `History: in memory (not persisted)\n`
+      );
+      continue;
+    }
+
     if (prompt.startsWith("/")) {
       console.log(`Unknown command: ${prompt}`);
       continue;
     }
 
     try {
-      const response = await runAgent(prompt);
+      const response = await session.send(prompt);
 
       console.log(`\nForge:\n${response}\n`);
     } catch (error) {
@@ -56,5 +75,3 @@ export async function startREPL(): Promise<void> {
 
   console.log("\nGoodbye from Forge.");
 }
-
-export { showHelp };

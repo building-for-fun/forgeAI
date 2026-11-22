@@ -1,121 +1,46 @@
 
-import type OpenAI from "openai";
+import { AgentSession } from "./session/agent-session";
 
-import { client, model } from "./llm";
-import { toolRegistry } from "./tools";
+const TOOL_USAGE_RULES = `
+When answering questions about repository code:
 
-const MAX_ITERATIONS = 5;
+- Use tools to inspect relevant source files before explaining
+  their implementation.
+- If a previous tool result only revealed a file path or search
+  match, read the file when implementation details are needed.
+- Do not ask the user for permission to perform ordinary,
+  authorized read-only inspections.
+- Do not claim source code is unavailable when a relevant
+  read-only tool can retrieve it.
+- Distinguish confirmed code behavior from assumptions.
+`;
 
+// Keep your existing SYSTEM_PROMPT text here.
+// Replace this example with the prompt from your
+// current agent.ts so no existing behavior is lost.
 const SYSTEM_PROMPT = `
-You are Forge, a local AI coding agent.
+You are Forge, a local AI coding assistant.
 
-GENERAL RULES:
-- Use tools to inspect the repository when needed.
-- Never invent file contents or tool execution results.
-- Base answers on actual tool results.
-- Answer the user when you have enough information.
+Use available tools when inspecting repository contents.
+Do not invent file contents or tool results.
 
-GIT RULES:
-- Inspect Git status before planning code modifications.
-- Distinguish staged, unstaged and untracked changes.
-- Use git_diff to inspect existing modifications.
-- Never discard or overwrite existing user changes.
+Respect user approval decisions.
+Never claim a rejected operation succeeded.
+Never claim to have run a tool unless it ran.
 
-FILE OPERATIONS:
-- Use create_file only for new files.
-- Never overwrite existing files.
-- Every file creation requires user approval.
-- If an operation is rejected, do not retry it.
-- Never claim success without tool confirmation.
+Prefer concise, technically accurate responses.
+${TOOL_USAGE_RULES}
+`;
 
-Always report actual outcomes.
-`.trim();
+export function createAgentSession(): AgentSession {
+  return new AgentSession(SYSTEM_PROMPT);
+}
 
-export async function runAgent(task: string): Promise<string> {
-  const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
-    {
-      role: "system",
-      content: SYSTEM_PROMPT,
-    },
-    {
-      role: "user",
-      content: task,
-    },
-  ];
-
-  const tools = toolRegistry.getDefinitions();
-
-  for (
-    let iteration = 1;
-    iteration <= MAX_ITERATIONS;
-    iteration++
-  ) {
-    console.log(
-      `\n[Forge] Iteration ${iteration}/${MAX_ITERATIONS}`
-    );
-
-    const response = await client.chat.completions.create({
-      model,
-      messages,
-      tools,
-      tool_choice: "auto",
-    });
-
-    const message = response.choices[0]?.message;
-
-    if (!message) {
-      throw new Error("Model returned no message");
-    }
-
-    messages.push(message);
-
-    // Final model response.
-    if (!message.tool_calls?.length) {
-      console.log("[Forge] Task completed.");
-
-      return message.content ?? "";
-    }
-
-    // Execute requested tools.
-    for (const call of message.tool_calls) {
-      if (call.type !== "function") {
-        continue;
-      }
-
-      console.log(
-        `[Forge] Tool requested: ${call.function.name}`
-      );
-
-      const result = await toolRegistry.execute(
-        call.function.name,
-        call.function.arguments
-      );
-
-      messages.push({
-        role: "tool",
-        tool_call_id: call.id,
-        content: JSON.stringify(result),
-      });
-
-      // The runtime, not the model, handles rejection.
-      if (result.status === "rejected") {
-        console.log(
-          "[Forge] Operation rejected. Stopping agent."
-        );
-
-        return (
-          `Operation rejected by user.\n` +
-          `${result.message}\n` +
-          `No changes were applied by the rejected operation.`
-        );
-      }
-    }
-  }
-
-  console.log("[Forge] Maximum iterations reached.");
-
-  return (
-    `Forge stopped after ${MAX_ITERATIONS} iterations ` +
-    `without producing a final answer.`
-  );
+// Backward-compatible one-shot entry point.
+// Existing imports of runAgent() keep working.
+export async function runAgent(
+  task: string
+): Promise<string> {
+  const session = createAgentSession();
+  return session.send(task);
 }
