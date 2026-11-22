@@ -1,8 +1,15 @@
 
-import { writeFile, lstat, realpath } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
-import { createInterface } from "node:readline/promises";
-import { stdin, stdout } from "node:process";
+import {
+  lstat,
+  realpath,
+  writeFile,
+} from "node:fs/promises";
+import {
+  isAbsolute,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 
 const MAX_CONTENT_BYTES = 16 * 1024;
 
@@ -48,7 +55,7 @@ export async function createFileTool(
   }
 
   // Every parent directory must already exist.
-  // Reject symlinks, even if they point inside the project.
+  // Symlinked parent directories are rejected.
   let current = root;
 
   for (const part of parts.slice(0, -1)) {
@@ -72,54 +79,8 @@ export async function createFileTool(
     throw new Error("Parent escapes the project");
   }
 
-  // Refuse any existing file, including symlinks.
-  try {
-    await lstat(target);
-    throw new Error(`File already exists: ${rel}`);
-  } catch (error) {
-    if (
-      (error as NodeJS.ErrnoException).code !== "ENOENT"
-    ) {
-      throw error;
-    }
-  }
-
-  if (!stdin.isTTY || !stdout.isTTY) {
-    return "Rejected: interactive approval is unavailable";
-  }
-
-  const lines = content.split("\n");
-
-  console.log(`\n[Forge] Proposed new file: ${rel}\n`);
-  console.log("--- /dev/null");
-  console.log(`+++ b/${rel}`);
-  console.log("@@ New file @@");
-
-  for (const line of lines) {
-    console.log(`+${line}`);
-  }
-
-  const rl = createInterface({
-    input: stdin,
-    output: stdout,
-  });
-
-  let answer: string;
-
-  try {
-    answer = await rl.question(
-      "\nApply this change? Type yes to approve: "
-    );
-  } finally {
-    rl.close();
-  }
-
-  if (answer.trim().toLowerCase() !== "yes") {
-    return `Rejected by user: ${rel}. Do not retry.`;
-  }
-
-  // wx = exclusive creation.
-  // Fails if the file appeared while approval was pending.
+  // Exclusive creation refuses existing files,
+  // including an existing symlink at the target.
   await writeFile(target, content, {
     encoding: "utf8",
     flag: "wx",

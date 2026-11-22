@@ -1,16 +1,13 @@
 
 import { z } from "zod";
-import {
-  defineTool,
-  success,
-  rejected,
-} from "../types";
+
+import { defineTool, success } from "../types";
 import { createFileTool } from "./create-file";
 
 export const createFile = defineTool({
   name: "create_file",
   description:
-    "Propose creating a new file. " +
+    "Create a new file inside the repository. " +
     "Requires explicit user approval. " +
     "Never overwrites existing files.",
   access: "write",
@@ -19,29 +16,24 @@ export const createFile = defineTool({
     path: z.string().min(1).describe(
       "Relative path of the new file"
     ),
-    content: z.string().max(16_384).describe(
+    content: z.string().describe(
       "Complete UTF-8 content of the new file"
     ),
   }),
 
+  preview({ path, content }) {
+    return [
+      `Proposed new file: ${path}`,
+      "",
+      "--- /dev/null",
+      `+++ b/${path}`,
+      "@@ New file @@",
+      ...content.split("\n").map((line) => `+${line}`),
+    ].join("\n");
+  },
+
   async execute({ path, content }) {
-    console.log(
-      `[Forge] Requesting approval to create ${path}`
-    );
-
     const result = await createFileTool(path, content);
-
-    if (
-      result.startsWith("Rejected by user:") ||
-      result.startsWith("Rejected:")
-    ) {
-      return rejected(result);
-    }
-
-    if (!result.startsWith("Successfully created ")) {
-      throw new Error(`Unexpected create_file result: ${result}`);
-    }
-
     return success(result);
   },
 });

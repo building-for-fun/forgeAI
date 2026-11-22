@@ -15,7 +15,11 @@ export interface ForgeTool {
   name: string;
   access: ToolAccess;
   definition: OpenAI.Chat.ChatCompletionTool;
+
+  validate(input: unknown): ToolResult | null;
   run(input: unknown): Promise<ToolResult>;
+
+  preview?: (input: unknown) => string;
 }
 
 export function success(message: string): ToolResult {
@@ -36,6 +40,7 @@ type ToolConfig<T extends z.ZodObject<z.ZodRawShape>> = {
   access: ToolAccess;
   schema: T;
   execute(args: z.output<T>): Promise<ToolResult>;
+  preview?: (args: z.output<T>) => string;
 };
 
 export function defineTool<
@@ -44,6 +49,23 @@ export function defineTool<
   const parameters = z.toJSONSchema(config.schema, {
     target: "draft-7",
   });
+
+  function parse(input: unknown) {
+    return config.schema.safeParse(input);
+  }
+
+  function validationError(
+    error: z.ZodError
+  ): ToolResult {
+    const details = error.issues
+      .map((issue) => {
+        const path = issue.path.join(".") || "arguments";
+        return `${path}: ${issue.message}`;
+      })
+      .join("; ");
+
+    return failure(`Invalid tool arguments: ${details}`);
+  }
 
   return {
     name: config.name,
@@ -58,18 +80,33 @@ export function defineTool<
       },
     },
 
-    async run(input: unknown): Promise<ToolResult> {
-      const result = config.schema.safeParse(input);
+    validate(input) {
+      const result = parse(input);
 
       if (!result.success) {
-        const details = result.error.issues
-          .map((issue) => {
-            const path = issue.path.join(".") || "arguments";
-            return `${path}: ${issue.message}`;
-          })
-          .join("; ");
+        return validationError(result.error);
+      }
 
-        return failure(`Invalid tool arguments: ${details}`);
+      return null;
+    },
+
+    preview: config.preview
+      ? (input) => {
+          const result = parse(input);
+
+          if (!result.success) {
+            throw new Error("Cannot preview invalid arguments");
+          }
+
+          return config.preview!(result.data);
+        }
+      : undefined,
+
+    async run(input) {
+      const result = parse(input);
+
+      if (!result.success) {
+        return validationError(result.error);
       }
 
       return config.execute(result.data);
