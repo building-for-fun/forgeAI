@@ -1,20 +1,49 @@
-import { runAgent } from "./agent";
 
-async function main() {
+import { runAgent } from "./agent";
+import { startREPL, showHelp } from "./cli/repl";
+import { terminal } from "./cli/terminal";
+
+async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+
+  if (
+    args.length === 1 &&
+    (args[0] === "--help" || args[0] === "-h")
+  ) {
+    showHelp();
+    console.log(
+      "Usage:\n" +
+      '  forge "your prompt"\n' +
+      "  forge\n"
+    );
+    return;
+  }
+
   console.log("Forge is starting...\n");
 
-  const response = await runAgent(
-    "Check the Git repository status, then search for where " +
-    "the ToolRegistry class is implemented. Read that file " +
-    "and explain how tools are registered and executed. " +
-    "Do not modify any files."
-  );
+  if (args.length === 0) {
+    await startREPL();
+    return;
+  }
 
-  console.log("\nForge:\n");
-  console.log(response);
+  const prompt = args.join(" ").trim();
+
+  if (!prompt) {
+    console.error("Please provide a non-empty prompt.");
+    process.exitCode = 1;
+    return;
+  }
+
+  const response = await runAgent(prompt);
+
+  console.log(`\nForge:\n${response}`);
 }
 
-main().catch((error) => {
-  console.error("Forge failed:", error);
-  process.exit(1);
-});
+main()
+  .catch((error) => {
+    console.error("[Forge] Fatal error:", error);
+    process.exitCode = 1;
+  })
+  .finally(() => {
+    terminal.close();
+  });

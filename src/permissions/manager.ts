@@ -1,7 +1,5 @@
 
-import { stdin, stdout } from "node:process";
-import { createInterface } from "node:readline/promises";
-
+import { terminal } from "../cli/terminal";
 import type { ForgeTool } from "../tools/types";
 
 export type ApprovalRequest = {
@@ -16,27 +14,11 @@ export type ApprovalHandler = (
 async function terminalApproval(
   request: ApprovalRequest
 ): Promise<boolean> {
-  if (!stdin.isTTY || !stdout.isTTY) {
-    return false;
-  }
+  console.log(
+    `\n[Forge] Approval required: ${request.tool}`
+  );
 
-  console.log(`\n[Forge] Approval required: ${request.tool}`);
-  console.log("\n" + request.preview);
-
-  const rl = createInterface({
-    input: stdin,
-    output: stdout,
-  });
-
-  try {
-    const answer = await rl.question(
-      "\nApply this operation? Type yes to approve: "
-    );
-
-    return answer.trim().toLowerCase() === "yes";
-  } finally {
-    rl.close();
-  }
+  return terminal.confirm(request.preview);
 }
 
 export class PermissionManager {
