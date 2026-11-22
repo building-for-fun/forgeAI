@@ -1,6 +1,23 @@
 
 import { AgentSession } from "./session/agent-session";
 
+const REPOSITORY_INSPECTION_RULES = `
+Repository inspection rules:
+
+- When the user asks about existing code, inspect the relevant
+  repository files using available tools.
+- Search results may locate a file, but they do not establish
+  the full implementation of that file.
+- If implementation details are needed, use read_file.
+- When a follow-up refers to "it", "its", or "that method",
+  use previous conversation context to identify the referent.
+- Do not ask permission before ordinary authorized read-only
+  repository inspection.
+- Never invent source code, function behavior, or tool results.
+- If a tool fails, explain the failure instead of pretending
+  the operation succeeded.
+`;
+
 const TOOL_USAGE_RULES = `
 When answering questions about repository code:
 
@@ -33,7 +50,9 @@ ${TOOL_USAGE_RULES}
 `;
 
 export function createAgentSession(): AgentSession {
-  return new AgentSession(SYSTEM_PROMPT);
+  return new AgentSession(
+    SYSTEM_PROMPT + "\n" + REPOSITORY_INSPECTION_RULES
+  );
 }
 
 // Backward-compatible one-shot entry point.

@@ -7,14 +7,11 @@ import { toolRegistry } from "../tools";
 type Message = OpenAI.Chat.ChatCompletionMessageParam;
 
 const MAX_ITERATIONS = 5;
+const MAX_REQUEST_CHARS = 9_000;
+const MAX_TOOL_OUTPUT_CHARS = 1_800;
 
-// Conservative character-based estimates, not token counts.
-// Tune these after testing with forge-fast's context window.
-const MAX_HISTORY_CHARS = 5_000;
-const MAX_TOOL_OUTPUT_CHARS = 3_000;
-
-function messageSize(messages: Message[]): number {
-  return JSON.stringify(messages).length;
+function estimateSize(value: unknown): number {
+  return JSON.stringify(value).length;
 }
 
 function limitToolOutput(message: string): string {
@@ -24,18 +21,17 @@ function limitToolOutput(message: string): string {
 
   return (
     message.slice(0, MAX_TOOL_OUTPUT_CHARS) +
-    "\n[Tool output truncated to fit context budget]"
+    "\n[Tool output truncated]"
   );
 }
 
 export class AgentSession {
-  // Each entry is one complete conversation turn.
   private turns: Message[][] = [];
-
-  // Prevent simultaneous submissions to the same session.
   private busy = false;
 
-  constructor(private readonly systemPrompt: string) {}
+  constructor(
+    private readonly systemPrompt: string
+  ) {}
 
   getTurnCount(): number {
     return this.turns.length;
@@ -43,7 +39,9 @@ export class AgentSession {
 
   clear(): void {
     if (this.busy) {
-      throw new Error("Cannot clear an active session");
+      throw new Error(
+        "Cannot clear an active session"
+      );
     }
 
     this.turns = [];
@@ -53,25 +51,61 @@ export class AgentSession {
     return this.turns.flat();
   }
 
-  private trimHistory(): void {
-    // Keep at least the most recent completed turn.
-    // Never prune individual tool-call/result messages.
-    while (
-      this.turns.length > 1 &&
-      messageSize(this.history()) > MAX_HISTORY_CHARS
-    ) {
-      this.turns.shift();
-    }
+  private saveTurn(turn: Message[]): void {
+    this.turns.push(turn);
   }
 
-  private saveTurn(messages: Message[]): void {
-    this.turns.push(messages);
-    this.trimHistory();
+  /**
+   * Build a request within the estimated context budget.
+   *
+   * Only previously completed turns may be removed.
+   * The current turn is always preserved intact.
+   */
+  private buildMessages(
+    currentTurn: Message[],
+    tools: OpenAI.Chat.ChatCompletionTool[]
+  ): Message[] {
+    while (true) {
+      const messages: Message[] = [
+        {
+          role: "system",
+          content: this.systemPrompt,
+        },
+        ...this.history(),
+        ...currentTurn,
+      ];
+
+      const estimatedSize = estimateSize({
+        messages,
+        tools,
+      });
+
+      if (estimatedSize <= MAX_REQUEST_CHARS) {
+        return messages;
+      }
+
+      if (this.turns.length === 0) {
+        throw new Error(
+          "The active conversation exceeds Forge's " +
+          "estimated context budget. " +
+          "Reduce the prompt or tool output."
+        );
+      }
+
+      // Remove the oldest complete conversation turn.
+      this.turns.shift();
+
+      console.log(
+        "[Forge] Removed oldest turn to fit context budget"
+      );
+    }
   }
 
   async send(prompt: string): Promise<string> {
     if (this.busy) {
-      throw new Error("AgentSession is already processing a prompt");
+      throw new Error(
+        "AgentSession is already processing a prompt"
+      );
     }
 
     const input = prompt.trim();
@@ -91,13 +125,10 @@ export class AgentSession {
 
   private async process(prompt: string): Promise<string> {
     const turn: Message[] = [
-      { role: "user", content: prompt },
-    ];
-
-    const messages: Message[] = [
-      { role: "system", content: this.systemPrompt },
-      ...this.history(),
-      ...turn,
+      {
+        role: "user",
+        content: prompt,
+      },
     ];
 
     const tools = toolRegistry.getDefinitions();
@@ -107,6 +138,10 @@ export class AgentSession {
       iteration < MAX_ITERATIONS;
       iteration++
     ) {
+      // Rebuild the request before every model call.
+      // This includes tool outputs from the current turn.
+      const messages = this.buildMessages(turn, tools);
+
       console.log(
         `\n[Forge] Iteration ${iteration + 1}/${MAX_ITERATIONS}`
       );
@@ -124,7 +159,6 @@ export class AgentSession {
         throw new Error("LLM returned no message");
       }
 
-      // No tool calls means this is the final answer.
       if (!assistant.tool_calls?.length) {
         const answer =
           assistant.content?.trim() ||
@@ -142,25 +176,43 @@ export class AgentSession {
         return answer;
       }
 
-      // Save the assistant tool-call message before
-      // its corresponding tool responses.
       const assistantMessage: Message = {
         role: "assistant",
         content: assistant.content,
         tool_calls: assistant.tool_calls,
       };
 
-      messages.push(assistantMessage);
       turn.push(assistantMessage);
+
+      let rejectedResult: string | null = null;
 
       for (const call of assistant.tool_calls) {
         if (call.type !== "function") {
+          // Preserve protocol structure if an unsupported
+          // call type is ever returned.
           throw new Error(
             `Unsupported tool call type: ${call.type}`
           );
         }
 
         const name = call.function.name;
+
+        if (rejectedResult !== null) {
+          // A rejection stops further execution. The model
+          // still needs a result for every requested call.
+          turn.push({
+            role: "tool",
+            tool_call_id: call.id,
+            content: JSON.stringify({
+              status: "rejected",
+              message:
+                "Skipped because an earlier operation " +
+                "was rejected.",
+            }),
+          });
+
+          continue;
+        }
 
         console.log(`[Forge] Tool requested: ${name}`);
 
@@ -169,51 +221,48 @@ export class AgentSession {
           call.function.arguments
         );
 
-        // Keep tool-result JSON well formed when truncating
-        // its message. The structured status remains intact.
-        const output = JSON.stringify({
-          status: result.status,
-          message: limitToolOutput(result.message),
-        });
-
-        const toolMessage: Message = {
+        turn.push({
           role: "tool",
           tool_call_id: call.id,
-          content: output,
-        };
-
-        messages.push(toolMessage);
-        turn.push(toolMessage);
+          content: JSON.stringify({
+            status: result.status,
+            message: limitToolOutput(result.message),
+          }),
+        });
 
         if (result.status === "rejected") {
-          console.log(
-            "[Forge] Operation rejected. Stopping agent."
-          );
-
-          const answer =
-            "Operation rejected.\n" +
-            result.message +
-            "\nThe rejected operation was not executed.";
-
-          // Store a complete, simplified turn rather than
-          // retaining potentially unanswered tool calls.
-          this.saveTurn([
-            { role: "user", content: prompt },
-            { role: "assistant", content: answer },
-          ]);
-
-          return answer;
+          rejectedResult = result.message;
         }
+      }
+
+      if (rejectedResult !== null) {
+        console.log(
+          "[Forge] Operation rejected. Stopping agent."
+        );
+
+        const answer =
+          "Operation rejected.\n" +
+          rejectedResult +
+          "\nThe rejected operation was not executed.";
+
+        // Preserve the conversational outcome while keeping
+        // a compact, complete exchange in saved history.
+        this.saveTurn([
+          { role: "user", content: prompt },
+          { role: "assistant", content: answer },
+        ]);
+
+        return answer;
       }
     }
 
-    // Avoid saving an incomplete tool sequence if the
-    // iteration limit was reached.
     const answer =
       "Forge reached its tool iteration limit. " +
       "The task may be incomplete. " +
-      "Check the tool logs before assuming changes succeeded.";
+      "Check tool logs before assuming changes succeeded.";
 
+    // The last response may be an unfinished tool sequence.
+    // Save a simplified exchange rather than broken history.
     this.saveTurn([
       { role: "user", content: prompt },
       { role: "assistant", content: answer },
