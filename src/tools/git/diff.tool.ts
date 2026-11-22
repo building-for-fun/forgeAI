@@ -1,7 +1,7 @@
 
 import type { ForgeTool } from "../types";
 import { success, requiredString } from "../types";
-import { gitDiffTool } from "../git-diff";
+import { gitDiffTool } from "./git-diff";
 
 export const gitDiff: ForgeTool = {
   access: "read",

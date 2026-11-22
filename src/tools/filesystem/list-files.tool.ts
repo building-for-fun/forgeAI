@@ -1,7 +1,7 @@
 
 import type { ForgeTool } from "../types";
 import { success, requiredString } from "../types";
-import { listFilesTool } from "../list-files";
+import { listFilesTool } from "./list-files";
 
 export const listFiles: ForgeTool = {
   access: "read",

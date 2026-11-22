@@ -1,4 +1,4 @@
-import { gitStatusTool } from "../tools/git-status";
+import { gitStatusTool } from "../tools/git/git-status";
 
 async function main() {
   const result = await gitStatusTool();

@@ -5,7 +5,7 @@ import {
   rejected,
   requiredString,
 } from "../types";
-import { createFileTool } from "../create-file";
+import { createFileTool } from "./create-file";
 
 export const createFile: ForgeTool = {
   access: "write",

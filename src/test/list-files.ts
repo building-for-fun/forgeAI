@@ -1,4 +1,4 @@
-import { listFilesTool } from "../tools/list-files";
+import { listFilesTool } from "../tools/filesystem/list-files";
 
 async function main() {
   const result = await listFilesTool("src");

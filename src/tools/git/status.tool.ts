@@ -1,7 +1,7 @@
 
 import type { ForgeTool } from "../types";
 import { success } from "../types";
-import { gitStatusTool } from "../git-status";
+import { gitStatusTool } from "./git-status";
 
 export const gitStatus: ForgeTool = {
   access: "read",

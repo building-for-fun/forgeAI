@@ -1,4 +1,4 @@
-import { gitDiffTool } from "../tools/git-diff";
+import { gitDiffTool } from "../tools/git/git-diff";
 
 async function main() {
   console.log("Unstaged changes:");

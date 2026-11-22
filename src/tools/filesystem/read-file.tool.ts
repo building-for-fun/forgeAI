@@ -1,7 +1,7 @@
 
 import type { ForgeTool } from "../types";
 import { success, requiredString } from "../types";
-import { readFileTool } from "../read-file";
+import { readFileTool } from "./read-file";
 
 export const readFile: ForgeTool = {
   access: "read",

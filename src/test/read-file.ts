@@ -1,5 +1,5 @@
 
-import { readFileTool } from "../tools/read-file";
+import { readFileTool } from "../tools/filesystem/read-file";
 
 async function main() {
   const content = await readFileTool("package.json");

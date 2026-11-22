@@ -1,4 +1,4 @@
-import { searchFilesTool } from "../tools/search-files";
+import { searchFilesTool } from "../tools/filesystem/search-files";
 
 async function main() {
   const result = await searchFilesTool(

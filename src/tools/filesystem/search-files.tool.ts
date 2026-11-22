@@ -5,7 +5,7 @@ import {
   requiredString,
   optionalString,
 } from "../types";
-import { searchFilesTool } from "../search-files";
+import { searchFilesTool } from "./search-files";
 
 export const searchFiles: ForgeTool = {
   access: "read",
