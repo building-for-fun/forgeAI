@@ -1,34 +1,21 @@
 
-import type { ForgeTool } from "../types";
-import { success, requiredString } from "../types";
+import { z } from "zod";
+import { defineTool, success } from "../types";
 import { readFileTool } from "./read-file";
 
-export const readFile: ForgeTool = {
+export const readFile = defineTool({
+  name: "read_file",
+  description: "Read a UTF-8 file inside the current project.",
   access: "read",
-  definition: {
-    type: "function",
-    function: {
-      name: "read_file",
-      description: "Read a UTF-8 file inside the current project.",
-      parameters: {
-        type: "object",
-        properties: {
-          path: {
-            type: "string",
-            description: "Relative file path, e.g. src/index.ts",
-          },
-        },
-        required: ["path"],
-        additionalProperties: false,
-      },
-    },
-  },
 
-  async execute(args) {
-    const path = requiredString(args, "path");
+  schema: z.strictObject({
+    path: z.string().min(1).describe(
+      "Relative file path, e.g. src/index.ts"
+    ),
+  }),
 
+  async execute({ path }) {
     console.log(`[Forge] Reading: ${path}`);
-
     return success(await readFileTool(path));
   },
-};
+});

@@ -1,29 +1,19 @@
 
-import type { ForgeTool } from "../types";
-import { success } from "../types";
+import { z } from "zod";
+import { defineTool, success } from "../types";
 import { gitStatusTool } from "./git-status";
 
-export const gitStatus: ForgeTool = {
+export const gitStatus = defineTool({
+  name: "git_status",
+  description:
+    "Inspect the current Git branch, HEAD commit " +
+    "and working-tree changes.",
   access: "read",
-  definition: {
-    type: "function",
-    function: {
-      name: "git_status",
-      description:
-        "Inspect the Git repository root, current branch, " +
-        "HEAD commit and working-tree changes.",
-      parameters: {
-        type: "object",
-        properties: {},
-        required: [],
-        additionalProperties: false,
-      },
-    },
-  },
+
+  schema: z.strictObject({}),
 
   async execute() {
     console.log("[Forge] Checking Git status");
-
     return success(await gitStatusTool());
   },
-};
+});

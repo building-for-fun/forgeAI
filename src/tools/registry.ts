@@ -1,9 +1,9 @@
 
 import type OpenAI from "openai";
+
 import {
   failure,
   type ForgeTool,
-  type ToolArguments,
   type ToolResult,
 } from "./types";
 
@@ -11,17 +11,18 @@ export class ToolRegistry {
   private readonly tools = new Map<string, ForgeTool>();
 
   register(tool: ForgeTool): void {
-    if (tool.definition.type !== "function") {
-      throw new Error("Only function tools are supported");
+    if (this.tools.has(tool.name)) {
+      throw new Error(`Tool already registered: ${tool.name}`);
     }
 
-    const name = tool.definition.function.name;
-
-    if (this.tools.has(name)) {
-      throw new Error(`Tool already registered: ${name}`);
+    if (
+      tool.definition.type !== "function" ||
+      tool.definition.function.name !== tool.name
+    ) {
+      throw new Error(`Invalid tool definition: ${tool.name}`);
     }
 
-    this.tools.set(name, tool);
+    this.tools.set(tool.name, tool);
   }
 
   getDefinitions(): OpenAI.Chat.ChatCompletionTool[] {
@@ -45,21 +46,11 @@ export class ToolRegistry {
     }
 
     try {
-      const parsed: unknown = JSON.parse(argsJSON);
-
-      if (
-        !parsed ||
-        typeof parsed !== "object" ||
-        Array.isArray(parsed)
-      ) {
-        throw new Error("Tool arguments must be an object");
-      }
-
-      const args = parsed as ToolArguments;
+      const args: unknown = JSON.parse(argsJSON);
 
       console.log(`[Forge] Executing: ${name}`);
 
-      const result = await tool.execute(args);
+      const result = await tool.run(args);
 
       console.log(`[Forge] ${name}: ${result.status}`);
 

@@ -1,45 +1,29 @@
 
-import type { ForgeTool } from "../types";
-import {
-  success,
-  requiredString,
-  optionalString,
-} from "../types";
+import { z } from "zod";
+import { defineTool, success } from "../types";
 import { searchFilesTool } from "./search-files";
 
-export const searchFiles: ForgeTool = {
+export const searchFiles = defineTool({
+  name: "search_files",
+  description:
+    "Search project files for exact text. " +
+    "Returns matching paths, line numbers and content.",
   access: "read",
-  definition: {
-    type: "function",
-    function: {
-      name: "search_files",
-      description:
-        "Search project files for exact text. " +
-        "Returns matching filenames, line numbers and content.",
-      parameters: {
-        type: "object",
-        properties: {
-          query: {
-            type: "string",
-            description: "Exact text to search for",
-          },
-          directory: {
-            type: "string",
-            description: "Optional relative search directory",
-          },
-        },
-        required: ["query"],
-        additionalProperties: false,
-      },
-    },
-  },
 
-  async execute(args) {
-    const query = requiredString(args, "query");
-    const directory = optionalString(args, "directory", ".");
+  schema: z.strictObject({
+    query: z.string().min(1).max(200).describe(
+      "Exact text to search for"
+    ),
+    directory: z.string().min(1).optional().describe(
+      "Optional relative directory to search"
+    ),
+  }),
+
+  async execute({ query, directory }) {
+    const target = directory ?? ".";
 
     console.log(`[Forge] Searching: ${query}`);
 
-    return success(await searchFilesTool(query, directory));
+    return success(await searchFilesTool(query, target));
   },
-};
+});

@@ -1,5 +1,6 @@
 
 import type OpenAI from "openai";
+import { z } from "zod";
 
 export type ToolStatus = "success" | "rejected" | "error";
 
@@ -10,12 +11,11 @@ export type ToolResult = {
 
 export type ToolAccess = "read" | "write" | "execute";
 
-export type ToolArguments = Record<string, unknown>;
-
 export interface ForgeTool {
-  definition: OpenAI.Chat.ChatCompletionTool;
+  name: string;
   access: ToolAccess;
-  execute(args: ToolArguments): Promise<ToolResult>;
+  definition: OpenAI.Chat.ChatCompletionTool;
+  run(input: unknown): Promise<ToolResult>;
 }
 
 export function success(message: string): ToolResult {
@@ -30,33 +30,49 @@ export function failure(message: string): ToolResult {
   return { status: "error", message };
 }
 
-export function requiredString(
-  args: ToolArguments,
-  key: string
-): string {
-  const value = args[key];
+type ToolConfig<T extends z.ZodObject<z.ZodRawShape>> = {
+  name: string;
+  description: string;
+  access: ToolAccess;
+  schema: T;
+  execute(args: z.output<T>): Promise<ToolResult>;
+};
 
-  if (typeof value !== "string" || !value.trim()) {
-    throw new Error(`Invalid or missing argument: ${key}`);
-  }
+export function defineTool<
+  T extends z.ZodObject<z.ZodRawShape>
+>(config: ToolConfig<T>): ForgeTool {
+  const parameters = z.toJSONSchema(config.schema, {
+    target: "draft-7",
+  });
 
-  return value;
-}
+  return {
+    name: config.name,
+    access: config.access,
 
-export function optionalString(
-  args: ToolArguments,
-  key: string,
-  fallback: string
-): string {
-  const value = args[key];
+    definition: {
+      type: "function",
+      function: {
+        name: config.name,
+        description: config.description,
+        parameters,
+      },
+    },
 
-  if (value === undefined) {
-    return fallback;
-  }
+    async run(input: unknown): Promise<ToolResult> {
+      const result = config.schema.safeParse(input);
 
-  if (typeof value !== "string") {
-    throw new Error(`Invalid argument: ${key}`);
-  }
+      if (!result.success) {
+        const details = result.error.issues
+          .map((issue) => {
+            const path = issue.path.join(".") || "arguments";
+            return `${path}: ${issue.message}`;
+          })
+          .join("; ");
 
-  return value;
+        return failure(`Invalid tool arguments: ${details}`);
+      }
+
+      return config.execute(result.data);
+    },
+  };
 }

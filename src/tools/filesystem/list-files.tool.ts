@@ -1,36 +1,21 @@
 
-import type { ForgeTool } from "../types";
-import { success, requiredString } from "../types";
+import { z } from "zod";
+import { defineTool, success } from "../types";
 import { listFilesTool } from "./list-files";
 
-export const listFiles: ForgeTool = {
+export const listFiles = defineTool({
+  name: "list_files",
+  description: "List project files recursively.",
   access: "read",
-  definition: {
-    type: "function",
-    function: {
-      name: "list_files",
-      description:
-        "List files recursively in a project directory. " +
-        "Use this to discover filenames.",
-      parameters: {
-        type: "object",
-        properties: {
-          directory: {
-            type: "string",
-            description: "Relative directory path, such as src or .",
-          },
-        },
-        required: ["directory"],
-        additionalProperties: false,
-      },
-    },
-  },
 
-  async execute(args) {
-    const directory = requiredString(args, "directory");
+  schema: z.strictObject({
+    directory: z.string().min(1).describe(
+      "Relative directory path, such as src or ."
+    ),
+  }),
 
+  async execute({ directory }) {
     console.log(`[Forge] Listing: ${directory}`);
-
     return success(await listFilesTool(directory));
   },
-};
+});

@@ -1,4 +1,6 @@
 fileignoreconfig:
 - filename: .env.sample
   checksum: 9543fa8dc59c124b088d389fae0c2735275b1dd6fe457e7a21e714c177fc9633
+- filename: package-lock.json
+  checksum: f981ce193aed3af1789a119fc2056f5278cfecae50ef32ce9c2accc7d8351c8e
 version: ""

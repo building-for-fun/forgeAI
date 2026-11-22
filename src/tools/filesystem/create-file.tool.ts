@@ -1,48 +1,30 @@
 
-import type { ForgeTool } from "../types";
+import { z } from "zod";
 import {
+  defineTool,
   success,
   rejected,
-  requiredString,
 } from "../types";
 import { createFileTool } from "./create-file";
 
-export const createFile: ForgeTool = {
+export const createFile = defineTool({
+  name: "create_file",
+  description:
+    "Propose creating a new file. " +
+    "Requires explicit user approval. " +
+    "Never overwrites existing files.",
   access: "write",
-  definition: {
-    type: "function",
-    function: {
-      name: "create_file",
-      description:
-        "Propose creating a new file in the repository. " +
-        "Requires explicit approval and never overwrites files.",
-      parameters: {
-        type: "object",
-        properties: {
-          path: {
-            type: "string",
-            description: "Relative path for the new file",
-          },
-          content: {
-            type: "string",
-            description: "Complete UTF-8 file content",
-          },
-        },
-        required: ["path", "content"],
-        additionalProperties: false,
-      },
-    },
-  },
 
-  async execute(args) {
-    const path = requiredString(args, "path");
-    const content = args.content;
+  schema: z.strictObject({
+    path: z.string().min(1).describe(
+      "Relative path of the new file"
+    ),
+    content: z.string().max(16_384).describe(
+      "Complete UTF-8 content of the new file"
+    ),
+  }),
 
-    // Empty files are valid, so content can be "".
-    if (typeof content !== "string") {
-      throw new Error("Invalid create_file content");
-    }
-
+  async execute({ path, content }) {
     console.log(
       `[Forge] Requesting approval to create ${path}`
     );
@@ -62,4 +44,4 @@ export const createFile: ForgeTool = {
 
     return success(result);
   },
-};
+});
