@@ -3,7 +3,6 @@ import {
   BoxRenderable,
   InputRenderable,
   InputRenderableEvents,
-  ScrollBoxRenderable,
   TextRenderable,
   createCliRenderer,
 } from "@opentui/core";
@@ -12,14 +11,8 @@ import { createAgentSession } from "../agent";
 import { model } from "../llm";
 import type { AgentEvent } from "../session/events";
 
-import {
-  findCommands,
-  SLASH_COMMANDS,
-} from "./commands";
-
-// --------------------------------------------------
-// Theme
-// --------------------------------------------------
+import { ConversationView, type ToolRow } from "./conversation";
+import { findCommands, SLASH_COMMANDS } from "./commands";
 
 const theme = {
   background: "#101a16",
@@ -33,10 +26,6 @@ const theme = {
   selectedText: "#09241d",
 };
 
-// --------------------------------------------------
-// Configuration
-// --------------------------------------------------
-
 const READ_ONLY_TOOLS = [
   "read_file",
   "list_files",
@@ -44,12 +33,6 @@ const READ_ONLY_TOOLS = [
   "git_status",
   "git_diff",
 ];
-
-const MAX_DISPLAY_CHARS = 30_000;
-
-// --------------------------------------------------
-// Application
-// --------------------------------------------------
 
 export async function startTUI(): Promise<void> {
   const renderer = await createCliRenderer({
@@ -59,14 +42,17 @@ export async function startTUI(): Promise<void> {
   });
 
   let busy = false;
-  let transcript = "";
   let selectedIndex = 0;
   let matches = findCommands("/");
   let menuDismissed = false;
 
-  // ------------------------------------------------
-  // Root layout
-  // ------------------------------------------------
+  // Track running tool rows so their status can
+  // be updated when the matching event arrives.
+  const runningTools = new Map<string, ToolRow[]>();
+
+  // ----------------------------------------------
+  // Root
+  // ----------------------------------------------
 
   const root = new BoxRenderable(renderer, {
     id: "forge-root",
@@ -74,66 +60,47 @@ export async function startTUI(): Promise<void> {
     height: "100%",
     flexDirection: "column",
     backgroundColor: theme.background,
-    padding: 2,
+    padding: 1,
     gap: 1,
   });
 
-  // ------------------------------------------------
-  // Header
-  // ------------------------------------------------
+  // ----------------------------------------------
+  // Welcome/header
+  // ----------------------------------------------
 
   const header = new BoxRenderable(renderer, {
     id: "forge-header",
     width: "100%",
     flexDirection: "column",
     alignItems: "center",
-    gap: 1,
     padding: 1,
+    gap: 1,
+    flexShrink: 0,
   });
 
-  const logo = new TextRenderable(renderer, {
-    id: "forge-logo",
-    content: "◆ FORGE",
-    fg: theme.highlight,
-  });
+  header.add(
+    new TextRenderable(renderer, {
+      content: "◆ FORGE",
+      fg: theme.highlight,
+    })
+  );
 
-  const subtitle = new TextRenderable(renderer, {
-    id: "forge-subtitle",
-    content: "Local intelligence. Developer control.",
-    fg: theme.muted,
-  });
+  header.add(
+    new TextRenderable(renderer, {
+      content: "Local intelligence. Developer control.",
+      fg: theme.muted,
+    })
+  );
 
-  header.add(logo);
-  header.add(subtitle);
-
-  // ------------------------------------------------
+  // ----------------------------------------------
   // Conversation
-  // ------------------------------------------------
+  // ----------------------------------------------
 
-  const conversation = new ScrollBoxRenderable(renderer, {
-    id: "forge-conversation",
-    width: "100%",
-    flexGrow: 1,
-    scrollY: true,
-    stickyScroll: true,
-    stickyStart: "bottom",
-  });
+  const conversation = new ConversationView(renderer);
 
-  const conversationText = new TextRenderable(renderer, {
-    id: "forge-conversation-text",
-    width: "100%",
-    wrapMode: "word",
-    content:
-      "Welcome to Forge.\n" +
-      "Ask a question about this repository to begin.",
-    fg: theme.foreground,
-  });
-
-  conversation.add(conversationText);
-
-  // ------------------------------------------------
+  // ----------------------------------------------
   // Command picker
-  // ------------------------------------------------
+  // ----------------------------------------------
 
   const menu = new BoxRenderable(renderer, {
     id: "forge-command-menu",
@@ -142,12 +109,10 @@ export async function startTUI(): Promise<void> {
     backgroundColor: theme.menu,
     padding: 1,
     gap: 0,
+    flexShrink: 0,
   });
 
   menu.visible = false;
-
-  // Pre-create rows instead of rebuilding them
-  // every time the input changes.
 
   const menuRows = SLASH_COMMANDS.map((_, index) => {
     const row = new BoxRenderable(renderer, {
@@ -161,14 +126,12 @@ export async function startTUI(): Promise<void> {
     });
 
     const name = new TextRenderable(renderer, {
-      id: `forge-command-name-${index}`,
       content: "",
       width: 12,
       fg: theme.highlight,
     });
 
     const description = new TextRenderable(renderer, {
-      id: `forge-command-description-${index}`,
       content: "",
       flexGrow: 1,
       fg: theme.muted,
@@ -179,22 +142,31 @@ export async function startTUI(): Promise<void> {
     row.add(description);
     menu.add(row);
 
-    return {
-      row,
-      name,
-      description,
-    };
+    return { row, name, description };
   });
 
-  // ------------------------------------------------
+  // ----------------------------------------------
   // Composer
-  // ------------------------------------------------
+  // ----------------------------------------------
 
   const composer = new BoxRenderable(renderer, {
     id: "forge-composer",
     width: "100%",
-    flexDirection: "column",
+    flexDirection: "row",
     backgroundColor: theme.panel,
+    flexShrink: 0,
+  });
+
+  const composerAccent = new BoxRenderable(renderer, {
+    width: 1,
+    backgroundColor: theme.accent,
+    alignSelf: "stretch",
+  });
+
+  const composerContent = new BoxRenderable(renderer, {
+    flexGrow: 1,
+    flexBasis: 0,
+    flexDirection: "column",
     padding: 1,
     gap: 1,
   });
@@ -210,56 +182,54 @@ export async function startTUI(): Promise<void> {
   });
 
   const modelInfo = new TextRenderable(renderer, {
-    id: "forge-model",
     content: `Read-only  ·  ${model}  ·  Ollama`,
     fg: theme.accent,
   });
 
-  composer.add(input);
-  composer.add(modelInfo);
+  composerContent.add(input);
+  composerContent.add(modelInfo);
 
-  // ------------------------------------------------
-  // Activity status
-  // ------------------------------------------------
+  composer.add(composerAccent);
+  composer.add(composerContent);
+
+  // ----------------------------------------------
+  // Activity and footer
+  // ----------------------------------------------
 
   const activity = new TextRenderable(renderer, {
-    id: "forge-activity",
-    content: "Ready  ·  Enter submit  ·  /help commands",
+    content: "Ready  ·  / commands",
     fg: theme.muted,
+    flexShrink: 0,
   });
-
-  // ------------------------------------------------
-  // Footer
-  // ------------------------------------------------
 
   const footer = new BoxRenderable(renderer, {
     id: "forge-footer",
     width: "100%",
     flexDirection: "row",
     justifyContent: "space-between",
+    flexShrink: 0,
   });
 
-  const projectInfo = new TextRenderable(renderer, {
-    id: "forge-project",
-    content: process.cwd(),
-    fg: theme.muted,
-  });
+  footer.add(
+    new TextRenderable(renderer, {
+      content: process.cwd(),
+      fg: theme.muted,
+    })
+  );
 
-  const version = new TextRenderable(renderer, {
-    id: "forge-version",
-    content: "Forge v0.1.0",
-    fg: theme.muted,
-  });
+  footer.add(
+    new TextRenderable(renderer, {
+      content: "Forge v0.1.0",
+      fg: theme.muted,
+    })
+  );
 
-  footer.add(projectInfo);
-  footer.add(version);
-
-  // ------------------------------------------------
-  // Assemble layout
-  // ------------------------------------------------
+  // ----------------------------------------------
+  // Assemble
+  // ----------------------------------------------
 
   root.add(header);
-  root.add(conversation);
+  root.add(conversation.scroll);
   root.add(menu);
   root.add(composer);
   root.add(activity);
@@ -267,28 +237,9 @@ export async function startTUI(): Promise<void> {
 
   renderer.root.add(root);
 
-  // ------------------------------------------------
-  // Conversation helpers
-  // ------------------------------------------------
-
-  function appendMessage(message: string): void {
-    transcript += `${message}\n\n`;
-
-    // Limit only the displayed transcript.
-    // AgentSession retains its own history.
-
-    if (transcript.length > MAX_DISPLAY_CHARS) {
-      transcript =
-        "[Earlier display output omitted]\n\n" +
-        transcript.slice(-MAX_DISPLAY_CHARS);
-    }
-
-    conversationText.content = transcript;
-  }
-
-  // ------------------------------------------------
-  // Command menu helpers
-  // ------------------------------------------------
+  // ----------------------------------------------
+  // Command picker behavior
+  // ----------------------------------------------
 
   function hideMenu(): void {
     menu.visible = false;
@@ -297,13 +248,13 @@ export async function startTUI(): Promise<void> {
   function updateMenu(value: string): void {
     matches = findCommands(value);
 
-    const shouldShow =
+    const show =
       !busy &&
       !menuDismissed &&
       value.startsWith("/") &&
       matches.length > 0;
 
-    menu.visible = shouldShow;
+    menu.visible = show;
 
     if (
       selectedIndex < 0 ||
@@ -339,12 +290,11 @@ export async function startTUI(): Promise<void> {
         : theme.muted;
     });
 
-    if (shouldShow) {
+    if (show) {
       activity.content =
-        "↑↓ Navigate  ·  Tab Complete  ·  Enter Run  ·  Esc Close";
+        "↑↓ Navigate · Tab Complete · Enter Run · Esc Close";
     } else if (!busy) {
-      activity.content =
-        "Ready  ·  Enter submit  ·  /help commands";
+      activity.content = "Ready  ·  / commands";
     }
   }
 
@@ -360,38 +310,23 @@ export async function startTUI(): Promise<void> {
     updateMenu(input.value);
   }
 
-  function completeSelection(): void {
-    const command = matches[selectedIndex];
-
-    if (!command) {
-      return;
-    }
-
-    // Assigning input.value may emit INPUT.
-    // Hide explicitly afterward.
-    input.value = command.name;
-    menuDismissed = true;
-    hideMenu();
-    input.focus();
-  }
-
   function resetComposer(): void {
-    hideMenu();
     menuDismissed = false;
     selectedIndex = 0;
+    hideMenu();
     input.value = "";
     input.focus();
   }
 
-  // ------------------------------------------------
-  // Agent events
-  // ------------------------------------------------
+  // ----------------------------------------------
+  // Agent event handling
+  // ----------------------------------------------
 
   function handleAgentEvent(event: AgentEvent): void {
     switch (event.type) {
       case "iteration.started": {
         activity.content =
-          `Thinking  ·  step ${event.iteration}/` +
+          `Thinking · step ${event.iteration}/` +
           `${event.maxIterations}`;
         break;
       }
@@ -399,37 +334,49 @@ export async function startTUI(): Promise<void> {
       case "tool.started": {
         activity.content = `Running ${event.name}...`;
 
-        appendMessage(`◇ ${event.name}`);
+        const row = conversation.addTool(event.name);
+        const queue = runningTools.get(event.name) ?? [];
+
+        queue.push(row);
+        runningTools.set(event.name, queue);
         break;
       }
 
       case "tool.completed": {
+        const queue = runningTools.get(event.name);
+        const row = queue?.shift();
+
+        row?.update(event.status);
+
+        if (queue?.length === 0) {
+          runningTools.delete(event.name);
+        }
+
         activity.content =
-          `${event.name}: ${event.status}`;
+          `${event.name} · ${event.status}`;
         break;
       }
 
       case "turn.completed": {
-        appendMessage(`FORGE\n${event.content}`);
-
+        conversation.addAssistant(event.content);
         activity.content = "Ready";
         break;
       }
     }
   }
 
-  // ------------------------------------------------
+  // ----------------------------------------------
   // Agent session
-  // ------------------------------------------------
+  // ----------------------------------------------
 
   const session = createAgentSession({
     onEvent: handleAgentEvent,
     allowedTools: READ_ONLY_TOOLS,
   });
 
-  // ------------------------------------------------
-  // Command execution
-  // ------------------------------------------------
+  // ----------------------------------------------
+  // Handle submitted commands and prompts
+  // ----------------------------------------------
 
   async function submit(raw: string): Promise<void> {
     const prompt = raw.trim();
@@ -440,34 +387,31 @@ export async function startTUI(): Promise<void> {
 
     hideMenu();
 
-    // Exit
     if (prompt === "/exit" || prompt === "/quit") {
       renderer.destroy();
       return;
     }
 
-    // Clear conversation
     if (prompt === "/clear") {
       session.clear();
+      conversation.clear();
+      runningTools.clear();
 
-      transcript = "";
-      conversationText.content = "Conversation cleared.";
-
-      activity.content = "Ready";
+      header.visible = true;
+      activity.content = "Conversation cleared";
       resetComposer();
       return;
     }
 
-    // Session status
     if (prompt === "/status") {
       const stats = session.getStats();
 
-      appendMessage(
+      conversation.addNotice(
         "SESSION\n" +
         `Completed turns: ${session.getTurnCount()}\n` +
-        `Retained in last context: ${stats.retainedTurns}\n` +
-        `Omitted from last context: ${stats.omittedTurns}\n` +
-        `Estimated request: ${stats.estimatedContextChars}/` +
+        `Retained: ${stats.retainedTurns}\n` +
+        `Omitted: ${stats.omittedTurns}\n` +
+        `Context: ${stats.estimatedContextChars}/` +
         `${stats.contextBudgetChars} chars`
       );
 
@@ -475,9 +419,8 @@ export async function startTUI(): Promise<void> {
       return;
     }
 
-    // Help
     if (prompt === "/help") {
-      appendMessage(
+      conversation.addNotice(
         "COMMANDS\n" +
         SLASH_COMMANDS.map(
           (command) =>
@@ -489,23 +432,21 @@ export async function startTUI(): Promise<void> {
       return;
     }
 
-    // Available tools
     if (prompt === "/tools") {
-      appendMessage(
+      conversation.addNotice(
         "AVAILABLE TOOLS\n" +
         READ_ONLY_TOOLS.map(
-          (name) => `  • ${name}`
+          (name) => `• ${name}`
         ).join("\n") +
-        "\n\nWrite tools are not enabled in this TUI yet."
+        "\n\nWrite tools are disabled in the TUI."
       );
 
       resetComposer();
       return;
     }
 
-    // Model information
     if (prompt === "/model") {
-      appendMessage(
+      conversation.addNotice(
         "MODEL\n" +
         `Name: ${model}\n` +
         "Provider: Ollama\n" +
@@ -516,40 +457,35 @@ export async function startTUI(): Promise<void> {
       return;
     }
 
-    // Unknown slash command
     if (prompt.startsWith("/")) {
-      appendMessage(
+      conversation.addNotice(
         `Unknown command: ${prompt}\n` +
-        "Type /help to see available commands."
+        "Use /help to list commands."
       );
 
       resetComposer();
       return;
     }
 
-    // ----------------------------------------------
-    // Send user prompt to the agent
-    // ----------------------------------------------
+    // First real prompt transitions the interface
+    // from welcome screen to conversation layout.
+    header.visible = false;
 
     busy = true;
     resetComposer();
 
-    appendMessage(`YOU\n${prompt}`);
-
+    conversation.addUser(prompt);
     activity.content = "Thinking...";
 
     try {
       await session.send(prompt);
-
-      // The final response is rendered
-      // by the turn.completed event.
     } catch (error) {
       const message =
         error instanceof Error
           ? error.message
           : String(error);
 
-      appendMessage(`ERROR\n${message}`);
+      conversation.addError(message);
       activity.content = "Task failed";
     } finally {
       busy = false;
@@ -557,9 +493,9 @@ export async function startTUI(): Promise<void> {
     }
   }
 
-  // ------------------------------------------------
-  // Input changes: live slash-command filtering
-  // ------------------------------------------------
+  // ----------------------------------------------
+  // Input events
+  // ----------------------------------------------
 
   input.on(
     InputRenderableEvents.INPUT,
@@ -570,10 +506,6 @@ export async function startTUI(): Promise<void> {
     }
   );
 
-  // ------------------------------------------------
-  // Keyboard navigation
-  // ------------------------------------------------
-
   renderer.keyInput.on("keypress", (key) => {
     if (!menu.visible || matches.length === 0) {
       return;
@@ -581,14 +513,12 @@ export async function startTUI(): Promise<void> {
 
     if (key.name === "down") {
       key.preventDefault();
-
       moveSelection(1);
       return;
     }
 
     if (key.name === "up") {
       key.preventDefault();
-
       moveSelection(-1);
       return;
     }
@@ -596,38 +526,37 @@ export async function startTUI(): Promise<void> {
     if (key.name === "tab") {
       key.preventDefault();
 
-      completeSelection();
+      const command = matches[selectedIndex];
+
+      if (command) {
+        input.value = command.name;
+        menuDismissed = true;
+        hideMenu();
+      }
+
       return;
     }
 
-    if (key.name === "escape" || key.name === "esc") {
+    if (
+      key.name === "escape" ||
+      key.name === "esc"
+    ) {
       key.preventDefault();
-
       menuDismissed = true;
       hideMenu();
-
-      activity.content =
-        "Ready  ·  Enter submit  ·  /help commands";
-
-      return;
+      activity.content = "Ready  ·  / commands";
     }
   });
-
-  // ------------------------------------------------
-  // Enter: execute selected command or user prompt
-  // ------------------------------------------------
 
   input.on(
     InputRenderableEvents.ENTER,
     (value: string) => {
-      const selectedCommand =
+      const command =
         menu.visible && matches.length > 0
           ? matches[selectedIndex]
           : undefined;
 
-      const prompt = selectedCommand
-        ? selectedCommand.name
-        : value;
+      const prompt = command ? command.name : value;
 
       menuDismissed = true;
       hideMenu();
@@ -636,21 +565,12 @@ export async function startTUI(): Promise<void> {
     }
   );
 
-  // ------------------------------------------------
-  // Initial focus
-  // ------------------------------------------------
-
   input.focus();
 }
-
-// --------------------------------------------------
-// Application entry point
-// --------------------------------------------------
 
 startTUI().catch((error) => {
   process.stderr.write(
     `Forge TUI error: ${String(error)}\n`
   );
-
   process.exitCode = 1;
 });

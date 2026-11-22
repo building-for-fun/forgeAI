@@ -4,5 +4,5 @@ fileignoreconfig:
 - filename: package-lock.json
   checksum: 0fd0cb8532132a428013c66d311424f7ce3074ea5c8873cb181aeedd00f7148c
 - filename: src/tui/app.ts
-  checksum: 6537da9de7449c00289abdce18621813b192187d3ecfe2e3e638c00d533e915a
+  checksum: 561ba6fd174d3dee6a00b5ab8fc7e3539f3c009edcf19176aa060dab61fa2d09
 version: ""
