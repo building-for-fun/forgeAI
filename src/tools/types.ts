@@ -41,6 +41,9 @@ type ToolConfig<T extends z.ZodObject<z.ZodRawShape>> = {
   schema: T;
   execute(args: z.output<T>): Promise<ToolResult>;
   preview?: (args: z.output<T>) => string;
+  prepare?: (
+  args: z.output<T>
+) => Promise<PreparedWrite>;
 };
 
 export function defineTool<
@@ -101,6 +104,19 @@ export function defineTool<
           return config.preview!(result.data);
         }
       : undefined,
+  prepare: config.prepare
+  ? async (input) => {
+      const result = config.schema.safeParse(input);
+
+      if (!result.success) {
+        throw new Error(
+          "Cannot prepare invalid tool arguments"
+        );
+      }
+
+      return config.prepare!(result.data);
+    }
+  : undefined,
 
     async run(input) {
       const result = parse(input);
@@ -112,4 +128,21 @@ export function defineTool<
       return config.execute(result.data);
     },
   };
+}
+
+export interface PreparedWrite {
+  preview: string;
+  apply(): Promise<ToolResult>;
+}
+
+export interface ForgeTool {
+  name: string;
+  access: ToolAccess;
+  definition: OpenAI.Chat.ChatCompletionTool;
+
+  validate(input: unknown): ToolResult | null;
+  run(input: unknown): Promise<ToolResult>;
+
+  preview?: (input: unknown) => string;
+  prepare?: (input: unknown) => Promise<PreparedWrite>;
 }

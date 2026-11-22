@@ -17,6 +17,9 @@ export class ToolRegistry {
     private readonly permissions = new PermissionManager()
   ) {}
 
+  /**
+   * Register a tool with the registry.
+   */
   register(tool: ForgeTool): void {
     if (this.tools.has(tool.name)) {
       throw new Error(`Tool already registered: ${tool.name}`);
@@ -29,25 +32,51 @@ export class ToolRegistry {
       throw new Error(`Invalid tool definition: ${tool.name}`);
     }
 
-    if (tool.access === "write" && !tool.preview) {
+    // Write tools must provide either:
+    // - preview(): a preview generated from arguments
+    // - prepare(): a prepared operation with preview + apply
+    if (
+      tool.access === "write" &&
+      !tool.preview &&
+      !tool.prepare
+    ) {
       throw new Error(
-        `Write tool requires preview: ${tool.name}`
+        `Write tool requires preview or prepare: ${tool.name}`
       );
     }
 
     this.tools.set(tool.name, tool);
   }
 
+  /**
+   * Return OpenAI-compatible tool definitions.
+   */
   getDefinitions(): OpenAI.Chat.ChatCompletionTool[] {
     return Array.from(this.tools.values()).map(
       (tool) => tool.definition
     );
   }
 
+  /**
+   * Return all registered tool names.
+   */
   getNames(): string[] {
     return Array.from(this.tools.keys());
   }
 
+  /**
+   * Execute a registered tool.
+   *
+   * Execution pipeline:
+   *
+   * 1. Resolve tool
+   * 2. Parse JSON arguments
+   * 3. Validate arguments
+   * 4. Prepare write operation (if supported)
+   * 5. Enforce permissions
+   * 6. Execute approved operation
+   * 7. Return structured result
+   */
   async execute(
     name: string,
     argsJSON: string
@@ -59,9 +88,10 @@ export class ToolRegistry {
     }
 
     try {
+      // 1. Parse arguments received from the LLM.
       const args: unknown = JSON.parse(argsJSON);
 
-      // 1. Validate before asking for approval.
+      // 2. Validate with the tool's Zod schema.
       const validationError = tool.validate(args);
 
       if (validationError) {
@@ -69,10 +99,24 @@ export class ToolRegistry {
         return validationError;
       }
 
-      // 2. Enforce permissions.
+      // 3. Prepare write operations before approval.
+      //
+      // Prepared operations must not modify files.
+      // They should only inspect state, capture snapshots,
+      // and generate an accurate preview.
+      const prepared =
+        tool.access === "write" && tool.prepare
+          ? await tool.prepare(args)
+          : null;
+
+      // 4. Enforce permissions.
+      //
+      // Prepared write tools provide their diff preview.
+      // Legacy write tools use tool.preview(args).
       const allowed = await this.permissions.authorize(
         tool,
-        args
+        args,
+        prepared?.preview
       );
 
       if (!allowed) {
@@ -83,19 +127,25 @@ export class ToolRegistry {
         );
       }
 
-      // 3. Execute only after authorization.
+      // 5. Execute only after authorization.
       console.log(`[Forge] Executing: ${name}`);
 
-      const result = await tool.run(args);
+      const result = prepared
+        ? await prepared.apply()
+        : await tool.run(args);
 
       console.log(`[Forge] ${name}: ${result.status}`);
 
       return result;
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : String(error);
+        error instanceof Error
+          ? error.message
+          : String(error);
 
-      console.error(`[Forge] ${name} failed: ${message}`);
+      console.error(
+        `[Forge] ${name} failed: ${message}`
+      );
 
       return failure(message);
     }

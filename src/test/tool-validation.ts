@@ -5,8 +5,8 @@ import { toolRegistry } from "../tools";
 async function main() {
   const names = toolRegistry.getNames();
 
-  assert.equal(names.length, 6);
-
+  assert.equal(names.length, 7);
+  assert.ok(names.includes("edit_file"));
   // Valid read-only tool execution
   const valid = await toolRegistry.execute(
     "git_status",

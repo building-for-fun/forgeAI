@@ -27,41 +27,39 @@ export class PermissionManager {
   ) {}
 
   async authorize(
-    tool: ForgeTool,
-    args: unknown
-  ): Promise<boolean> {
-    switch (tool.access) {
-      case "read":
-        return true;
+  tool: ForgeTool,
+  args: unknown,
+  preparedPreview?: string
+): Promise<boolean> {
+  switch (tool.access) {
+    case "read":
+      return true;
 
-      case "execute":
+    case "execute":
+      console.log(
+        `[Forge] Execution denied by policy: ${tool.name}`
+      );
+      return false;
+
+    case "write": {
+      const preview =
+        preparedPreview ?? tool.preview?.(args);
+
+      if (!preview?.trim()) {
         console.log(
-          `[Forge] Execution denied by policy: ${tool.name}`
+          `[Forge] Missing write preview: ${tool.name}`
         );
         return false;
-
-      case "write": {
-        if (!tool.preview) {
-          console.log(
-            `[Forge] Missing write preview: ${tool.name}`
-          );
-          return false;
-        }
-
-        const preview = tool.preview(args);
-
-        if (!preview.trim()) {
-          return false;
-        }
-
-        return this.approve({
-          tool: tool.name,
-          preview,
-        });
       }
 
-      default:
-        return false;
+      return this.approve({
+        tool: tool.name,
+        preview,
+      });
     }
+
+    default:
+      return false;
   }
+}
 }
