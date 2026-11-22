@@ -51,11 +51,19 @@ export async function startREPL(): Promise<void> {
     }
 
     if (prompt === "/status") {
+      const stats = session.getStats();
+
       console.log(
         `\nModel: forge-fast\n` +
         `Completed turns: ${session.getTurnCount()}\n` +
+        `Retained in last context: ${stats.retainedTurns}\n` +
+        `Omitted from last context: ${stats.omittedTurns}\n` +
+        `Estimated request size: ` +
+        `${stats.estimatedContextChars}/` +
+        `${stats.contextBudgetChars} chars\n` +
         `History: in memory (not persisted)\n`
       );
+
       continue;
     }
 
