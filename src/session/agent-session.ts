@@ -8,6 +8,8 @@ import {
   type Message,
 } from "./context";
 
+import type { AgentSessionOptions } from "./events";
+
 const MAX_ITERATIONS = 5;
 const MAX_REQUEST_CHARS = 9_000;
 const MAX_TOOL_OUTPUT_CHARS = 1_800;
@@ -24,15 +26,28 @@ function limitToolOutput(message: string): string {
 }
 
 export class AgentSession {
-  // Keep the full conversation record in memory.
   private readonly turns: Message[][] = [];
-
   private busy = false;
   private lastContext: ContextStats | null = null;
 
+  private readonly allowedTools: Set<string> | null;
+
   constructor(
-    private readonly systemPrompt: string
-  ) {}
+    private readonly systemPrompt: string,
+    private readonly options: AgentSessionOptions = {}
+  ) {
+    this.allowedTools = options.allowedTools
+      ? new Set(options.allowedTools)
+      : null;
+  }
+
+  private emit(
+    event: Parameters<
+      NonNullable<AgentSessionOptions["onEvent"]>
+    >[0]
+  ): void {
+    this.options.onEvent?.(event);
+  }
 
   getTurnCount(): number {
     return this.turns.length;
@@ -52,9 +67,7 @@ export class AgentSession {
 
   clear(): void {
     if (this.busy) {
-      throw new Error(
-        "Cannot clear an active session"
-      );
+      throw new Error("Cannot clear an active session");
     }
 
     this.turns.length = 0;
@@ -89,20 +102,30 @@ export class AgentSession {
 
   private async process(prompt: string): Promise<string> {
     const turn: Message[] = [
-      {
-        role: "user",
-        content: prompt,
-      },
+      { role: "user", content: prompt },
     ];
 
-    const tools = toolRegistry.getDefinitions();
+    // Only advertise permitted tools to the model.
+    const tools = toolRegistry
+      .getDefinitions()
+      .filter((definition) => {
+        if (this.allowedTools === null) {
+          return true;
+        }
+
+        return (
+          definition.type === "function" &&
+          this.allowedTools.has(
+            definition.function.name
+          )
+        );
+      });
 
     for (
       let iteration = 0;
       iteration < MAX_ITERATIONS;
       iteration++
     ) {
-      // Select context without modifying stored history.
       const context = selectContext({
         systemPrompt: this.systemPrompt,
         completedTurns: this.turns,
@@ -113,23 +136,17 @@ export class AgentSession {
 
       this.lastContext = context.stats;
 
-      console.log(
-        `[Forge] Context: ` +
-        `${context.stats.estimatedContextChars}/` +
-        `${context.stats.contextBudgetChars} chars, ` +
-        `${context.stats.retainedTurns}/` +
-        `${context.stats.completedTurns} previous turns retained`
-      );
-
-      console.log(
-        `\n[Forge] Iteration ${iteration + 1}/${MAX_ITERATIONS}`
-      );
+      this.emit({
+        type: "iteration.started",
+        iteration: iteration + 1,
+        maxIterations: MAX_ITERATIONS,
+      });
 
       const response = await client.chat.completions.create({
         model,
         messages: context.messages,
         tools,
-        tool_choice: "auto",
+        tool_choice: tools.length > 0 ? "auto" : "none",
       });
 
       const assistant = response.choices[0]?.message;
@@ -150,7 +167,10 @@ export class AgentSession {
 
         this.saveTurn(turn);
 
-        console.log("[Forge] Task completed.");
+        this.emit({
+          type: "turn.completed",
+          content: answer,
+        });
 
         return answer;
       }
@@ -172,9 +192,9 @@ export class AgentSession {
           );
         }
 
+        const name = call.function.name;
+
         if (rejectedResult !== null) {
-          // Keep tool-call/result sequences complete.
-          // No additional tool executes after rejection.
           turn.push({
             role: "tool",
             tool_call_id: call.id,
@@ -189,14 +209,31 @@ export class AgentSession {
           continue;
         }
 
-        const name = call.function.name;
-
-        console.log(`[Forge] Tool requested: ${name}`);
-
-        const result = await toolRegistry.execute(
+        this.emit({
+          type: "tool.started",
           name,
-          call.function.arguments
-        );
+        });
+
+        // Defense in depth: do not execute a tool
+        // omitted from this session's allowlist,
+        // even if the model requests it.
+        const result =
+          this.allowedTools !== null &&
+          !this.allowedTools.has(name)
+            ? {
+                status: "error" as const,
+                message: `Tool not available in this session: ${name}`,
+              }
+            : await toolRegistry.execute(
+                name,
+                call.function.arguments
+              );
+
+        this.emit({
+          type: "tool.completed",
+          name,
+          status: result.status,
+        });
 
         turn.push({
           role: "tool",
@@ -213,10 +250,6 @@ export class AgentSession {
       }
 
       if (rejectedResult !== null) {
-        console.log(
-          "[Forge] Operation rejected. Stopping agent."
-        );
-
         const answer =
           "Operation rejected.\n" +
           rejectedResult +
@@ -227,6 +260,11 @@ export class AgentSession {
           { role: "assistant", content: answer },
         ]);
 
+        this.emit({
+          type: "turn.completed",
+          content: answer,
+        });
+
         return answer;
       }
     }
@@ -234,12 +272,17 @@ export class AgentSession {
     const answer =
       "Forge reached its tool iteration limit. " +
       "The task may be incomplete. " +
-      "Check tool logs before assuming changes succeeded.";
+      "Check tool results before assuming changes succeeded.";
 
     this.saveTurn([
       { role: "user", content: prompt },
       { role: "assistant", content: answer },
     ]);
+
+    this.emit({
+      type: "turn.completed",
+      content: answer,
+    });
 
     return answer;
   }

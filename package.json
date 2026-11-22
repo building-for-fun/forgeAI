@@ -6,6 +6,7 @@
   "description": "A personal agentic AI runtime and coding ecosystem",
   "scripts": {
     "dev": "tsx src/index.ts",
+    "dev:tui": "node --experimental-ffi --import tsx src/tui/app.ts",
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "model:build": "ollama create forge-fast -f ollama/Modelfile.fast",
@@ -21,6 +22,7 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "@opentui/core": "^0.9.7",
     "diff": "^9.0.0",
     "dotenv": "^18.0.10",
     "openai": "^7.62.0",

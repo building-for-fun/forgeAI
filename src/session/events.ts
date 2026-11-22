@@ -1,0 +1,33 @@
+import type { ToolStatus } from "../tools/types";
+
+export type AgentEvent =
+  | {
+      type: "iteration.started";
+      iteration: number;
+      maxIterations: number;
+    }
+  | {
+      type: "tool.started";
+      name: string;
+    }
+  | {
+      type: "tool.completed";
+      name: string;
+      status: ToolStatus;
+    }
+  | {
+      type: "turn.completed";
+      content: string;
+    };
+
+export type AgentEventHandler = (
+  event: AgentEvent
+) => void;
+
+export type AgentSessionOptions = {
+  onEvent?: AgentEventHandler;
+
+  // When omitted, use all registered tools.
+  // TUI will explicitly specify read-only tools.
+  allowedTools?: readonly string[];
+};

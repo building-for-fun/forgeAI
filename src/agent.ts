@@ -1,5 +1,6 @@
 
 import { AgentSession } from "./session/agent-session";
+import type { AgentSessionOptions } from "./session/events";
 
 const REPOSITORY_INSPECTION_RULES = `
 Repository inspection rules:
@@ -49,9 +50,12 @@ Prefer concise, technically accurate responses.
 ${TOOL_USAGE_RULES}
 `;
 
-export function createAgentSession(): AgentSession {
+export function createAgentSession(
+  options: AgentSessionOptions = {}
+): AgentSession {
   return new AgentSession(
-    SYSTEM_PROMPT + "\n" + REPOSITORY_INSPECTION_RULES
+    SYSTEM_PROMPT + "\n" + REPOSITORY_INSPECTION_RULES,
+    options
   );
 }
 
