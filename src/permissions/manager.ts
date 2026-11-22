@@ -23,8 +23,12 @@ async function terminalApproval(
 
 export class PermissionManager {
   constructor(
-    private readonly approve: ApprovalHandler = terminalApproval
-  ) {}
+  private approve: ApprovalHandler = terminalApproval
+) {}
+
+  setApprovalHandler(handler: ApprovalHandler): void {
+    this.approve = handler;
+  }
 
   async authorize(
   tool: ForgeTool,

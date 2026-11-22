@@ -14,6 +14,9 @@ import type { AgentEvent } from "../session/events";
 import { ConversationView, type ToolRow } from "./conversation";
 import { findCommands, SLASH_COMMANDS } from "./commands";
 
+import { toolRegistry } from "../tools";
+import { TuiApproval } from "./approval";
+
 const theme = {
   background: "#101a16",
   panel: "#23372d",
@@ -26,13 +29,15 @@ const theme = {
   selectedText: "#09241d",
 };
 
-const READ_ONLY_TOOLS = [
+const AGENT_TOOLS = [
   "read_file",
   "list_files",
   "search_files",
+  "create_file",
+  "edit_file",
   "git_status",
   "git_diff",
-];
+] as const;
 
 export async function startTUI(): Promise<void> {
   const renderer = await createCliRenderer({
@@ -182,7 +187,7 @@ export async function startTUI(): Promise<void> {
   });
 
   const modelInfo = new TextRenderable(renderer, {
-    content: `Read-only  ·  ${model}  ·  Ollama`,
+    content: `Approval required for writes · ${model} · Ollama`,
     fg: theme.accent,
   });
 
@@ -191,6 +196,8 @@ export async function startTUI(): Promise<void> {
 
   composer.add(composerAccent);
   composer.add(composerContent);
+  const approval = new TuiApproval(renderer, input);
+  toolRegistry.setApprovalHandler(approval.approve);
 
   // ----------------------------------------------
   // Activity and footer
@@ -230,6 +237,7 @@ export async function startTUI(): Promise<void> {
 
   root.add(header);
   root.add(conversation.scroll);
+  root.add(approval.panel);
   root.add(menu);
   root.add(composer);
   root.add(activity);
@@ -371,7 +379,7 @@ export async function startTUI(): Promise<void> {
 
   const session = createAgentSession({
     onEvent: handleAgentEvent,
-    allowedTools: READ_ONLY_TOOLS,
+    allowedTools: AGENT_TOOLS,
   });
 
   // ----------------------------------------------
@@ -379,6 +387,9 @@ export async function startTUI(): Promise<void> {
   // ----------------------------------------------
 
   async function submit(raw: string): Promise<void> {
+    if (approval.pending) {
+      return;
+    }
     const prompt = raw.trim();
 
     if (!prompt || busy) {
@@ -435,7 +446,7 @@ export async function startTUI(): Promise<void> {
     if (prompt === "/tools") {
       conversation.addNotice(
         "AVAILABLE TOOLS\n" +
-        READ_ONLY_TOOLS.map(
+        AGENT_TOOLS.map(
           (name) => `• ${name}`
         ).join("\n") +
         "\n\nWrite tools are disabled in the TUI."
@@ -507,6 +518,10 @@ export async function startTUI(): Promise<void> {
   );
 
   renderer.keyInput.on("keypress", (key) => {
+    if (approval.pending) {
+      return;
+    } 
+
     if (!menu.visible || matches.length === 0) {
       return;
     }

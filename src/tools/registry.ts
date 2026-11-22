@@ -1,7 +1,10 @@
 
 import type OpenAI from "openai";
 
-import { PermissionManager } from "../permissions/manager";
+import {
+  PermissionManager,
+  type ApprovalHandler,
+} from "../permissions/manager";
 
 import {
   failure,
@@ -48,6 +51,9 @@ export class ToolRegistry {
     this.tools.set(tool.name, tool);
   }
 
+  setApprovalHandler(handler: ApprovalHandler): void {
+    this.permissions.setApprovalHandler(handler);
+  }
   /**
    * Return OpenAI-compatible tool definitions.
    */
