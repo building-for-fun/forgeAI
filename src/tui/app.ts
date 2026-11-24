@@ -9,6 +9,13 @@ import {
 
 import { createAgentSession } from "../agent";
 import { listModels } from "../llm";
+import { buildTunedModel } from "../modelfile";
+import {
+  readClipboardImage,
+  resolveVisionModel,
+  VISION_SETUP_HINT,
+  type ImageInput,
+} from "../images";
 import { loadSettings, saveSettings } from "../settings";
 import type { AgentEvent } from "../session/events";
 
@@ -803,9 +810,104 @@ export async function startTUI(): Promise<void> {
     }
   }
 
+  const pendingImages: ImageInput[] = [];
+
+  async function pasteImage(): Promise<void> {
+    if (pendingImages.length >= 4) {
+      conversation.addNotice("At most 4 images per message.");
+      return;
+    }
+
+    const image = await readClipboardImage();
+
+    if (!image) {
+      conversation.addNotice(
+        "No image found on the clipboard. Copy an image or screenshot first."
+      );
+      return;
+    }
+
+    image.name = `clipboard-${pendingImages.length + 1}.png`;
+    pendingImages.push(image);
+    conversation.addNotice(
+      `Attached image ${pendingImages.length} (${Math.round(
+        (image.data.length * 3) / 4 / 1024
+      )} KB). It is sent with your next message. /image clear removes it.`
+    );
+  }
+
+  async function imageCommand(arg: string): Promise<void> {
+    if (arg === "clear") {
+      pendingImages.length = 0;
+      conversation.addNotice("Cleared attached images.");
+      return;
+    }
+
+    await pasteImage();
+  }
+
   async function modelCommand(args: string[]): Promise<void> {
     const installed = await listModels();
     const slots = ["plan", "build"] as const;
+
+    if (args[0] === "tune") {
+      const base = args[1];
+
+      if (!base) {
+        conversation.addNotice(
+          "Usage: /model tune <base-model>\n" +
+            "Builds a Forge-tuned variant (8k context, low temperature, " +
+            "Forge system prompt) from any Ollama model and switches to it. " +
+            "Pulls the base model if needed."
+        );
+        return;
+      }
+
+      if (busy) {
+        conversation.addNotice("Wait for the current task to finish.");
+        return;
+      }
+
+      busy = true;
+      activity.content = `Building tuned model from ${base}...`;
+      conversation.addNotice(
+        `Building a tuned model from ${base} (this may download it)...`
+      );
+
+      try {
+        const result = await buildTunedModel(base, (line) => {
+          activity.content = `ollama: ${line.slice(0, 80)}`;
+        });
+
+        if (!result.ok) {
+          conversation.addNotice(`Tune failed: ${result.error}`);
+          return;
+        }
+
+        busy = false;
+        await modelCommand([result.tag]);
+      } finally {
+        busy = false;
+        activity.content = IDLE_HINT;
+      }
+
+      return;
+    }
+
+    if (args[0] === "vision") {
+      if (!args[1]) {
+        const vision = await resolveVisionModel();
+        conversation.addNotice(
+          `Vision model: ${vision.model ?? "none found"}\n` +
+            "Usage: /model vision <name>"
+        );
+        return;
+      }
+
+      saveSettings({ ...loadSettings(), visionModel: args[1] });
+      conversation.addNotice(`Vision model set: ${args[1]}.`);
+      return;
+    }
 
     if (args.length === 0) {
       conversation.addNotice(
@@ -815,7 +917,7 @@ export async function startTUI(): Promise<void> {
           (installed
             ? "Installed:\n" + installed.map((m) => `  ${m}`).join("\n")
             : "Could not list Ollama models.") +
-          "\n\nUsage: /model <name> | /model plan <name> | /model build <name>"
+          "\n\nUsage: /model <name> | /model plan|build <name> | /model tune <base> | /model vision <name>"
       );
       return;
     }
@@ -864,8 +966,13 @@ export async function startTUI(): Promise<void> {
 
     updateModeUI();
     conversation.addNotice(
-      `Model set (${slot}): ${chosen}. Saved for future sessions.`
+      `Model set (${slot}): ${chosen}. Saved for future sessions.` +
+        (chosen.startsWith("forge-")
+          ? ""
+          : `\nTip: /model tune ${chosen} builds a Forge-tuned variant ` +
+            "(8k context, tuned for tool use).")
     );
+    updateContextMeter();
   }
 
   async function submit(
@@ -1217,6 +1324,12 @@ export async function startTUI(): Promise<void> {
       return;
     }
 
+    if (prompt === "/image" || prompt.startsWith("/image ")) {
+      resetComposer();
+      await imageCommand(prompt.slice(6).trim());
+      return;
+    }
+
     if (prompt === "/model" || prompt.startsWith("/model ")) {
       const args = prompt.slice(6).trim().split(/\s+/).filter(Boolean);
       resetComposer();
@@ -1262,7 +1375,28 @@ export async function startTUI(): Promise<void> {
         );
       }
 
-      await session.send(expanded.prompt, signal);
+      const images = [...pendingImages, ...expanded.images];
+      let visionModel: string | undefined;
+
+      if (images.length > 0) {
+        const vision = await resolveVisionModel();
+
+        if (!vision.model) {
+          conversation.addNotice(VISION_SETUP_HINT);
+          return;
+        }
+
+        visionModel = vision.model;
+        conversation.addNotice(
+          `Sending ${images.length} image(s) with ${visionModel}`
+        );
+        pendingImages.length = 0;
+      }
+
+      await session.send(expanded.prompt, signal, {
+        images,
+        model: visionModel,
+      });
     } catch (error) {
       if (signal.aborted) {
         conversation.addNotice("Interrupted.");
@@ -1356,6 +1490,12 @@ export async function startTUI(): Promise<void> {
     if (key.name === "tab" && key.shift && !busy) {
       key.preventDefault();
       switchMode(session.getMode() === "plan" ? "build" : "plan");
+      return;
+    }
+
+    if (key.ctrl && key.name === "v" && !busy) {
+      key.preventDefault();
+      void pasteImage();
       return;
     }
 

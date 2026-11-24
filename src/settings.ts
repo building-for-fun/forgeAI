@@ -8,6 +8,7 @@ export type Settings = {
   planModel?: string;
   buildModel?: string;
   theme?: string;
+  visionModel?: string;
 };
 
 const file = () => join(forgeHome(), "settings.json");

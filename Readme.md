@@ -19,13 +19,15 @@ forge                # interactive TUI
 forge "your prompt"  # one-shot
 forge --cli          # classic REPL
 forge setup          # (re)build the forge-fast Ollama model
+forge setup vision   # build forge-vision (qwen2.5vl:7b, ~6 GB download) for image input
+forge setup llama3.2:3b   # build a tuned variant (forge-llama3.2-3b) from any base model; or /model tune <base> in the TUI
 ```
 
 In the TUI, press Shift+Tab (or use `/plan` and `/build`) to switch between **plan mode** (read-only investigation that produces a plan) and **build mode** (implements the plan, writes need approval).
 
 Run `/init` in the TUI to have Forge scan the repo and write (or improve) an `AGENTS.md`. Forge reads `AGENTS.md` (falling back to `CLAUDE.md` or `.github/copilot-instructions.md`) plus personal notes in `~/.forge/AGENTS.md` on every turn.
 
-Other TUI commands: `/diff` and `/undo` (review/revert Forge's file edits), `/compact` (summarize old turns), `/sessions` and `/resume [n]` (or `forge --continue`) to pick up a saved session, `/trust` (trust this project: loads AGENTS.md, remembers "always allow" per project), `/yolo` (auto-approve in trusted projects), `/permissions`, `/copy`, and `/model [plan|build] <name>` to switch Ollama models (separately for plan and build; saved in `~/.forge/settings.json`). For multi-line prompts press Ctrl+J (or end a line with `\`) before Enter. `/theme forest|midnight|light` (applies on next launch, or set `FORGE_THEME`) changes colors, `/setup` checks the Ollama server and model (also checked at startup), and `/status` plus the footer show token usage. Tag a page with `@https://…` (up to 2 per prompt) to attach its text. Responses stream and render as markdown, and multi-step work shows a live checklist.
+Other TUI commands: `/diff` and `/undo` (review/revert Forge's file edits), `/compact` (summarize old turns), `/sessions` and `/resume [n]` (or `forge --continue`) to pick up a saved session, `/trust` (trust this project: loads AGENTS.md, remembers "always allow" per project), `/yolo` (auto-approve in trusted projects), `/permissions`, `/copy`, and `/model [plan|build] <name>` to switch Ollama models (separately for plan and build; saved in `~/.forge/settings.json`). For multi-line prompts press Ctrl+J (or end a line with `\`) before Enter. `/theme forest|midnight|light` (applies on next launch, or set `FORGE_THEME`) changes colors, `/setup` checks the Ollama server and model (also checked at startup), and `/status` plus the footer show token usage. Images: press Ctrl+V (or `/image`) to attach an image from the clipboard, or mention/drag a file (`@shot.png`, up to 4 per message). Image turns use a vision model (`forge-vision` if built via `forge setup vision`, otherwise auto-detected from installed models, or set with `/model vision <name>` / `FORGE_VISION_MODEL`). Tag a page with `@https://…` (up to 2 per prompt) to attach its text. Responses stream and render as markdown, and multi-step work shows a live checklist.
 
 ### Skills and custom agents
 
