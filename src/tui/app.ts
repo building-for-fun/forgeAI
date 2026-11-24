@@ -13,6 +13,14 @@ import type { AgentEvent } from "../session/events";
 
 import { ConversationView, type ToolRow } from "./conversation";
 import { findCommands, SLASH_COMMANDS } from "./commands";
+import {
+  activeMention,
+  completeMention,
+  expandMentions,
+  findFiles,
+  listProjectFiles,
+} from "./files";
+import { PromptHistory } from "./history";
 
 import { toolRegistry } from "../tools";
 import { TuiApproval } from "./approval";
@@ -41,15 +49,44 @@ const AGENT_TOOLS = [
 
 export async function startTUI(): Promise<void> {
   const renderer = await createCliRenderer({
-    exitOnCtrlC: true,
+    exitOnCtrlC: false,
     backgroundColor: theme.background,
     consoleMode: "console-overlay",
   });
 
   let busy = false;
   let selectedIndex = 0;
-  let matches = findCommands("/");
   let menuDismissed = false;
+
+  type MenuItem = {
+    label: string;
+    description: string;
+    value: string;
+  };
+
+  let menuMode: "command" | "file" = "command";
+  let items: MenuItem[] = [];
+
+  const MENU_ROWS = 8;
+  const history = new PromptHistory();
+  let projectFiles: string[] = [];
+  let fileSet = new Set<string>();
+  let abortController: AbortController | null = null;
+  let lastCtrlC = 0;
+
+  const IDLE_HINT =
+    "Ready  ·  / commands  ·  @ files  ·  ↑↓ history  ·  PgUp/PgDn scroll";
+
+  async function refreshFiles(): Promise<void> {
+    try {
+      projectFiles = await listProjectFiles();
+      fileSet = new Set(projectFiles);
+    } catch {
+      // File tagging is optional; keep the previous list.
+    }
+  }
+
+  void refreshFiles();
 
   // Track running tool rows so their status can
   // be updated when the matching event arrives.
@@ -119,7 +156,7 @@ export async function startTUI(): Promise<void> {
 
   menu.visible = false;
 
-  const menuRows = SLASH_COMMANDS.map((_, index) => {
+  const menuRows = Array.from({ length: MENU_ROWS }, (_, index) => {
     const row = new BoxRenderable(renderer, {
       id: `forge-command-row-${index}`,
       width: "100%",
@@ -132,7 +169,7 @@ export async function startTUI(): Promise<void> {
 
     const name = new TextRenderable(renderer, {
       content: "",
-      width: 12,
+      flexShrink: 0,
       fg: theme.highlight,
     });
 
@@ -204,7 +241,7 @@ export async function startTUI(): Promise<void> {
   // ----------------------------------------------
 
   const activity = new TextRenderable(renderer, {
-    content: "Ready  ·  / commands",
+    content: IDLE_HINT,
     fg: theme.muted,
     flexShrink: 0,
   });
@@ -253,30 +290,55 @@ export async function startTUI(): Promise<void> {
     menu.visible = false;
   }
 
-  function updateMenu(value: string): void {
-    matches = findCommands(value);
+  function computeItems(value: string): MenuItem[] {
+    if (busy || menuDismissed) {
+      return [];
+    }
 
-    const show =
-      !busy &&
-      !menuDismissed &&
-      value.startsWith("/") &&
-      matches.length > 0;
+    if (value.startsWith("/")) {
+      menuMode = "command";
+
+      return findCommands(value).map((command) => ({
+        label: command.name,
+        description: command.description,
+        value: command.name,
+      }));
+    }
+
+    const mention = activeMention(value);
+
+    if (mention) {
+      menuMode = "file";
+
+      return findFiles(mention.query, projectFiles, MENU_ROWS).map(
+        (path) => ({
+          label: path,
+          description: "",
+          value: path,
+        })
+      );
+    }
+
+    return [];
+  }
+
+  function updateMenu(value: string): void {
+    items = computeItems(value).slice(0, MENU_ROWS);
+
+    const show = items.length > 0;
 
     menu.visible = show;
 
-    if (
-      selectedIndex < 0 ||
-      selectedIndex >= matches.length
-    ) {
+    if (selectedIndex < 0 || selectedIndex >= items.length) {
       selectedIndex = 0;
     }
 
     menuRows.forEach((entry, index) => {
-      const command = matches[index];
+      const item = items[index];
 
-      entry.row.visible = Boolean(command);
+      entry.row.visible = Boolean(item);
 
-      if (!command) {
+      if (!item) {
         return;
       }
 
@@ -286,8 +348,8 @@ export async function startTUI(): Promise<void> {
         ? theme.selected
         : theme.menu;
 
-      entry.name.content = command.name;
-      entry.description.content = command.description;
+      entry.name.content = item.label;
+      entry.description.content = item.description;
 
       entry.name.fg = active
         ? theme.selectedText
@@ -300,22 +362,45 @@ export async function startTUI(): Promise<void> {
 
     if (show) {
       activity.content =
-        "↑↓ Navigate · Tab Complete · Enter Run · Esc Close";
+        menuMode === "file"
+          ? "↑↓ Navigate · Tab/Enter Attach file · Esc Close"
+          : "↑↓ Navigate · Tab Complete · Enter Run · Esc Close";
     } else if (!busy) {
-      activity.content = "Ready  ·  / commands";
+      activity.content = IDLE_HINT;
     }
   }
 
   function moveSelection(direction: number): void {
-    if (matches.length === 0) {
+    if (items.length === 0) {
       return;
     }
 
     selectedIndex =
-      (selectedIndex + direction + matches.length) %
-      matches.length;
+      (selectedIndex + direction + items.length) %
+      items.length;
 
     updateMenu(input.value);
+  }
+
+  function setInput(value: string): void {
+    input.value = value;
+    updateMenu(value);
+  }
+
+  function clearConversation(): void {
+    session.clear();
+    conversation.clear();
+    runningTools.clear();
+
+    header.visible = true;
+    activity.content = "Conversation cleared";
+    resetComposer();
+  }
+
+  function interrupt(): void {
+    abortController?.abort();
+    approval.cancel();
+    activity.content = "Interrupting...";
   }
 
   function resetComposer(): void {
@@ -404,13 +489,7 @@ export async function startTUI(): Promise<void> {
     }
 
     if (prompt === "/clear") {
-      session.clear();
-      conversation.clear();
-      runningTools.clear();
-
-      header.visible = true;
-      activity.content = "Conversation cleared";
-      resetComposer();
+      clearConversation();
       return;
     }
 
@@ -436,7 +515,14 @@ export async function startTUI(): Promise<void> {
         SLASH_COMMANDS.map(
           (command) =>
             `${command.name.padEnd(10)} ${command.description}`
-        ).join("\n")
+        ).join("\n") +
+        "\n\nKEYS\n" +
+        "@path      Tag a file (Tab/Enter to pick)\n" +
+        "↑ / ↓      Prompt history\n" +
+        "PgUp/PgDn  Scroll conversation\n" +
+        "Esc        Interrupt running request\n" +
+        "Ctrl+C     Interrupt, clear input, or press twice to quit\n" +
+        "Ctrl+L     Clear conversation"
       );
 
       resetComposer();
@@ -449,7 +535,7 @@ export async function startTUI(): Promise<void> {
         AGENT_TOOLS.map(
           (name) => `• ${name}`
         ).join("\n") +
-        "\n\nWrite tools are disabled in the TUI."
+        "\n\nWrite tools ask for approval before running."
       );
 
       resetComposer();
@@ -461,7 +547,7 @@ export async function startTUI(): Promise<void> {
         "MODEL\n" +
         `Name: ${model}\n` +
         "Provider: Ollama\n" +
-        "Mode: Read-only"
+        "Mode: Writes require approval"
       );
 
       resetComposer();
@@ -482,25 +568,50 @@ export async function startTUI(): Promise<void> {
     // from welcome screen to conversation layout.
     header.visible = false;
 
+    history.push(prompt);
     busy = true;
+    abortController = new AbortController();
+    const { signal } = abortController;
     resetComposer();
 
     conversation.addUser(prompt);
-    activity.content = "Thinking...";
+    activity.content = "Thinking...  ·  Esc to interrupt";
 
     try {
-      await session.send(prompt);
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : String(error);
+      const expanded = await expandMentions(prompt, fileSet);
 
-      conversation.addError(message);
-      activity.content = "Task failed";
+      if (expanded.attachments.length > 0) {
+        conversation.addNotice(
+          "Attached: " +
+            expanded.attachments
+              .map(
+                (a) =>
+                  a.path + (a.truncated ? " (truncated)" : "")
+              )
+              .join(", ")
+        );
+      }
+
+      await session.send(expanded.prompt, signal);
+    } catch (error) {
+      if (signal.aborted) {
+        conversation.addNotice("Interrupted.");
+        activity.content = "Interrupted";
+      } else {
+        const message =
+          error instanceof Error
+            ? error.message
+            : String(error);
+
+        conversation.addError(message);
+        activity.content = "Task failed";
+      }
     } finally {
       busy = false;
+      abortController = null;
+      runningTools.clear();
       input.focus();
+      void refreshFiles();
     }
   }
 
@@ -518,11 +629,67 @@ export async function startTUI(): Promise<void> {
   );
 
   renderer.keyInput.on("keypress", (key) => {
+    if (key.ctrl && key.name === "c") {
+      key.preventDefault();
+
+      if (busy || approval.pending) {
+        interrupt();
+      } else if (input.value) {
+        setInput("");
+      } else if (Date.now() - lastCtrlC < 1_500) {
+        renderer.destroy();
+      } else {
+        lastCtrlC = Date.now();
+        activity.content = "Press Ctrl+C again to quit";
+      }
+
+      return;
+    }
+
     if (approval.pending) {
       return;
-    } 
+    }
 
-    if (!menu.visible || matches.length === 0) {
+    if (key.name === "pageup" || key.name === "pagedown") {
+      key.preventDefault();
+      conversation.scroll.scrollBy(
+        key.name === "pageup" ? -0.5 : 0.5,
+        "viewport"
+      );
+      return;
+    }
+
+    if (key.ctrl && key.name === "l" && !busy) {
+      key.preventDefault();
+      clearConversation();
+      return;
+    }
+
+    const isEscape = key.name === "escape" || key.name === "esc";
+
+    if (busy) {
+      if (isEscape) {
+        key.preventDefault();
+        interrupt();
+      }
+
+      return;
+    }
+
+    if (!menu.visible || items.length === 0) {
+      if (key.name === "up" || key.name === "down") {
+        const recalled =
+          key.name === "up"
+            ? history.previous(input.value)
+            : history.next();
+
+        if (recalled !== null) {
+          key.preventDefault();
+          menuDismissed = true;
+          setInput(recalled);
+        }
+      }
+
       return;
     }
 
@@ -541,37 +708,43 @@ export async function startTUI(): Promise<void> {
     if (key.name === "tab") {
       key.preventDefault();
 
-      const command = matches[selectedIndex];
+      const item = items[selectedIndex];
 
-      if (command) {
-        input.value = command.name;
-        menuDismissed = true;
-        hideMenu();
+      if (item?.value) {
+        if (menuMode === "file") {
+          setInput(completeMention(input.value, item.value));
+        } else {
+          input.value = item.value;
+          menuDismissed = true;
+          hideMenu();
+        }
       }
 
       return;
     }
 
-    if (
-      key.name === "escape" ||
-      key.name === "esc"
-    ) {
+    if (isEscape) {
       key.preventDefault();
       menuDismissed = true;
       hideMenu();
-      activity.content = "Ready  ·  / commands";
+      activity.content = IDLE_HINT;
     }
   });
 
   input.on(
     InputRenderableEvents.ENTER,
     (value: string) => {
-      const command =
-        menu.visible && matches.length > 0
-          ? matches[selectedIndex]
+      const item =
+        menu.visible && items.length > 0
+          ? items[selectedIndex]
           : undefined;
 
-      const prompt = command ? command.name : value;
+      if (item && menuMode === "file") {
+        setInput(completeMention(value, item.value));
+        return;
+      }
+
+      const prompt = item ? item.value : value;
 
       menuDismissed = true;
       hideMenu();
