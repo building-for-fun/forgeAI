@@ -10,9 +10,11 @@ import {
 
 import type { AgentSessionOptions } from "./events";
 
-const MAX_ITERATIONS = 5;
-const MAX_REQUEST_CHARS = 9_000;
-const MAX_TOOL_OUTPUT_CHARS = 1_800;
+import { limits } from "./limits";
+
+const MAX_ITERATIONS = limits.maxIterations;
+const MAX_REQUEST_CHARS = limits.maxRequestChars;
+const MAX_TOOL_OUTPUT_CHARS = limits.maxToolOutputChars;
 
 function limitToolOutput(message: string): string {
   if (message.length <= MAX_TOOL_OUTPUT_CHARS) {

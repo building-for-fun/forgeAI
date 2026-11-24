@@ -51,6 +51,7 @@ const AGENT_TOOLS = [
   "edit_file",
   "git_status",
   "git_diff",
+  "run_command",
 ] as const;
 
 export async function startTUI(): Promise<void> {

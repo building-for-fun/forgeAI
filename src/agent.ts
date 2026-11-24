@@ -1,4 +1,6 @@
 
+import { existsSync, readFileSync } from "node:fs";
+
 import { AgentSession } from "./session/agent-session";
 import type { AgentSessionOptions } from "./session/events";
 
@@ -50,11 +52,64 @@ Prefer concise, technically accurate responses.
 ${TOOL_USAGE_RULES}
 `;
 
+const WORKFLOW_RULES = `
+Working style:
+
+- Be proactive. Carry the task through to completion instead of
+  stopping to ask which option to take; make a reasonable choice
+  and state it.
+- Explore first: use list_files and search_files to find the
+  relevant code, then read_file before changing anything.
+- For multi-step work, state a short numbered plan, then execute it.
+- After editing code, verify: run_command "npm run typecheck"
+  (and tests if relevant). If it fails, read the error, fix it,
+  and run it again.
+- Only ask the user when the request is truly ambiguous or a
+  destructive action needs confirmation.
+- When done, summarize what changed and what you verified.
+`;
+
+const INSTRUCTION_FILES = [
+  "AGENTS.md",
+  ".github/copilot-instructions.md",
+  "CLAUDE.md",
+];
+
+const MAX_INSTRUCTION_CHARS = 3_000;
+
+// Project conventions the model should follow, if the repo has any.
+function loadProjectInstructions(): string {
+  for (const file of INSTRUCTION_FILES) {
+    if (!existsSync(file)) {
+      continue;
+    }
+
+    try {
+      const text = readFileSync(file, "utf8").trim();
+
+      if (text) {
+        return (
+          `\nProject instructions (${file}):\n` +
+          text.slice(0, MAX_INSTRUCTION_CHARS)
+        );
+      }
+    } catch {
+      // Unreadable instructions are optional.
+    }
+  }
+
+  return "";
+}
+
 export function createAgentSession(
   options: AgentSessionOptions = {}
 ): AgentSession {
   return new AgentSession(
-    SYSTEM_PROMPT + "\n" + REPOSITORY_INSPECTION_RULES,
+    SYSTEM_PROMPT +
+      "\n" +
+      REPOSITORY_INSPECTION_RULES +
+      WORKFLOW_RULES +
+      loadProjectInstructions(),
     options
   );
 }

@@ -46,6 +46,10 @@ export class PermissionManager {
       return false;
 
     case "write": {
+      if (tool.autoApprove?.(args)) {
+        return true;
+      }
+
       const preview =
         preparedPreview ?? tool.preview?.(args);
 

@@ -14,10 +14,10 @@ Forge is a local agentic coding assistant (TypeScript, ESM, Node per `.nvmrc`) t
 ## Architecture
 
 - `src/index.ts` → `src/agent.ts` (`createAgentSession`, `runAgent`) builds the system prompt and an `AgentSession`.
-- `src/session/agent-session.ts` runs the chat loop: bounded to `MAX_ITERATIONS`, with small char budgets (`MAX_REQUEST_CHARS`, `MAX_TOOL_OUTPUT_CHARS`) because it targets small local models. `context.ts` selects which past turns fit the budget; `events.ts` defines `AgentSessionOptions` (`onEvent`, `allowedTools`) used by the TUI to observe the session.
-- `src/tools/index.ts` creates the singleton `toolRegistry` and registers `filesystemTools` and `gitTools`. New tools must be added to the relevant `index.ts` array.
+- `src/session/agent-session.ts` runs the chat loop: bounded to limits from `src/session/limits.ts` (overridable via `FORGE_MAX_ITERATIONS`, `FORGE_MAX_CONTEXT_CHARS`, `FORGE_MAX_TOOL_OUTPUT_CHARS`; defaults assume `num_ctx 8192` in the Modelfile) because it targets small local models. Dropped turns are condensed into a system note. `context.ts` selects which past turns fit the budget; `events.ts` defines `AgentSessionOptions` (`onEvent`, `allowedTools`) used by the TUI to observe the session.
+- `src/tools/index.ts` creates the singleton `toolRegistry` and registers `filesystemTools`, `gitTools` and `shellTools`. New tools must be added to the relevant `index.ts` array.
 - `src/tools/registry.ts` `execute()` pipeline: parse JSON args → Zod validate → `prepare()` (write tools) → `PermissionManager.authorize` → run/apply. Errors are returned as `ToolResult`, not thrown.
-- `src/permissions/manager.ts`: `read` auto-allowed; `execute` always denied; `write` requires a non-empty preview and user approval via an `ApprovalHandler` (terminal prompt by default; the TUI swaps in its own via `setApprovalHandler`).
+- `src/permissions/manager.ts`: `read` auto-allowed; `execute` always denied; `write` requires a non-empty preview and user approval (unless the tool's `autoApprove(args)` returns true, e.g. `run_command` for `npm run typecheck`/`git status`) via an `ApprovalHandler` (terminal prompt by default; the TUI swaps in its own via `setApprovalHandler`).
 - `src/cli/` is the readline REPL; `src/tui/` is the OpenTUI interface (`app.ts`, `approval.ts`, slash commands).
 
 ## Conventions

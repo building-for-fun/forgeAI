@@ -27,6 +27,38 @@ export function estimateContextChars(
   return JSON.stringify({ messages, tools }).length;
 }
 
+function clip(text: string, max: number): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+
+  return flat.length > max ? flat.slice(0, max) + "…" : flat;
+}
+
+function summarizeTurn(turn: readonly Message[]): string {
+  const user = turn.find((m) => m.role === "user");
+  const assistant = [...turn]
+    .reverse()
+    .find((m) => m.role === "assistant" && m.content);
+
+  const text = (m: Message | undefined): string =>
+    m && typeof m.content === "string" ? m.content : "";
+
+  const tools = turn
+    .flatMap((m) =>
+      m.role === "assistant" && m.tool_calls
+        ? m.tool_calls.flatMap((c) =>
+            c.type === "function" ? [c.function.name] : []
+          )
+        : []
+    )
+    .join(",");
+
+  return (
+    `- User: ${clip(text(user), 120)}` +
+    (tools ? ` [tools: ${tools}]` : "") +
+    ` → Forge: ${clip(text(assistant), 160)}`
+  );
+}
+
 export function selectContext(options: {
   systemPrompt: string;
   completedTurns: readonly Message[][];
@@ -90,11 +122,45 @@ export function selectContext(options: {
     retained.unshift(completedTurns[i]);
   }
 
-  const messages: Message[] = [
+  let messages: Message[] = [
     systemMessage,
     ...retained.flat(),
     ...activeTurn,
   ];
+
+  // Keep a condensed trace of dropped turns so the model
+  // still knows what was discussed earlier.
+  const omitted = completedTurns.slice(
+    0,
+    completedTurns.length - retained.length
+  );
+
+  const lines = omitted.map(summarizeTurn);
+
+  while (lines.length > 0) {
+    const summary: Message = {
+      role: "system",
+      content:
+        "Earlier conversation (condensed; ask the user or " +
+        "re-inspect files if details matter):\n" +
+        lines.join("\n"),
+    };
+
+    const candidate: Message[] = [
+      systemMessage,
+      summary,
+      ...retained.flat(),
+      ...activeTurn,
+    ];
+
+    if (estimateContextChars(candidate, tools) <= maxChars) {
+      messages = candidate;
+      break;
+    }
+
+    // Drop the oldest line first.
+    lines.shift();
+  }
 
   return {
     messages,
