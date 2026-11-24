@@ -8,7 +8,8 @@ import {
 } from "@opentui/core";
 
 import { createAgentSession } from "../agent";
-import { model } from "../llm";
+import { listModels } from "../llm";
+import { loadSettings, saveSettings } from "../settings";
 import type { AgentEvent } from "../session/events";
 
 import {
@@ -270,6 +271,35 @@ export async function startTUI(): Promise<void> {
     fg: theme.accent,
   });
 
+  // Extra lines of a multi-line prompt (Ctrl+J, Shift+Enter or a
+  // trailing backslash) wait here until Enter submits them all.
+  let pendingLines: string[] = [];
+
+  const pendingView = new TextRenderable(renderer, {
+    content: "",
+    fg: theme.muted,
+    width: "100%",
+    wrapMode: "word",
+    visible: false,
+  });
+
+  function renderPending(): void {
+    pendingView.visible = pendingLines.length > 0;
+    pendingView.content = pendingLines.join("\n");
+  }
+
+  function addPendingLine(): void {
+    pendingLines.push(input.value);
+    input.value = "";
+    renderPending();
+  }
+
+  function clearPending(): void {
+    pendingLines = [];
+    renderPending();
+  }
+
+  composerContent.add(pendingView);
   composerContent.add(input);
   composerContent.add(modelInfo);
 
@@ -467,7 +497,7 @@ export async function startTUI(): Promise<void> {
     composerAccent.backgroundColor = style.color;
     modelInfo.fg = style.color;
     modelInfo.content =
-      `${style.label} · ${style.detail} · ${model} · Ollama`;
+      `${style.label} · ${style.detail} · ${session.getModel()} · Ollama`;
   }
 
   function switchMode(mode: "plan" | "build"): void {
@@ -632,6 +662,7 @@ export async function startTUI(): Promise<void> {
     selectedIndex = 0;
     hideMenu();
     input.value = "";
+    clearPending();
     input.focus();
   }
 
@@ -764,6 +795,71 @@ export async function startTUI(): Promise<void> {
         "Not trusted: Forge will ask before every edit or command."
       );
     }
+  }
+
+  async function modelCommand(args: string[]): Promise<void> {
+    const installed = await listModels();
+    const slots = ["plan", "build"] as const;
+
+    if (args.length === 0) {
+      conversation.addNotice(
+        "MODEL\n" +
+          `Plan:  ${session.getModel("plan")}\n` +
+          `Build: ${session.getModel("build")}\n\n` +
+          (installed
+            ? "Installed:\n" + installed.map((m) => `  ${m}`).join("\n")
+            : "Could not list Ollama models.") +
+          "\n\nUsage: /model <name> | /model plan <name> | /model build <name>"
+      );
+      return;
+    }
+
+    const slot = (slots as readonly string[]).includes(args[0])
+      ? (args[0] as "plan" | "build")
+      : "all";
+    const name = slot === "all" ? args[0] : args[1];
+
+    if (!name) {
+      conversation.addNotice(`Usage: /model ${slot} <name>`);
+      return;
+    }
+
+    if (busy) {
+      conversation.addNotice("Wait for the current task to finish.");
+      return;
+    }
+
+    // Accept "forge-fast" for "forge-fast:latest".
+    const match = installed?.find(
+      (m) => m === name || m === `${name}:latest`
+    );
+
+    if (installed && !match) {
+      conversation.addNotice(
+        `Model not installed: ${name}. Run /model to list installed models.`
+      );
+      return;
+    }
+
+    const chosen = match ?? name;
+    session.setModel(chosen, slot);
+
+    const settings = loadSettings();
+    if (slot === "all") {
+      settings.model = chosen;
+      delete settings.planModel;
+      delete settings.buildModel;
+    } else if (slot === "plan") {
+      settings.planModel = chosen;
+    } else {
+      settings.buildModel = chosen;
+    }
+    saveSettings(settings);
+
+    updateModeUI();
+    conversation.addNotice(
+      `Model set (${slot}): ${chosen}. Saved for future sessions.`
+    );
   }
 
   async function submit(
@@ -1029,15 +1125,10 @@ export async function startTUI(): Promise<void> {
       return;
     }
 
-    if (prompt === "/model") {
-      conversation.addNotice(
-        "MODEL\n" +
-        `Name: ${model}\n` +
-        "Provider: Ollama\n" +
-        `Mode: ${MODE_STYLE[session.getMode()].label}`
-      );
-
+    if (prompt === "/model" || prompt.startsWith("/model ")) {
+      const args = prompt.slice(6).trim().split(/\s+/).filter(Boolean);
       resetComposer();
+      await modelCommand(args);
       return;
     }
 
@@ -1116,6 +1207,19 @@ export async function startTUI(): Promise<void> {
   );
 
   renderer.keyInput.on("keypress", (key) => {
+    const newline =
+      (key.ctrl && key.name === "j") ||
+      key.name === "linefeed" ||
+      (key.shift && (key.name === "return" || key.name === "enter"));
+
+    if (newline && !busy && !approval.pending) {
+      key.preventDefault();
+      key.stopPropagation();
+      hideMenu();
+      addPendingLine();
+      return;
+    }
+
     if (key.ctrl && key.name === "c") {
       key.preventDefault();
 
@@ -1131,7 +1235,8 @@ export async function startTUI(): Promise<void> {
 
       if (busy || approval.pending) {
         interrupt();
-      } else if (input.value) {
+      } else if (input.value || pendingLines.length) {
+        clearPending();
         setInput("");
       } else if (Date.now() - lastCtrlC < 1_500) {
         renderer.destroy();
@@ -1253,7 +1358,15 @@ export async function startTUI(): Promise<void> {
         return;
       }
 
-      const prompt = item ? item.value : value;
+      if (!item && value.endsWith("\\")) {
+        input.value = value.slice(0, -1);
+        addPendingLine();
+        return;
+      }
+
+      const prompt = item
+        ? item.value
+        : [...pendingLines, value].join("\n");
 
       menuDismissed = true;
       hideMenu();
