@@ -18,6 +18,18 @@ import { calibrateLimits, limits } from "./limits";
 
 const MAX_ITERATIONS = limits.maxIterations;
 
+export type TokenUsage = {
+  promptTokens: number;
+  completionTokens: number;
+  lastPrompt: number;
+};
+
+const emptyUsage = (): TokenUsage => ({
+  promptTokens: 0,
+  completionTokens: 0,
+  lastPrompt: 0,
+});
+
 function limitToolOutput(message: string): string {
   if (message.length <= limits.maxToolOutputChars) {
     return message;
@@ -122,6 +134,7 @@ export class AgentSession {
   private readonly turns: Message[][] = [];
   private busy = false;
   private lastContext: ContextStats | null = null;
+  private usage: TokenUsage = emptyUsage();
   private mode: SessionMode = "build";
   private plan: string | null = null;
 
@@ -182,6 +195,10 @@ export class AgentSession {
     return this.turns.length;
   }
 
+  getUsage(): TokenUsage {
+    return { ...this.usage };
+  }
+
   getStats(): ContextStats {
     return (
       this.lastContext ?? {
@@ -202,6 +219,7 @@ export class AgentSession {
     this.turns.length = 0;
     this.plan = null;
     this.lastContext = null;
+    this.usage = emptyUsage();
   }
 
   exportTurns(): Message[][] {
@@ -387,6 +405,7 @@ export class AgentSession {
           tool_choice:
             iterationTools.length > 0 ? "auto" : undefined,
           stream: true,
+          stream_options: { include_usage: true },
         },
         { signal }
       );
@@ -398,6 +417,12 @@ export class AgentSession {
       >();
 
       for await (const chunk of stream) {
+        if (chunk.usage) {
+          this.usage.lastPrompt = chunk.usage.prompt_tokens;
+          this.usage.promptTokens += chunk.usage.prompt_tokens;
+          this.usage.completionTokens += chunk.usage.completion_tokens;
+        }
+
         const delta = chunk.choices[0]?.delta;
         if (!delta) continue;
 

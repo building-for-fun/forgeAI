@@ -30,6 +30,14 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: "List custom agents (/agent <name> <task> to run one)",
   },
   {
+    name: "/theme",
+    description: "Switch color theme: forest, midnight, light",
+  },
+  {
+    name: "/setup",
+    description: "Check the LLM server and model",
+  },
+  {
     name: "/compact",
     description: "Summarize older turns to free up context",
   },
