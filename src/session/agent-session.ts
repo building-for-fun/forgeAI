@@ -78,7 +78,10 @@ export class AgentSession {
     this.turns.push(turn);
   }
 
-  async send(prompt: string): Promise<string> {
+  async send(
+    prompt: string,
+    signal?: AbortSignal
+  ): Promise<string> {
     if (this.busy) {
       throw new Error(
         "AgentSession is already processing a prompt"
@@ -94,13 +97,16 @@ export class AgentSession {
     this.busy = true;
 
     try {
-      return await this.process(input);
+      return await this.process(input, signal);
     } finally {
       this.busy = false;
     }
   }
 
-  private async process(prompt: string): Promise<string> {
+  private async process(
+    prompt: string,
+    signal?: AbortSignal
+  ): Promise<string> {
     const turn: Message[] = [
       { role: "user", content: prompt },
     ];
@@ -142,12 +148,17 @@ export class AgentSession {
         maxIterations: MAX_ITERATIONS,
       });
 
-      const response = await client.chat.completions.create({
-        model,
-        messages: context.messages,
-        tools,
-        tool_choice: tools.length > 0 ? "auto" : "none",
-      });
+      signal?.throwIfAborted();
+
+      const response = await client.chat.completions.create(
+        {
+          model,
+          messages: context.messages,
+          tools,
+          tool_choice: tools.length > 0 ? "auto" : "none",
+        },
+        { signal }
+      );
 
       const assistant = response.choices[0]?.message;
 
@@ -193,6 +204,8 @@ export class AgentSession {
         }
 
         const name = call.function.name;
+
+        signal?.throwIfAborted();
 
         if (rejectedResult !== null) {
           turn.push({

@@ -1,0 +1,29 @@
+# Copilot Instructions
+
+Forge is a local agentic coding assistant (TypeScript, ESM, Node per `.nvmrc`) that talks to an OpenAI-compatible endpoint (default: Ollama) and exposes a tool-calling loop via a CLI REPL and an OpenTUI-based TUI.
+
+## Commands
+
+- `npm run dev` / `npm start` – run the CLI (`tsx src/index.ts`); no args starts the REPL, args are a one-shot prompt.
+- `npm run dev:tui` – TUI (`node --experimental-ffi --import tsx src/tui/app.ts`).
+- `npm run typecheck` – `tsc --noEmit` (the only lint/build step).
+- `npm run model:build` – builds the `forge-fast` Ollama model from `ollama/Modelfile.fast`.
+- There is no test framework. Tests in `src/test/*.ts` are standalone scripts using `node:assert`; run one with `npx tsx src/test/tool-permissions.ts`. Some (`test-ollama`, `test-stream`, `benchmark`, `agent-session`) need a live LLM.
+- Config: copy `.env.sample` to `.env`. `LLM_BASE_URL` and `LLM_MODEL` are required (`src/llm.ts` throws on import if missing); `LLM_API_KEY` defaults to `ollama`.
+
+## Architecture
+
+- `src/index.ts` → `src/agent.ts` (`createAgentSession`, `runAgent`) builds the system prompt and an `AgentSession`.
+- `src/session/agent-session.ts` runs the chat loop: bounded to `MAX_ITERATIONS`, with small char budgets (`MAX_REQUEST_CHARS`, `MAX_TOOL_OUTPUT_CHARS`) because it targets small local models. `context.ts` selects which past turns fit the budget; `events.ts` defines `AgentSessionOptions` (`onEvent`, `allowedTools`) used by the TUI to observe the session.
+- `src/tools/index.ts` creates the singleton `toolRegistry` and registers `filesystemTools` and `gitTools`. New tools must be added to the relevant `index.ts` array.
+- `src/tools/registry.ts` `execute()` pipeline: parse JSON args → Zod validate → `prepare()` (write tools) → `PermissionManager.authorize` → run/apply. Errors are returned as `ToolResult`, not thrown.
+- `src/permissions/manager.ts`: `read` auto-allowed; `execute` always denied; `write` requires a non-empty preview and user approval via an `ApprovalHandler` (terminal prompt by default; the TUI swaps in its own via `setApprovalHandler`).
+- `src/cli/` is the readline REPL; `src/tui/` is the OpenTUI interface (`app.ts`, `approval.ts`, slash commands).
+
+## Conventions
+
+- Each tool is split in two files: `<name>.ts` holds the logic, `<name>.tool.ts` wraps it with `defineTool({ name, description, access, schema, ... })` from `src/tools/types.ts`. Schemas are `z.strictObject` with `.describe()` on every field (they become the LLM's JSON schema).
+- Write tools must supply `prepare()` (preferred; returns `{ preview, apply }`) or `preview()`; the registry rejects them otherwise. `prepare()` must not modify anything; mutation happens only in `apply()`. `execute` on prepared tools just returns a `failure(...)`.
+- Return results with `success()`, `rejected()`, `failure()` helpers (`ToolResult { status, message }`).
+- Imports are extensionless relative paths (`moduleResolution: Bundler`); `strict` TS.
+- Logging uses a `[Forge]` prefix.
