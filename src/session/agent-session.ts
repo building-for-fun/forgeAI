@@ -1,6 +1,7 @@
 
 import { clearTodos, getTodos } from "../tools/todo/store";
 import { client, model as defaultModel } from "../llm";
+import { extractTextToolCall } from "./text-tool-call";
 import { loadSettings } from "../settings";
 import { toolRegistry } from "../tools";
 
@@ -13,20 +14,18 @@ import {
 
 import type { AgentSessionOptions } from "./events";
 
-import { limits } from "./limits";
+import { calibrateLimits, limits } from "./limits";
 
 const MAX_ITERATIONS = limits.maxIterations;
-const MAX_REQUEST_CHARS = limits.maxRequestChars;
-const MAX_TOOL_OUTPUT_CHARS = limits.maxToolOutputChars;
 
 function limitToolOutput(message: string): string {
-  if (message.length <= MAX_TOOL_OUTPUT_CHARS) {
+  if (message.length <= limits.maxToolOutputChars) {
     return message;
   }
 
   return (
-    message.slice(0, MAX_TOOL_OUTPUT_CHARS) +
-    `\n[Output truncated: showing ${MAX_TOOL_OUTPUT_CHARS} of ` +
+    message.slice(0, limits.maxToolOutputChars) +
+    `\n[Output truncated: showing ${limits.maxToolOutputChars} of ` +
     `${message.length} chars. Do not repeat this call. For files, ` +
     "use read_file with startLine/endLine past the part shown, or " +
     "continue with what you already have.]"
@@ -190,7 +189,7 @@ export class AgentSession {
         retainedTurns: 0,
         omittedTurns: 0,
         estimatedContextChars: 0,
-        contextBudgetChars: MAX_REQUEST_CHARS,
+        contextBudgetChars: limits.maxRequestChars,
       }
     );
   }
@@ -292,6 +291,12 @@ export class AgentSession {
       { role: "user", content: prompt },
     ];
 
+    await calibrateLimits(
+      this.getModel(this.mode),
+      String(client.baseURL)
+    );
+
+    let emptyRetries = 0;
     const seenCalls = new Set<string>();
     const fileReads = new Map<string, number>();
 
@@ -361,7 +366,7 @@ export class AgentSession {
             ]
           : turn,
         tools: iterationTools,
-        maxChars: MAX_REQUEST_CHARS,
+        maxChars: limits.maxRequestChars,
       });
 
       this.lastContext = context.stats;
@@ -428,6 +433,44 @@ export class AgentSession {
             function: { name: c.name, arguments: c.arguments },
           })),
       };
+
+      if (!assistant.tool_calls.length) {
+        const recovered = extractTextToolCall(
+          assistant.content,
+          iterationTools.map((t) =>
+            t.type === "function" ? t.function.name : ""
+          )
+        );
+
+        if (recovered) {
+          assistant.tool_calls.push({
+            id: `call_${iteration}_text`,
+            type: "function" as const,
+            function: {
+              name: recovered.name,
+              arguments: recovered.arguments,
+            },
+          });
+        }
+      }
+
+      // The model sometimes returns nothing; nudge it instead of
+      // ending the turn with an empty answer.
+      if (
+        !assistant.tool_calls.length &&
+        !assistant.content.trim() &&
+        emptyRetries < 2 &&
+        iteration < MAX_ITERATIONS - 1
+      ) {
+        emptyRetries++;
+        turn.push({
+          role: "user",
+          content:
+            "Your last reply was empty. Continue the task: call a " +
+            "tool or give your final answer.",
+        });
+        continue;
+      }
 
       if (!assistant.tool_calls?.length) {
         const answer =
