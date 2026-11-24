@@ -18,6 +18,7 @@ import {
   saveSession,
   type SavedSession,
 } from "../session/store";
+import { loadAgents, loadSkills } from "../extensions/registry";
 import { changeLog } from "../session/changes";
 import { projectTrust } from "../permissions/trust";
 import type { TodoItem } from "../tools/todo/store";
@@ -42,22 +43,13 @@ import {
   contextColor,
   contextPercent,
   renderContextMeter,
+  formatTokens,
 } from "./context-meter";
 
 import { toolRegistry } from "../tools";
 import { TuiApproval } from "./approval";
-
-const theme = {
-  background: "#101a16",
-  panel: "#23372d",
-  menu: "#24392f",
-  foreground: "#d4dcc9",
-  muted: "#84978b",
-  accent: "#d98db1",
-  highlight: "#c7d1a9",
-  selected: "#2cc9aa",
-  selectedText: "#09241d",
-};
+import { checkEnvironment } from "../setup";
+import { THEMES, theme, themeName } from "./theme";
 
 const MODE_STYLE = {
   plan: { label: "PLAN", detail: "read-only", color: "#7aa2f7" },
@@ -80,6 +72,8 @@ const AGENT_TOOLS = [
   "delete_file",
   "web_fetch",
   "update_todos",
+  "use_skill",
+  "run_agent",
   "run_command",
 ] as const;
 
@@ -124,6 +118,12 @@ export async function startTUI(): Promise<void> {
   }
 
   void refreshFiles();
+
+  void checkEnvironment().then((report) => {
+    if (!report.ok) {
+      conversation.addNotice("SETUP NEEDED\n" + report.lines.join("\n"));
+    }
+  });
 
   // Track running tool rows so their status can
   // be updated when the matching event arrives.
@@ -387,11 +387,17 @@ export async function startTUI(): Promise<void> {
   function updateContextMeter(): void {
     const stats = session.getStats();
 
-    contextMeter.content = renderContextMeter(stats);
+    const usage = session.getUsage();
+
+    contextMeter.content =
+      renderContextMeter(stats) +
+      (usage.promptTokens + usage.completionTokens > 0
+        ? `  ·  ${formatTokens(usage.promptTokens + usage.completionTokens)} tok`
+        : "");
     contextMeter.fg = contextColor(contextPercent(stats), {
       ok: theme.selected,
-      warn: "#e7bd7a",
-      danger: "#ec9c9c",
+      warn: theme.warning,
+      danger: theme.error,
     });
   }
 
@@ -899,6 +905,58 @@ export async function startTUI(): Promise<void> {
       return;
     }
 
+    if (prompt === "/skills" || prompt === "/agents") {
+      const skills = prompt === "/skills";
+      const items = skills ? loadSkills() : loadAgents();
+      conversation.addNotice(
+        (skills ? "SKILLS" : "AGENTS") +
+          (trust.isTrusted() ? "" : " (project files ignored: not trusted)") +
+          "\n" +
+          (items.length
+            ? items
+                .map((i) => `  ${i.name} - ${i.description.slice(0, 80)}  [${i.source}]`)
+                .join("\n")
+            : `None found. Add .forge/${skills ? "skills/<name>/SKILL.md" : "agents/<name>.md"}.`)
+      );
+      resetComposer();
+      return;
+    }
+
+    if (prompt.startsWith("/skill ") || prompt.startsWith("/agent ")) {
+      const isSkill = prompt.startsWith("/skill ");
+      const [name, ...rest] = prompt.slice(prompt.indexOf(" ") + 1).trim().split(/\s+/);
+      const task = rest.join(" ");
+      const known = (isSkill ? loadSkills() : loadAgents()).some((i) => i.name === name);
+      resetComposer();
+
+      if (!known) {
+        conversation.addNotice(
+          `Unknown ${isSkill ? "skill" : "agent"}: ${name}. ` +
+            `Use /${isSkill ? "skills" : "agents"} to list them.`
+        );
+        return;
+      }
+
+      if (!isSkill && !task) {
+        conversation.addNotice(`Usage: /agent ${name} <task>`);
+        return;
+      }
+
+      if (session.getMode() !== "build") {
+        switchMode("build");
+      }
+
+      await submit(
+        isSkill
+          ? `Call use_skill with name "${name}", then follow its instructions` +
+              (task ? ` for this task: ${task}` : " for the current work.")
+          : `Call run_agent with agent "${name}" and this task: ${task}\n` +
+              "Then report its result.",
+        prompt
+      );
+      return;
+    }
+
     if (prompt === "/compact") {
       const result = busy ? null : session.compact();
       conversation.addNotice(
@@ -1062,8 +1120,39 @@ export async function startTUI(): Promise<void> {
       return;
     }
 
+    if (prompt === "/theme" || prompt.startsWith("/theme ")) {
+      const wanted = prompt.slice(6).trim();
+
+      if (!wanted || !(wanted in THEMES)) {
+        conversation.addNotice(
+          `Current theme: ${themeName}\nAvailable: ${Object.keys(THEMES).join(", ")}\n` +
+            "Usage: /theme <name>  (applies on next launch)"
+        );
+      } else {
+        saveSettings({ ...loadSettings(), theme: wanted });
+        conversation.addNotice(
+          `Theme set to ${wanted}. Restart Forge to apply it.`
+        );
+      }
+
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/setup") {
+      const report = await checkEnvironment(session.getModel(session.getMode()));
+
+      conversation.addNotice(
+        (report.ok ? "ENVIRONMENT OK\n" : "SETUP NEEDED\n") +
+          report.lines.join("\n")
+      );
+      resetComposer();
+      return;
+    }
+
     if (prompt === "/status") {
       const stats = session.getStats();
+      const usage = session.getUsage();
 
       conversation.addNotice(
         "SESSION\n" +
@@ -1077,6 +1166,9 @@ export async function startTUI(): Promise<void> {
           ).sources.join(", ") ||
           "none (run /init)"
         }\n` +
+        `Theme: ${themeName}\n` +
+        `Tokens: ${usage.promptTokens} in / ${usage.completionTokens} out ` +
+        `(last prompt ${usage.lastPrompt})\n` +
         `Completed turns: ${session.getTurnCount()}\n` +
         `Retained: ${stats.retainedTurns}\n` +
         `Omitted: ${stats.omittedTurns}\n` +

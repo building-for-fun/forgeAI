@@ -127,6 +127,11 @@ export async function buildInitPrompt(
     "including how to run a single test.\n" +
     "- Architecture: the big picture across files and directories.\n" +
     "- Conventions and gotchas unique to this codebase.\n" +
+    (existing
+      ? "To edit: pick ONE short exact line from the current AGENTS.md " +
+        "as oldText and set newText to that line plus your additions " +
+        "(one edit_file call is enough).\n"
+      : "") +
     "Do not include generic advice or invent commands. The facts below " +
     "are enough: do NOT explore with tools. Call " +
     (existing ? "edit_file" : "create_file") +

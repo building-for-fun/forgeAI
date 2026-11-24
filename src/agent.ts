@@ -1,5 +1,6 @@
 
 import { loadInstructions } from "./instructions";
+import { describeExtensions } from "./extensions/registry";
 import { projectTrust } from "./permissions/trust";
 import { AgentSession } from "./session/agent-session";
 import type { AgentSessionOptions } from "./session/events";
@@ -82,6 +83,7 @@ export function createAgentSession(
       "\n" +
       REPOSITORY_INSPECTION_RULES +
       WORKFLOW_RULES +
+      describeExtensions() +
       loadInstructions(
         process.cwd(),
         undefined,

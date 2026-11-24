@@ -1,3 +1,4 @@
+import { theme } from "./theme";
 
 import {
   BoxRenderable,
@@ -16,14 +17,7 @@ import type {
 const DEFAULT_HINT =
   "[Y] Allow once    [A] Always allow in this project    [N] Reject    [Esc] Reject";
 
-const colors = {
-  panel: "#23372d",
-  background: "#101a16",
-  foreground: "#d4dcc9",
-  muted: "#84978b",
-  accent: "#d98db1",
-  warning: "#e7bd7a",
-};
+const colors = { ...theme, warning: theme.warning };
 
 export class TuiApproval {
   readonly panel: BoxRenderable;
