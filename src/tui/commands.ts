@@ -22,6 +22,18 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: "Build mode: implement the plan and edit files",
   },
   {
+    name: "/compact",
+    description: "Summarize older turns to free up context",
+  },
+  {
+    name: "/sessions",
+    description: "List saved sessions for this project",
+  },
+  {
+    name: "/resume",
+    description: "Resume a saved session (/resume or /resume <n>)",
+  },
+  {
     name: "/diff",
     description: "Show changes Forge made to files this session",
   },

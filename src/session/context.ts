@@ -33,7 +33,7 @@ function clip(text: string, max: number): string {
   return flat.length > max ? flat.slice(0, max) + "…" : flat;
 }
 
-function summarizeTurn(turn: readonly Message[]): string {
+export function summarizeTurn(turn: readonly Message[]): string {
   const user = turn.find((m) => m.role === "user");
   const assistant = [...turn]
     .reverse()
