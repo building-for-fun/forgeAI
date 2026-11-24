@@ -22,6 +22,10 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: "Show active model",
   },
   {
+    name: "/copy",
+    description: "Copy last response (/copy code: last code block)",
+  },
+  {
     name: "/clear",
     description: "Clear conversation history",
   },

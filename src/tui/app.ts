@@ -20,6 +20,7 @@ import {
   findFiles,
   listProjectFiles,
 } from "./files";
+import { copyNative, lastCodeBlock } from "./clipboard";
 import { PromptHistory } from "./history";
 import {
   contextColor,
@@ -78,6 +79,7 @@ export async function startTUI(): Promise<void> {
   let fileSet = new Set<string>();
   let abortController: AbortController | null = null;
   let lastCtrlC = 0;
+  let lastResponse = "";
 
   const IDLE_HINT =
     "Ready  ·  / commands  ·  @ files  ·  ↑↓ history  ·  PgUp/PgDn scroll";
@@ -410,8 +412,60 @@ export async function startTUI(): Promise<void> {
     updateMenu(value);
   }
 
+  async function copyText(text: string): Promise<boolean> {
+    return (
+      (await copyNative(text)) ||
+      renderer.copyToClipboardOSC52(text)
+    );
+  }
+
+  async function copyCommand(arg: string): Promise<void> {
+    const wantsCode = arg === "code";
+
+    if (!lastResponse) {
+      conversation.addNotice("Nothing to copy yet.");
+      return;
+    }
+
+    const text = wantsCode
+      ? lastCodeBlock(lastResponse)
+      : lastResponse;
+
+    if (text === null) {
+      conversation.addNotice(
+        "No code block in the last response."
+      );
+      return;
+    }
+
+    const copied = await copyText(text);
+
+    conversation.addNotice(
+      copied
+        ? `Copied ${wantsCode ? "code block" : "last response"} ` +
+            `(${text.length} chars) to clipboard.`
+        : "Could not access the clipboard."
+    );
+  }
+
+  // Copy on mouse release, like Copilot CLI.
+  renderer.on("selection", (selection) => {
+    const text = selection?.getSelectedText() ?? "";
+
+    if (!text.trim()) {
+      return;
+    }
+
+    void copyText(text).then((copied) => {
+      activity.content = copied
+        ? `Copied ${text.length} chars to clipboard`
+        : "Could not access the clipboard";
+    });
+  });
+
   function clearConversation(): void {
     session.clear();
+    lastResponse = "";
     conversation.clear();
     runningTools.clear();
 
@@ -476,6 +530,7 @@ export async function startTUI(): Promise<void> {
       }
 
       case "turn.completed": {
+        lastResponse = event.content;
         conversation.addAssistant(event.content);
         updateContextMeter();
         activity.content = "Ready";
@@ -519,6 +574,12 @@ export async function startTUI(): Promise<void> {
       return;
     }
 
+    if (prompt === "/copy" || prompt.startsWith("/copy ")) {
+      await copyCommand(prompt.slice(5).trim().toLowerCase());
+      resetComposer();
+      return;
+    }
+
     if (prompt === "/status") {
       const stats = session.getStats();
 
@@ -548,6 +609,7 @@ export async function startTUI(): Promise<void> {
         "PgUp/PgDn  Scroll conversation\n" +
         "Esc        Interrupt running request\n" +
         "Ctrl+C     Interrupt, clear input, or press twice to quit\n" +
+        "Ctrl+Y     Copy last response\n" +
         "Ctrl+L     Clear conversation"
       );
 
@@ -658,6 +720,16 @@ export async function startTUI(): Promise<void> {
     if (key.ctrl && key.name === "c") {
       key.preventDefault();
 
+      const selected = renderer.getSelection()?.getSelectedText();
+
+      if (selected?.trim()) {
+        void copyText(selected).then(() => {
+          activity.content = `Copied ${selected.length} chars to clipboard`;
+        });
+        renderer.clearSelection();
+        return;
+      }
+
       if (busy || approval.pending) {
         interrupt();
       } else if (input.value) {
@@ -682,6 +754,12 @@ export async function startTUI(): Promise<void> {
         key.name === "pageup" ? -0.5 : 0.5,
         "viewport"
       );
+      return;
+    }
+
+    if (key.ctrl && key.name === "y" && !busy) {
+      key.preventDefault();
+      void copyCommand("");
       return;
     }
 

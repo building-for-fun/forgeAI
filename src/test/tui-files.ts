@@ -9,6 +9,7 @@ import {
   listProjectFiles,
 } from "../tui/files";
 import { PromptHistory } from "../tui/history";
+import { lastCodeBlock } from "../tui/clipboard";
 import { renderContextMeter } from "../tui/context-meter";
 
 const files = [
@@ -73,5 +74,11 @@ assert.equal(renderContextMeter(stats), "▰▰▰▰▰▱▱▱▱▱ 50% cont
 assert.ok(
   renderContextMeter({ ...stats, estimatedContextChars: 99_000 }).includes("100%")
 );
+
+assert.equal(
+  lastCodeBlock("a\n```ts\none\n```\nb\n```\ntwo\nlines\n```\n"),
+  "two\nlines"
+);
+assert.equal(lastCodeBlock("no code"), null);
 
 console.log("All TUI file/history tests passed!");
