@@ -122,6 +122,42 @@ async function main() {
   assert.equal(approved.status, "success");
   assert.equal(writeExecutions, 1);
 
+  // "always" is remembered per permission key; yolo skips prompts.
+  let prompts = 0;
+  const grantRegistry = new ToolRegistry(
+    new PermissionManager(async () => {
+      prompts++;
+      return "always";
+    })
+  );
+
+  grantRegistry.register(
+    defineTool({
+      name: "test_grant",
+      description: "Test grant",
+      access: "write",
+      schema: z.strictObject({ key: z.string() }),
+      permissionKey: ({ key }) => `grant:${key}`,
+      preview: ({ key }) => `Do ${key}`,
+      async execute() {
+        return success("ok");
+      },
+    })
+  );
+
+  await grantRegistry.execute("test_grant", '{"key":"a"}');
+  await grantRegistry.execute("test_grant", '{"key":"a"}');
+  assert.equal(prompts, 1);
+
+  await grantRegistry.execute("test_grant", '{"key":"b"}');
+  assert.equal(prompts, 2);
+  assert.deepEqual(grantRegistry.getGrants(), ["grant:a", "grant:b"]);
+
+  grantRegistry.clearGrants();
+  grantRegistry.setYolo(true);
+  await grantRegistry.execute("test_grant", '{"key":"c"}');
+  assert.equal(prompts, 2);
+
   console.log("\nAll permission tests passed!");
 }
 

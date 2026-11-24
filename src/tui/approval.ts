@@ -8,6 +8,7 @@ import {
 } from "@opentui/core";
 
 import type {
+  ApprovalDecision,
   ApprovalHandler,
   ApprovalRequest,
 } from "../permissions/manager";
@@ -28,7 +29,7 @@ export class TuiApproval {
   private readonly heading: TextRenderable;
   private readonly preview: TextRenderable;
 
-  private resolvePending: ((approved: boolean) => void) | null =
+  private resolvePending: ((decision: ApprovalDecision) => void) | null =
     null;
 
   private readonly input: InputRenderable;
@@ -76,7 +77,7 @@ export class TuiApproval {
 
     const instructions = new TextRenderable(renderer, {
       content:
-        "[Y] Approve    [N] Reject    [Esc] Reject",
+        "[Y] Allow once    [A] Always allow (session)    [N] Reject    [Esc] Reject",
       fg: colors.accent,
     });
 
@@ -109,6 +110,8 @@ export class TuiApproval {
 
       if (name === "y") {
         this.finish(true);
+      } else if (name === "a") {
+        this.finish("always");
       } else if (
         name === "n" ||
         name === "escape" ||
@@ -125,7 +128,7 @@ export class TuiApproval {
 
   private request(
     request: ApprovalRequest
-  ): Promise<boolean> {
+  ): Promise<ApprovalDecision> {
     // Fail closed if overlapping requests occur.
     if (this.pending) {
       return Promise.resolve(false);
@@ -142,12 +145,12 @@ export class TuiApproval {
     this.panel.visible = true;
     this.input.blur();
 
-    return new Promise<boolean>((resolve) => {
+    return new Promise<ApprovalDecision>((resolve) => {
       this.resolvePending = resolve;
     });
   }
 
-  private finish(approved: boolean): void {
+  private finish(approved: ApprovalDecision): void {
     const resolve = this.resolvePending;
 
     if (!resolve) {

@@ -56,6 +56,22 @@ export class ToolRegistry {
     return this.tools.get(name)?.access === "read";
   }
 
+  setYolo(enabled: boolean): void {
+    this.permissions.setYolo(enabled);
+  }
+
+  isYolo(): boolean {
+    return this.permissions.isYolo();
+  }
+
+  getGrants(): string[] {
+    return this.permissions.getGrants();
+  }
+
+  clearGrants(): void {
+    this.permissions.clearGrants();
+  }
+
   setApprovalHandler(handler: ApprovalHandler): void {
     this.permissions.setApprovalHandler(handler);
   }

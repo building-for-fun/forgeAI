@@ -22,6 +22,14 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: "Build mode: implement the plan and edit files",
   },
   {
+    name: "/yolo",
+    description: "Toggle auto-approval of all edits and commands",
+  },
+  {
+    name: "/permissions",
+    description: "Show 'always allow' grants (/permissions clear)",
+  },
+  {
     name: "/status",
     description: "Show session statistics",
   },
