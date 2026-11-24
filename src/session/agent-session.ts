@@ -295,8 +295,10 @@ export class AgentSession {
     const seenCalls = new Set<string>();
     const fileReads = new Map<string, number>();
 
-    clearTodos();
-    this.emit({ type: "todos.updated", todos: [] });
+    if (!this.options.subagent) {
+      clearTodos();
+      this.emit({ type: "todos.updated", todos: [] });
+    }
 
     // The mode is fixed for the whole request.
     const mode = this.mode;

@@ -8,6 +8,7 @@ import { gitTools } from "./git";
 import { shellTools } from "./shell";
 import { todoTools } from "./todo";
 import { webTools } from "./web";
+import { extensionTools } from "./extensions";
 
 export const toolRegistry = new ToolRegistry(
   new PermissionManager(undefined, projectTrust())
@@ -19,6 +20,7 @@ const builtinTools = [
   ...shellTools,
   ...todoTools,
   ...webTools,
+  ...extensionTools,
 ];
 
 for (const tool of builtinTools) {

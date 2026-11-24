@@ -23,6 +23,7 @@ Forge is a local agentic coding assistant (TypeScript, ESM, Node per `.nvmrc`) t
 - Streaming: `AgentSession` uses `stream: true` and emits `message.delta`/`message.end`; the TUI renders deltas into a markdown block (`ConversationView.streamAssistant`). `update_todos` (`src/tools/todo`) emits `todos.updated` for the live checklist; the TUI also has its own tool allowlist (`AGENT_TOOLS` in `src/tui/app.ts`) that new tools must be added to.
 - Trust and grants: `src/permissions/trust.ts` stores per-project (git root) trust and "always allow" grants in `~/.forge/trust.json` (`FORGE_HOME` overrides). Untrusted projects get no autoApprove/yolo/persisted grants and ignore AGENTS.md.
 - Undo and sessions: tools that declare `affectedPath` are snapshotted by the registry into `src/session/changes.ts` (`/diff`, `/undo`); `src/session/store.ts` persists turns per project under `~/.forge/sessions` (`/sessions`, `/resume`, `forge --continue`); `AgentSession.compact()` backs `/compact`.
+- Extensions: `src/extensions/registry.ts` loads skills (`<dir>/<name>/SKILL.md`) and custom agents (`<dir>/<name>.md`) from `.forge`/`.claude`/`.opencode` dirs and `~/.forge`; project ones only when trusted. They are advertised in the system prompt (`describeExtensions`) and used via the `use_skill` / `run_agent` tools (`src/tools/extensions`); `run_agent` runs a nested `AgentSession` (`subagent: true`) with a resolved tool allowlist and no recursion.
 - `src/cli/` is the readline REPL; `src/tui/` is the OpenTUI interface (`app.ts`, `approval.ts`, slash commands).
 
 ## Conventions
