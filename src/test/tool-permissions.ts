@@ -158,6 +158,61 @@ async function main() {
   await grantRegistry.execute("test_grant", '{"key":"c"}');
   assert.equal(prompts, 2);
 
+  // Grants are stored per project and need trust to persist.
+  const { mkdtemp } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { ProjectTrust } = await import("../permissions/trust");
+
+  const dir = await mkdtemp(join(tmpdir(), "forge-trust-"));
+  const file = join(dir, "trust.json");
+  const projA = new ProjectTrust("/repo/a", file);
+  const projB = new ProjectTrust("/repo/b", file);
+
+  let trustPrompts = 0;
+  const trustedRegistry = (p: InstanceType<typeof ProjectTrust>) => {
+    const r = new ToolRegistry(
+      new PermissionManager(async () => {
+        trustPrompts++;
+        return "always";
+      }, p)
+    );
+    r.register(
+      defineTool({
+        name: "test_trust",
+        description: "t",
+        access: "write",
+        schema: z.strictObject({}),
+        autoApprove: () => true,
+        preview: () => "p",
+        async execute() {
+          return success("ok");
+        },
+      })
+    );
+    return r;
+  };
+
+  // Untrusted: autoApprove ignored, "always" lasts the session only.
+  const untrusted = trustedRegistry(projA);
+  await untrusted.execute("test_trust", "{}");
+  await untrusted.execute("test_trust", "{}");
+  assert.equal(trustPrompts, 1);
+  assert.deepEqual(projA.grants(), []);
+  untrusted.setYolo(true);
+  assert.equal(untrusted.isYolo(), false);
+
+  // Trusted: autoApprove works.
+  projA.trust();
+  await trustedRegistry(projA).execute("test_trust", "{}");
+  assert.equal(trustPrompts, 1);
+  assert.equal(projB.isTrusted(), false);
+
+  // Persisted grant applies to project A only.
+  projA.addGrant("test_trust");
+  assert.equal(new ProjectTrust("/repo/a", file).hasGrant("test_trust"), true);
+  assert.equal(projB.hasGrant("test_trust"), false);
+
   console.log("\nAll permission tests passed!");
 }
 

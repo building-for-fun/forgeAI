@@ -11,6 +11,7 @@ import { createAgentSession } from "../agent";
 import { model } from "../llm";
 import type { AgentEvent } from "../session/events";
 
+import { projectTrust } from "../permissions/trust";
 import type { TodoItem } from "../tools/todo/store";
 import {
   ConversationView,
@@ -166,6 +167,7 @@ export async function startTUI(): Promise<void> {
   // Conversation
   // ----------------------------------------------
 
+  const trust = projectTrust();
   const conversation = new ConversationView(renderer);
   let streaming: StreamingMessage | null = null;
   let streamedText = "";
@@ -659,6 +661,35 @@ export async function startTUI(): Promise<void> {
 
   // `display` is what the chat shows when the prompt sent to the
   // model is long or generated (for example /init).
+  async function askTrust(): Promise<void> {
+    if (trust.isTrusted()) {
+      conversation.addNotice("This project is already trusted.");
+      return;
+    }
+
+    const decision = await approval.approve({
+      tool: "trust",
+      heading: "Do you trust this project?",
+      preview:
+        `${trust.root}\n\n` +
+        "Forge can read files, edit code and run commands here.\n\n" +
+        "Trust: loads AGENTS.md, allows /yolo, and remembers " +
+        "'always allow' choices for THIS project only.\n" +
+        "Don't trust: every edit/command asks first, AGENTS.md is " +
+        "ignored, nothing is remembered. (Run /trust later to change.)",
+      hint: "[Y] Trust this project    [N] Don't trust (ask for everything)",
+    });
+
+    if (decision !== false) {
+      trust.trust();
+      conversation.addNotice(`Trusted: ${trust.root}`);
+    } else {
+      conversation.addNotice(
+        "Not trusted: Forge will ask before every edit or command."
+      );
+    }
+  }
+
   async function submit(
     raw: string,
     display?: string
@@ -696,7 +727,20 @@ export async function startTUI(): Promise<void> {
       return;
     }
 
+    if (prompt === "/trust") {
+      resetComposer();
+      await askTrust();
+      return;
+    }
+
     if (prompt === "/yolo") {
+      if (!toolRegistry.isTrusted()) {
+        conversation.addNotice(
+          "/yolo needs a trusted project. Run /trust first."
+        );
+        resetComposer();
+        return;
+      }
       const on = !toolRegistry.isYolo();
       toolRegistry.setYolo(on);
       conversation.addNotice(
@@ -717,7 +761,10 @@ export async function startTUI(): Promise<void> {
       const grants = toolRegistry.getGrants();
       conversation.addNotice(
         "PERMISSIONS\n" +
-          `YOLO: ${toolRegistry.isYolo() ? "on" : "off"}\n` +
+          `Project: ${trust.root}\n` +
+          `Trusted: ${trust.isTrusted() ? "yes" : "no"}\n` +
+          `Trusted project: ${trust.isTrusted() ? "yes" : "no (/trust)"}\n` +
+        `YOLO: ${toolRegistry.isYolo() ? "on" : "off"}\n` +
           (grants.length
             ? "Always allowed:\n" + grants.map((g) => `  ${g}`).join("\n")
             : "No 'always allow' grants.")
@@ -782,7 +829,11 @@ export async function startTUI(): Promise<void> {
         `Mode: ${MODE_STYLE[session.getMode()].label}\n` +
         `YOLO: ${toolRegistry.isYolo() ? "on" : "off"}\n` +
         `Instructions: ${
-          loadInstructions().sources.join(", ") ||
+          loadInstructions(
+            process.cwd(),
+            undefined,
+            trust.isTrusted()
+          ).sources.join(", ") ||
           "none (run /init)"
         }\n` +
         `Completed turns: ${session.getTurnCount()}\n` +
@@ -1069,6 +1120,10 @@ export async function startTUI(): Promise<void> {
   updateContextMeter();
   updateModeUI();
   input.focus();
+
+  if (!trust.isTrusted()) {
+    await askTrust();
+  }
 }
 
 startTUI().catch((error) => {
