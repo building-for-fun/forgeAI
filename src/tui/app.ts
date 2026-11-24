@@ -18,6 +18,7 @@ import {
   saveSession,
   type SavedSession,
 } from "../session/store";
+import { loadAgents, loadSkills } from "../extensions/registry";
 import { changeLog } from "../session/changes";
 import { projectTrust } from "../permissions/trust";
 import type { TodoItem } from "../tools/todo/store";
@@ -80,6 +81,8 @@ const AGENT_TOOLS = [
   "delete_file",
   "web_fetch",
   "update_todos",
+  "use_skill",
+  "run_agent",
   "run_command",
 ] as const;
 
@@ -896,6 +899,58 @@ export async function startTUI(): Promise<void> {
     if (prompt === "/copy" || prompt.startsWith("/copy ")) {
       await copyCommand(prompt.slice(5).trim().toLowerCase());
       resetComposer();
+      return;
+    }
+
+    if (prompt === "/skills" || prompt === "/agents") {
+      const skills = prompt === "/skills";
+      const items = skills ? loadSkills() : loadAgents();
+      conversation.addNotice(
+        (skills ? "SKILLS" : "AGENTS") +
+          (trust.isTrusted() ? "" : " (project files ignored: not trusted)") +
+          "\n" +
+          (items.length
+            ? items
+                .map((i) => `  ${i.name} - ${i.description.slice(0, 80)}  [${i.source}]`)
+                .join("\n")
+            : `None found. Add .forge/${skills ? "skills/<name>/SKILL.md" : "agents/<name>.md"}.`)
+      );
+      resetComposer();
+      return;
+    }
+
+    if (prompt.startsWith("/skill ") || prompt.startsWith("/agent ")) {
+      const isSkill = prompt.startsWith("/skill ");
+      const [name, ...rest] = prompt.slice(prompt.indexOf(" ") + 1).trim().split(/\s+/);
+      const task = rest.join(" ");
+      const known = (isSkill ? loadSkills() : loadAgents()).some((i) => i.name === name);
+      resetComposer();
+
+      if (!known) {
+        conversation.addNotice(
+          `Unknown ${isSkill ? "skill" : "agent"}: ${name}. ` +
+            `Use /${isSkill ? "skills" : "agents"} to list them.`
+        );
+        return;
+      }
+
+      if (!isSkill && !task) {
+        conversation.addNotice(`Usage: /agent ${name} <task>`);
+        return;
+      }
+
+      if (session.getMode() !== "build") {
+        switchMode("build");
+      }
+
+      await submit(
+        isSkill
+          ? `Call use_skill with name "${name}", then follow its instructions` +
+              (task ? ` for this task: ${task}` : " for the current work.")
+          : `Call run_agent with agent "${name}" and this task: ${task}\n` +
+              "Then report its result.",
+        prompt
+      );
       return;
     }
 

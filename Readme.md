@@ -27,6 +27,12 @@ Run `/init` in the TUI to have Forge scan the repo and write (or improve) an `AG
 
 Other TUI commands: `/diff` and `/undo` (review/revert Forge's file edits), `/compact` (summarize old turns), `/sessions` and `/resume [n]` (or `forge --continue`) to pick up a saved session, `/trust` (trust this project: loads AGENTS.md, remembers "always allow" per project), `/yolo` (auto-approve in trusted projects), `/permissions`, `/copy`, and `/model [plan|build] <name>` to switch Ollama models (separately for plan and build; saved in `~/.forge/settings.json`). For multi-line prompts press Ctrl+J (or end a line with `\`) before Enter. Responses stream and render as markdown, and multi-step work shows a live checklist.
 
+### Skills and custom agents
+
+- **Skills**: `.forge/skills/<name>/SKILL.md` with `name`/`description` frontmatter and instructions as the body. The model sees the list and loads one with `use_skill`; you can also run `/skill <name> [task]`.
+- **Custom agents**: `.forge/agents/<name>.md` with `description`, optional `tools` (e.g. `read, grep, edit, bash`; default is read-only) and `model` frontmatter; the body is its system prompt. The model delegates with `run_agent` (fresh context, returns only the final answer), or run `/agent <name> <task>`.
+- Also read from `.claude/skills`, `.claude/agents`, `.opencode/skill(s)` and `.opencode/agent(s)`, plus personal ones in `~/.forge/skills` and `~/.forge/agents`. Project files load only in **trusted** projects (`/trust`). `/skills` and `/agents` list what was found.
+
 Config lives in `~/.forge/.env` (or a `.env` in the current directory):
 `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`. Defaults point at local Ollama / `forge-fast`.
 Uninstall with `npm unlink -g forge`.

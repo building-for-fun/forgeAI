@@ -22,6 +22,14 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: "Build mode: implement the plan and edit files",
   },
   {
+    name: "/skills",
+    description: "List available skills (/skill <name> [task] to run one)",
+  },
+  {
+    name: "/agents",
+    description: "List custom agents (/agent <name> <task> to run one)",
+  },
+  {
     name: "/compact",
     description: "Summarize older turns to free up context",
   },
