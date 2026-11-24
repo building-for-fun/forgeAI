@@ -1,6 +1,9 @@
 
 import {
   BoxRenderable,
+  MarkdownRenderable,
+  RGBA,
+  SyntaxStyle,
   ScrollBoxRenderable,
   TextRenderable,
   type CliRenderer,
@@ -25,6 +28,12 @@ const colors = {
   highlight: "#c7d1a9",
   success: "#86c7a6",
   error: "#ec9c9c",
+};
+
+export type StreamingMessage = {
+  append(text: string): void;
+  finish(): void;
+  remove(): void;
 };
 
 export class ConversationView {
@@ -122,7 +131,29 @@ export class ConversationView {
     block.add(row);
   }
 
-  addAssistant(content: string): void {
+  private syntaxStyle?: SyntaxStyle;
+
+  private markdownStyle(): SyntaxStyle {
+    this.syntaxStyle ??= SyntaxStyle.fromStyles(
+      {
+        default: { fg: RGBA.fromHex(colors.foreground) },
+        "markup.heading": {
+          fg: RGBA.fromHex(colors.highlight),
+          bold: true,
+        },
+        "markup.strong": { bold: true },
+        "markup.italic": { italic: true },
+        "markup.raw": { fg: RGBA.fromHex("#e7bd7a") },
+        "markup.raw.block": { fg: RGBA.fromHex("#e7bd7a") },
+        "markup.link.label": { fg: RGBA.fromHex(colors.accent) },
+        "markup.link.url": { fg: RGBA.fromHex(colors.muted) },
+      },
+      this.renderer.nativeScene
+    );
+    return this.syntaxStyle;
+  }
+
+  streamAssistant(initial = ""): StreamingMessage {
     const block = this.createBlock();
 
     block.add(
@@ -132,14 +163,39 @@ export class ConversationView {
       })
     );
 
-    block.add(
-      new TextRenderable(this.renderer, {
-        content,
-        fg: colors.foreground,
-        width: "100%",
-        wrapMode: "word",
-      })
-    );
+    const body = new MarkdownRenderable(this.renderer, {
+      content: initial,
+      syntaxStyle: this.markdownStyle(),
+      streaming: true,
+      fg: colors.foreground,
+      width: "100%",
+    });
+    block.add(body);
+
+    let text = initial;
+    let removed = false;
+
+    return {
+      append: (chunk) => {
+        text += chunk;
+        body.content = text;
+      },
+      finish: () => {
+        body.streaming = false;
+      },
+      remove: () => {
+        if (removed) return;
+        removed = true;
+        this.scroll.remove(block);
+        block.destroyRecursively();
+        const i = this.blocks.indexOf(block);
+        if (i >= 0) this.blocks.splice(i, 1);
+      },
+    };
+  }
+
+  addAssistant(content: string): void {
+    this.streamAssistant(content).finish();
   }
 
   addNotice(content: string): void {

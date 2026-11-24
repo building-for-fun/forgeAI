@@ -1,24 +1,25 @@
-import "dotenv/config";
+import { config } from "dotenv";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import OpenAI from "openai";
 
-function requiredEnv(name: string): string {
-  const value = process.env[name];
+// dotenv never overrides existing values, so precedence is:
+// real environment > ~/.forge/.env > ./.env
+config({ path: join(homedir(), ".forge", ".env"), quiet: true });
+config({ quiet: true });
 
-  if (!value) {
-    throw new Error(`Missing environment variable: ${name}`);
-  }
-
-  return value;
+function envOrDefault(name: string, fallback: string): string {
+  return process.env[name] || fallback;
 }
 
 export const client = new OpenAI({
-  baseURL: requiredEnv("LLM_BASE_URL"),
+  baseURL: envOrDefault("LLM_BASE_URL", "http://127.0.0.1:11434/v1"),
   apiKey: process.env.LLM_API_KEY ?? "ollama",
   timeout: 180_000,
   maxRetries: 0,
 });
 
-export const model = requiredEnv("LLM_MODEL");
+export const model = envOrDefault("LLM_MODEL", "forge-fast");
 
 export async function askLLM(
   messages: OpenAI.Chat.ChatCompletionMessageParam[]
@@ -44,5 +45,27 @@ export async function askLLM(
   } catch (error) {
     console.error("[Forge] LLM request failed:", error);
     throw error;
+  }
+}
+
+/** Installed Ollama models, or null if the server can't be reached. */
+export async function listModels(): Promise<string[] | null> {
+  try {
+    const root = String(client.baseURL).replace(/\/v1\/?$/, "");
+    const response = await fetch(`${root}/api/tags`, {
+      signal: AbortSignal.timeout(4000),
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const data = (await response.json()) as {
+      models?: { name: string }[];
+    };
+
+    return (data.models ?? []).map((m) => m.name).sort();
+  } catch {
+    return null;
   }
 }

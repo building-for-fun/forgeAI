@@ -8,11 +8,41 @@ import {
 } from "@opentui/core";
 
 import { createAgentSession } from "../agent";
-import { model } from "../llm";
+import { listModels } from "../llm";
+import { loadSettings, saveSettings } from "../settings";
 import type { AgentEvent } from "../session/events";
 
-import { ConversationView, type ToolRow } from "./conversation";
+import {
+  listSessions,
+  newSessionId,
+  saveSession,
+  type SavedSession,
+} from "../session/store";
+import { changeLog } from "../session/changes";
+import { projectTrust } from "../permissions/trust";
+import type { TodoItem } from "../tools/todo/store";
+import {
+  ConversationView,
+  type StreamingMessage,
+  type ToolRow,
+} from "./conversation";
 import { findCommands, SLASH_COMMANDS } from "./commands";
+import {
+  activeMention,
+  completeMention,
+  expandMentions,
+  findFiles,
+  listProjectFiles,
+} from "./files";
+import { copyNative, lastCodeBlock } from "./clipboard";
+import { buildInitPrompt } from "../init";
+import { loadInstructions } from "../instructions";
+import { PromptHistory } from "./history";
+import {
+  contextColor,
+  contextPercent,
+  renderContextMeter,
+} from "./context-meter";
 
 import { toolRegistry } from "../tools";
 import { TuiApproval } from "./approval";
@@ -29,6 +59,15 @@ const theme = {
   selectedText: "#09241d",
 };
 
+const MODE_STYLE = {
+  plan: { label: "PLAN", detail: "read-only", color: "#7aa2f7" },
+  build: {
+    label: "BUILD",
+    detail: "writes need approval",
+    color: theme.accent,
+  },
+} as const;
+
 const AGENT_TOOLS = [
   "read_file",
   "list_files",
@@ -37,19 +76,54 @@ const AGENT_TOOLS = [
   "edit_file",
   "git_status",
   "git_diff",
+  "git_log",
+  "delete_file",
+  "web_fetch",
+  "update_todos",
+  "run_command",
 ] as const;
 
 export async function startTUI(): Promise<void> {
   const renderer = await createCliRenderer({
-    exitOnCtrlC: true,
+    exitOnCtrlC: false,
     backgroundColor: theme.background,
     consoleMode: "console-overlay",
   });
 
   let busy = false;
   let selectedIndex = 0;
-  let matches = findCommands("/");
   let menuDismissed = false;
+
+  type MenuItem = {
+    label: string;
+    description: string;
+    value: string;
+  };
+
+  let menuMode: "command" | "file" = "command";
+  let items: MenuItem[] = [];
+
+  const MENU_ROWS = 8;
+  const history = new PromptHistory();
+  let projectFiles: string[] = [];
+  let fileSet = new Set<string>();
+  let abortController: AbortController | null = null;
+  let lastCtrlC = 0;
+  let lastResponse = "";
+
+  const IDLE_HINT =
+    "Ready  ·  / commands  ·  @ files  ·  ⇧Tab plan/build  ·  ↑↓ history";
+
+  async function refreshFiles(): Promise<void> {
+    try {
+      projectFiles = await listProjectFiles();
+      fileSet = new Set(projectFiles);
+    } catch {
+      // File tagging is optional; keep the previous list.
+    }
+  }
+
+  void refreshFiles();
 
   // Track running tool rows so their status can
   // be updated when the matching event arrives.
@@ -101,7 +175,13 @@ export async function startTUI(): Promise<void> {
   // Conversation
   // ----------------------------------------------
 
+  const trust = projectTrust();
+  let sessionId = newSessionId();
+  let sessionTitle = "";
   const conversation = new ConversationView(renderer);
+  let streaming: StreamingMessage | null = null;
+  let streamedText = "";
+  let streamedFinal: string | null = null;
 
   // ----------------------------------------------
   // Command picker
@@ -119,7 +199,7 @@ export async function startTUI(): Promise<void> {
 
   menu.visible = false;
 
-  const menuRows = SLASH_COMMANDS.map((_, index) => {
+  const menuRows = Array.from({ length: MENU_ROWS }, (_, index) => {
     const row = new BoxRenderable(renderer, {
       id: `forge-command-row-${index}`,
       width: "100%",
@@ -132,7 +212,7 @@ export async function startTUI(): Promise<void> {
 
     const name = new TextRenderable(renderer, {
       content: "",
-      width: 12,
+      flexShrink: 0,
       fg: theme.highlight,
     });
 
@@ -187,10 +267,39 @@ export async function startTUI(): Promise<void> {
   });
 
   const modelInfo = new TextRenderable(renderer, {
-    content: `Approval required for writes · ${model} · Ollama`,
+    content: "",
     fg: theme.accent,
   });
 
+  // Extra lines of a multi-line prompt (Ctrl+J, Shift+Enter or a
+  // trailing backslash) wait here until Enter submits them all.
+  let pendingLines: string[] = [];
+
+  const pendingView = new TextRenderable(renderer, {
+    content: "",
+    fg: theme.muted,
+    width: "100%",
+    wrapMode: "word",
+    visible: false,
+  });
+
+  function renderPending(): void {
+    pendingView.visible = pendingLines.length > 0;
+    pendingView.content = pendingLines.join("\n");
+  }
+
+  function addPendingLine(): void {
+    pendingLines.push(input.value);
+    input.value = "";
+    renderPending();
+  }
+
+  function clearPending(): void {
+    pendingLines = [];
+    renderPending();
+  }
+
+  composerContent.add(pendingView);
   composerContent.add(input);
   composerContent.add(modelInfo);
 
@@ -204,10 +313,28 @@ export async function startTUI(): Promise<void> {
   // ----------------------------------------------
 
   const activity = new TextRenderable(renderer, {
-    content: "Ready  ·  / commands",
+    content: IDLE_HINT,
     fg: theme.muted,
     flexShrink: 0,
   });
+
+  const todoPanel = new TextRenderable(renderer, {
+    content: "",
+    fg: theme.foreground,
+    flexShrink: 0,
+    visible: false,
+  });
+
+  function renderTodos(items: readonly TodoItem[]): void {
+    todoPanel.visible = items.length > 0;
+    todoPanel.content = items
+      .map((t) => {
+        const mark =
+          t.status === "done" ? "☒" : t.status === "in_progress" ? "▶" : "☐";
+        return ` ${mark} ${t.text}`;
+      })
+      .join("\n");
+  }
 
   const footer = new BoxRenderable(renderer, {
     id: "forge-footer",
@@ -224,6 +351,13 @@ export async function startTUI(): Promise<void> {
     })
   );
 
+  const contextMeter = new TextRenderable(renderer, {
+    content: "",
+    fg: theme.muted,
+  });
+
+  footer.add(contextMeter);
+
   footer.add(
     new TextRenderable(renderer, {
       content: "Forge v0.1.0",
@@ -237,6 +371,7 @@ export async function startTUI(): Promise<void> {
 
   root.add(header);
   root.add(conversation.scroll);
+  root.add(todoPanel);
   root.add(approval.panel);
   root.add(menu);
   root.add(composer);
@@ -249,34 +384,70 @@ export async function startTUI(): Promise<void> {
   // Command picker behavior
   // ----------------------------------------------
 
+  function updateContextMeter(): void {
+    const stats = session.getStats();
+
+    contextMeter.content = renderContextMeter(stats);
+    contextMeter.fg = contextColor(contextPercent(stats), {
+      ok: theme.selected,
+      warn: "#e7bd7a",
+      danger: "#ec9c9c",
+    });
+  }
+
   function hideMenu(): void {
     menu.visible = false;
   }
 
-  function updateMenu(value: string): void {
-    matches = findCommands(value);
+  function computeItems(value: string): MenuItem[] {
+    if (busy || menuDismissed) {
+      return [];
+    }
 
-    const show =
-      !busy &&
-      !menuDismissed &&
-      value.startsWith("/") &&
-      matches.length > 0;
+    if (value.startsWith("/")) {
+      menuMode = "command";
+
+      return findCommands(value).map((command) => ({
+        label: command.name,
+        description: command.description,
+        value: command.name,
+      }));
+    }
+
+    const mention = activeMention(value);
+
+    if (mention) {
+      menuMode = "file";
+
+      return findFiles(mention.query, projectFiles, MENU_ROWS).map(
+        (path) => ({
+          label: path,
+          description: "",
+          value: path,
+        })
+      );
+    }
+
+    return [];
+  }
+
+  function updateMenu(value: string): void {
+    items = computeItems(value).slice(0, MENU_ROWS);
+
+    const show = items.length > 0;
 
     menu.visible = show;
 
-    if (
-      selectedIndex < 0 ||
-      selectedIndex >= matches.length
-    ) {
+    if (selectedIndex < 0 || selectedIndex >= items.length) {
       selectedIndex = 0;
     }
 
     menuRows.forEach((entry, index) => {
-      const command = matches[index];
+      const item = items[index];
 
-      entry.row.visible = Boolean(command);
+      entry.row.visible = Boolean(item);
 
-      if (!command) {
+      if (!item) {
         return;
       }
 
@@ -286,8 +457,8 @@ export async function startTUI(): Promise<void> {
         ? theme.selected
         : theme.menu;
 
-      entry.name.content = command.name;
-      entry.description.content = command.description;
+      entry.name.content = item.label;
+      entry.description.content = item.description;
 
       entry.name.fg = active
         ? theme.selectedText
@@ -300,22 +471,190 @@ export async function startTUI(): Promise<void> {
 
     if (show) {
       activity.content =
-        "↑↓ Navigate · Tab Complete · Enter Run · Esc Close";
+        menuMode === "file"
+          ? "↑↓ Navigate · Tab/Enter Attach file · Esc Close"
+          : "↑↓ Navigate · Tab Complete · Enter Run · Esc Close";
     } else if (!busy) {
-      activity.content = "Ready  ·  / commands";
+      activity.content = IDLE_HINT;
     }
   }
 
   function moveSelection(direction: number): void {
-    if (matches.length === 0) {
+    if (items.length === 0) {
       return;
     }
 
     selectedIndex =
-      (selectedIndex + direction + matches.length) %
-      matches.length;
+      (selectedIndex + direction + items.length) %
+      items.length;
 
     updateMenu(input.value);
+  }
+
+  function updateModeUI(): void {
+    const style = MODE_STYLE[session.getMode()];
+
+    composerAccent.backgroundColor = style.color;
+    modelInfo.fg = style.color;
+    modelInfo.content =
+      `${style.label} · ${style.detail} · ${session.getModel()} · Ollama`;
+  }
+
+  function switchMode(mode: "plan" | "build"): void {
+    if (session.getMode() === mode) {
+      return;
+    }
+
+    session.setMode(mode);
+    updateModeUI();
+
+    conversation.addNotice(
+      mode === "plan"
+        ? "PLAN mode: Forge will investigate and write a plan. " +
+            "Nothing is modified. Use /build or Shift+Tab to implement."
+        : "BUILD mode: Forge can edit files and run commands " +
+            "(writes need approval)."
+    );
+  }
+
+  function setInput(value: string): void {
+    input.value = value;
+    updateMenu(value);
+  }
+
+  async function copyText(text: string): Promise<boolean> {
+    return (
+      (await copyNative(text)) ||
+      renderer.copyToClipboardOSC52(text)
+    );
+  }
+
+  async function copyCommand(arg: string): Promise<void> {
+    const wantsCode = arg === "code";
+
+    if (!lastResponse) {
+      conversation.addNotice("Nothing to copy yet.");
+      return;
+    }
+
+    const text = wantsCode
+      ? lastCodeBlock(lastResponse)
+      : lastResponse;
+
+    if (text === null) {
+      conversation.addNotice(
+        "No code block in the last response."
+      );
+      return;
+    }
+
+    const copied = await copyText(text);
+
+    conversation.addNotice(
+      copied
+        ? `Copied ${wantsCode ? "code block" : "last response"} ` +
+            `(${text.length} chars) to clipboard.`
+        : "Could not access the clipboard."
+    );
+  }
+
+  // Copy on mouse release, like Copilot CLI.
+  renderer.on("selection", (selection) => {
+    const text = selection?.getSelectedText() ?? "";
+
+    if (!text.trim()) {
+      return;
+    }
+
+    void copyText(text).then((copied) => {
+      activity.content = copied
+        ? `Copied ${text.length} chars to clipboard`
+        : "Could not access the clipboard";
+    });
+  });
+
+  function persistSession(): void {
+    const turns = session.exportTurns();
+
+    if (turns.length === 0) {
+      return;
+    }
+
+    try {
+      saveSession({
+        id: sessionId,
+        root: trust.root,
+        title: sessionTitle || userText(turns[0]) || "(untitled)",
+        updatedAt: new Date().toISOString(),
+        mode: session.getMode(),
+        plan: session.getPlan(),
+        turns,
+      });
+    } catch {
+      // Persistence is best effort; never break the session.
+    }
+  }
+
+  function userText(turn: readonly { role: string; content?: unknown }[]): string {
+    const first = turn.find((m) => m.role === "user");
+    const text = typeof first?.content === "string" ? first.content : "";
+    return text.replace(/\s+/g, " ").trim().slice(0, 70);
+  }
+
+  function describe(s: SavedSession): string {
+    return `${s.updatedAt.slice(0, 16).replace("T", " ")}  ` +
+      `${s.turns.length} turn(s)  ${s.title}`;
+  }
+
+  function resumeSession(saved: SavedSession): void {
+    session.loadState(saved.turns, saved.plan);
+    sessionId = saved.id;
+    sessionTitle = saved.title;
+    lastResponse = "";
+    conversation.clear();
+    runningTools.clear();
+    header.visible = false;
+
+    for (const turn of saved.turns) {
+      const user = turn.find((m) => m.role === "user");
+      const answer = [...turn]
+        .reverse()
+        .find((m) => m.role === "assistant" && m.content);
+
+      if (typeof user?.content === "string") {
+        conversation.addUser(user.content.slice(0, 300));
+      }
+      if (typeof answer?.content === "string") {
+        conversation.addAssistant(answer.content);
+        lastResponse = answer.content;
+      }
+    }
+
+    conversation.addNotice(
+      `Resumed session "${saved.title}" (${saved.turns.length} turn(s)).`
+    );
+    updateContextMeter();
+    activity.content = "Session resumed";
+  }
+
+  function clearConversation(): void {
+    sessionId = newSessionId();
+    sessionTitle = "";
+    session.clear();
+    lastResponse = "";
+    conversation.clear();
+    runningTools.clear();
+
+    header.visible = true;
+    updateContextMeter();
+    activity.content = "Conversation cleared";
+    resetComposer();
+  }
+
+  function interrupt(): void {
+    abortController?.abort();
+    approval.cancel();
+    activity.content = "Interrupting...";
   }
 
   function resetComposer(): void {
@@ -323,6 +662,7 @@ export async function startTUI(): Promise<void> {
     selectedIndex = 0;
     hideMenu();
     input.value = "";
+    clearPending();
     input.focus();
   }
 
@@ -336,6 +676,7 @@ export async function startTUI(): Promise<void> {
         activity.content =
           `Thinking · step ${event.iteration}/` +
           `${event.maxIterations}`;
+        updateContextMeter();
         break;
       }
 
@@ -365,8 +706,47 @@ export async function startTUI(): Promise<void> {
         break;
       }
 
+      case "todos.updated": {
+        renderTodos(event.todos);
+        break;
+      }
+
+      case "message.delta": {
+        streaming ??= conversation.streamAssistant();
+        streamedText += event.text;
+        streaming.append(event.text);
+        break;
+      }
+
+      case "message.end": {
+        if (streaming) {
+          if (streamedText.trim()) {
+            streaming.finish();
+            streamedFinal = streamedText.trim();
+          } else {
+            streaming.remove();
+          }
+        }
+        streaming = null;
+        streamedText = "";
+        break;
+      }
+
       case "turn.completed": {
-        conversation.addAssistant(event.content);
+        lastResponse = event.content;
+        if (streamedFinal !== event.content) {
+          conversation.addAssistant(event.content);
+        }
+        streamedFinal = null;
+        persistSession();
+
+        if (session.getMode() === "plan" && session.getPlan()) {
+          conversation.addNotice(
+            "Plan ready. Press Shift+Tab or type /build to " +
+              "implement it, or keep refining it here."
+          );
+        }
+        updateContextMeter();
         activity.content = "Ready";
         break;
       }
@@ -386,7 +766,106 @@ export async function startTUI(): Promise<void> {
   // Handle submitted commands and prompts
   // ----------------------------------------------
 
-  async function submit(raw: string): Promise<void> {
+  // `display` is what the chat shows when the prompt sent to the
+  // model is long or generated (for example /init).
+  async function askTrust(): Promise<void> {
+    if (trust.isTrusted()) {
+      conversation.addNotice("This project is already trusted.");
+      return;
+    }
+
+    const decision = await approval.approve({
+      tool: "trust",
+      heading: "Do you trust this project?",
+      preview:
+        `${trust.root}\n\n` +
+        "Forge can read files, edit code and run commands here.\n\n" +
+        "Trust: loads AGENTS.md, allows /yolo, and remembers " +
+        "'always allow' choices for THIS project only.\n" +
+        "Don't trust: every edit/command asks first, AGENTS.md is " +
+        "ignored, nothing is remembered. (Run /trust later to change.)",
+      hint: "[Y] Trust this project    [N] Don't trust (ask for everything)",
+    });
+
+    if (decision !== false) {
+      trust.trust();
+      conversation.addNotice(`Trusted: ${trust.root}`);
+    } else {
+      conversation.addNotice(
+        "Not trusted: Forge will ask before every edit or command."
+      );
+    }
+  }
+
+  async function modelCommand(args: string[]): Promise<void> {
+    const installed = await listModels();
+    const slots = ["plan", "build"] as const;
+
+    if (args.length === 0) {
+      conversation.addNotice(
+        "MODEL\n" +
+          `Plan:  ${session.getModel("plan")}\n` +
+          `Build: ${session.getModel("build")}\n\n` +
+          (installed
+            ? "Installed:\n" + installed.map((m) => `  ${m}`).join("\n")
+            : "Could not list Ollama models.") +
+          "\n\nUsage: /model <name> | /model plan <name> | /model build <name>"
+      );
+      return;
+    }
+
+    const slot = (slots as readonly string[]).includes(args[0])
+      ? (args[0] as "plan" | "build")
+      : "all";
+    const name = slot === "all" ? args[0] : args[1];
+
+    if (!name) {
+      conversation.addNotice(`Usage: /model ${slot} <name>`);
+      return;
+    }
+
+    if (busy) {
+      conversation.addNotice("Wait for the current task to finish.");
+      return;
+    }
+
+    // Accept "forge-fast" for "forge-fast:latest".
+    const match = installed?.find(
+      (m) => m === name || m === `${name}:latest`
+    );
+
+    if (installed && !match) {
+      conversation.addNotice(
+        `Model not installed: ${name}. Run /model to list installed models.`
+      );
+      return;
+    }
+
+    const chosen = match ?? name;
+    session.setModel(chosen, slot);
+
+    const settings = loadSettings();
+    if (slot === "all") {
+      settings.model = chosen;
+      delete settings.planModel;
+      delete settings.buildModel;
+    } else if (slot === "plan") {
+      settings.planModel = chosen;
+    } else {
+      settings.buildModel = chosen;
+    }
+    saveSettings(settings);
+
+    updateModeUI();
+    conversation.addNotice(
+      `Model set (${slot}): ${chosen}. Saved for future sessions.`
+    );
+  }
+
+  async function submit(
+    raw: string,
+    display?: string
+  ): Promise<void> {
     if (approval.pending) {
       return;
     }
@@ -396,6 +875,12 @@ export async function startTUI(): Promise<void> {
       return;
     }
 
+    // An aborted stream never emits message.end.
+    streaming?.finish();
+    streaming = null;
+    streamedText = "";
+    streamedFinal = null;
+
     hideMenu();
 
     if (prompt === "/exit" || prompt === "/quit") {
@@ -404,13 +889,176 @@ export async function startTUI(): Promise<void> {
     }
 
     if (prompt === "/clear") {
-      session.clear();
-      conversation.clear();
-      runningTools.clear();
+      clearConversation();
+      return;
+    }
 
-      header.visible = true;
-      activity.content = "Conversation cleared";
+    if (prompt === "/copy" || prompt.startsWith("/copy ")) {
+      await copyCommand(prompt.slice(5).trim().toLowerCase());
       resetComposer();
+      return;
+    }
+
+    if (prompt === "/compact") {
+      const result = busy ? null : session.compact();
+      conversation.addNotice(
+        busy
+          ? "Wait for the current task to finish."
+          : result
+            ? `Compacted history: ${result.before} → ${result.after} chars.`
+            : "Nothing to compact yet."
+      );
+      persistSession();
+      updateContextMeter();
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/sessions") {
+      const all = listSessions(trust.root).slice(0, 10);
+      conversation.addNotice(
+        all.length
+          ? "SESSIONS (use /resume <n>)\n" +
+              all.map((s, i) => `${i + 1}. ${describe(s)}`).join("\n")
+          : "No saved sessions for this project."
+      );
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/resume" || prompt.startsWith("/resume ")) {
+      const all = listSessions(trust.root);
+      const n = Number.parseInt(prompt.slice(7).trim() || "1", 10);
+      const saved = all[n - 1];
+
+      if (busy) {
+        conversation.addNotice("Wait for the current task to finish.");
+      } else if (!saved) {
+        conversation.addNotice(
+          all.length
+            ? "No such session. Use /sessions to list them."
+            : "No saved sessions for this project."
+        );
+      } else {
+        resumeSession(saved);
+      }
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/diff") {
+      conversation.addNotice(
+        changeLog.count
+          ? `CHANGES (${changeLog.files().length} file(s))\n\n` +
+              changeLog.diff()
+          : "No file changes by Forge this session. " +
+              "(Changes made by run_command are not tracked; use git diff.)"
+      );
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/undo") {
+      if (busy) {
+        conversation.addNotice("Wait for the current task to finish.");
+      } else {
+        conversation.addNotice(changeLog.undo());
+      }
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/trust") {
+      resetComposer();
+      await askTrust();
+      return;
+    }
+
+    if (prompt === "/yolo") {
+      if (!toolRegistry.isTrusted()) {
+        conversation.addNotice(
+          "/yolo needs a trusted project. Run /trust first."
+        );
+        resetComposer();
+        return;
+      }
+      const on = !toolRegistry.isYolo();
+      toolRegistry.setYolo(on);
+      conversation.addNotice(
+        on
+          ? "YOLO on: edits and commands run WITHOUT approval " +
+              "(protected paths and shell metacharacters are still blocked). " +
+              "Type /yolo again to turn it off."
+          : "YOLO off: approvals are required again."
+      );
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/permissions" || prompt === "/permissions clear") {
+      if (prompt.endsWith("clear")) {
+        toolRegistry.clearGrants();
+      }
+      const grants = toolRegistry.getGrants();
+      conversation.addNotice(
+        "PERMISSIONS\n" +
+          `Project: ${trust.root}\n` +
+          `Trusted: ${trust.isTrusted() ? "yes" : "no"}\n` +
+          `Trusted project: ${trust.isTrusted() ? "yes" : "no (/trust)"}\n` +
+        `YOLO: ${toolRegistry.isYolo() ? "on" : "off"}\n` +
+          (grants.length
+            ? "Always allowed:\n" + grants.map((g) => `  ${g}`).join("\n")
+            : "No 'always allow' grants.")
+      );
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/init") {
+      resetComposer();
+
+      if (session.getMode() !== "build") {
+        switchMode("build");
+      }
+
+      conversation.addNotice(
+        "Scanning the repository to write AGENTS.md. " +
+          "You will be asked to approve the file."
+      );
+
+      let initPrompt: string;
+
+      try {
+        initPrompt = await buildInitPrompt();
+      } catch (error) {
+        conversation.addError(
+          error instanceof Error ? error.message : String(error)
+        );
+        return;
+      }
+
+      await submit(initPrompt, "/init");
+      return;
+    }
+
+    if (prompt === "/plan") {
+      switchMode("plan");
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/build") {
+      switchMode("build");
+      resetComposer();
+
+      if (session.getPlan()) {
+        await submit(
+          "Implement the approved plan step by step, " +
+            "then verify it.",
+          "/build"
+        );
+      }
+
       return;
     }
 
@@ -419,6 +1067,16 @@ export async function startTUI(): Promise<void> {
 
       conversation.addNotice(
         "SESSION\n" +
+        `Mode: ${MODE_STYLE[session.getMode()].label}\n` +
+        `YOLO: ${toolRegistry.isYolo() ? "on" : "off"}\n` +
+        `Instructions: ${
+          loadInstructions(
+            process.cwd(),
+            undefined,
+            trust.isTrusted()
+          ).sources.join(", ") ||
+          "none (run /init)"
+        }\n` +
         `Completed turns: ${session.getTurnCount()}\n` +
         `Retained: ${stats.retainedTurns}\n` +
         `Omitted: ${stats.omittedTurns}\n` +
@@ -436,7 +1094,16 @@ export async function startTUI(): Promise<void> {
         SLASH_COMMANDS.map(
           (command) =>
             `${command.name.padEnd(10)} ${command.description}`
-        ).join("\n")
+        ).join("\n") +
+        "\n\nKEYS\n" +
+        "Shift+Tab  Switch plan / build mode\n" +
+        "@path      Tag a file (Tab/Enter to pick)\n" +
+        "↑ / ↓      Prompt history\n" +
+        "PgUp/PgDn  Scroll conversation\n" +
+        "Esc        Interrupt running request\n" +
+        "Ctrl+C     Interrupt, clear input, or press twice to quit\n" +
+        "Ctrl+Y     Copy last response\n" +
+        "Ctrl+L     Clear conversation"
       );
 
       resetComposer();
@@ -446,25 +1113,22 @@ export async function startTUI(): Promise<void> {
     if (prompt === "/tools") {
       conversation.addNotice(
         "AVAILABLE TOOLS\n" +
-        AGENT_TOOLS.map(
+        session.getToolNames().map(
           (name) => `• ${name}`
         ).join("\n") +
-        "\n\nWrite tools are disabled in the TUI."
+        (session.getMode() === "plan"
+          ? "\n\nPlan mode is read-only."
+          : "\n\nWrite tools ask for approval before running.")
       );
 
       resetComposer();
       return;
     }
 
-    if (prompt === "/model") {
-      conversation.addNotice(
-        "MODEL\n" +
-        `Name: ${model}\n` +
-        "Provider: Ollama\n" +
-        "Mode: Read-only"
-      );
-
+    if (prompt === "/model" || prompt.startsWith("/model ")) {
+      const args = prompt.slice(6).trim().split(/\s+/).filter(Boolean);
       resetComposer();
+      await modelCommand(args);
       return;
     }
 
@@ -482,25 +1146,50 @@ export async function startTUI(): Promise<void> {
     // from welcome screen to conversation layout.
     header.visible = false;
 
+    history.push(display ?? prompt);
     busy = true;
+    abortController = new AbortController();
+    const { signal } = abortController;
     resetComposer();
 
-    conversation.addUser(prompt);
-    activity.content = "Thinking...";
+    conversation.addUser(display ?? prompt);
+    activity.content = "Thinking...  ·  Esc to interrupt";
 
     try {
-      await session.send(prompt);
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : String(error);
+      const expanded = await expandMentions(prompt, fileSet);
 
-      conversation.addError(message);
-      activity.content = "Task failed";
+      if (expanded.attachments.length > 0) {
+        conversation.addNotice(
+          "Attached: " +
+            expanded.attachments
+              .map(
+                (a) =>
+                  a.path + (a.truncated ? " (truncated)" : "")
+              )
+              .join(", ")
+        );
+      }
+
+      await session.send(expanded.prompt, signal);
+    } catch (error) {
+      if (signal.aborted) {
+        conversation.addNotice("Interrupted.");
+        activity.content = "Interrupted";
+      } else {
+        const message =
+          error instanceof Error
+            ? error.message
+            : String(error);
+
+        conversation.addError(message);
+        activity.content = "Task failed";
+      }
     } finally {
       busy = false;
+      abortController = null;
+      runningTools.clear();
       input.focus();
+      void refreshFiles();
     }
   }
 
@@ -518,11 +1207,103 @@ export async function startTUI(): Promise<void> {
   );
 
   renderer.keyInput.on("keypress", (key) => {
+    const newline =
+      (key.ctrl && key.name === "j") ||
+      key.name === "linefeed" ||
+      (key.shift && (key.name === "return" || key.name === "enter"));
+
+    if (newline && !busy && !approval.pending) {
+      key.preventDefault();
+      key.stopPropagation();
+      hideMenu();
+      addPendingLine();
+      return;
+    }
+
+    if (key.ctrl && key.name === "c") {
+      key.preventDefault();
+
+      const selected = renderer.getSelection()?.getSelectedText();
+
+      if (selected?.trim()) {
+        void copyText(selected).then(() => {
+          activity.content = `Copied ${selected.length} chars to clipboard`;
+        });
+        renderer.clearSelection();
+        return;
+      }
+
+      if (busy || approval.pending) {
+        interrupt();
+      } else if (input.value || pendingLines.length) {
+        clearPending();
+        setInput("");
+      } else if (Date.now() - lastCtrlC < 1_500) {
+        renderer.destroy();
+      } else {
+        lastCtrlC = Date.now();
+        activity.content = "Press Ctrl+C again to quit";
+      }
+
+      return;
+    }
+
     if (approval.pending) {
       return;
-    } 
+    }
 
-    if (!menu.visible || matches.length === 0) {
+    if (key.name === "pageup" || key.name === "pagedown") {
+      key.preventDefault();
+      conversation.scroll.scrollBy(
+        key.name === "pageup" ? -0.5 : 0.5,
+        "viewport"
+      );
+      return;
+    }
+
+    if (key.name === "tab" && key.shift && !busy) {
+      key.preventDefault();
+      switchMode(session.getMode() === "plan" ? "build" : "plan");
+      return;
+    }
+
+    if (key.ctrl && key.name === "y" && !busy) {
+      key.preventDefault();
+      void copyCommand("");
+      return;
+    }
+
+    if (key.ctrl && key.name === "l" && !busy) {
+      key.preventDefault();
+      clearConversation();
+      return;
+    }
+
+    const isEscape = key.name === "escape" || key.name === "esc";
+
+    if (busy) {
+      if (isEscape) {
+        key.preventDefault();
+        interrupt();
+      }
+
+      return;
+    }
+
+    if (!menu.visible || items.length === 0) {
+      if (key.name === "up" || key.name === "down") {
+        const recalled =
+          key.name === "up"
+            ? history.previous(input.value)
+            : history.next();
+
+        if (recalled !== null) {
+          key.preventDefault();
+          menuDismissed = true;
+          setInput(recalled);
+        }
+      }
+
       return;
     }
 
@@ -541,37 +1322,51 @@ export async function startTUI(): Promise<void> {
     if (key.name === "tab") {
       key.preventDefault();
 
-      const command = matches[selectedIndex];
+      const item = items[selectedIndex];
 
-      if (command) {
-        input.value = command.name;
-        menuDismissed = true;
-        hideMenu();
+      if (item?.value) {
+        if (menuMode === "file") {
+          setInput(completeMention(input.value, item.value));
+        } else {
+          input.value = item.value;
+          menuDismissed = true;
+          hideMenu();
+        }
       }
 
       return;
     }
 
-    if (
-      key.name === "escape" ||
-      key.name === "esc"
-    ) {
+    if (isEscape) {
       key.preventDefault();
       menuDismissed = true;
       hideMenu();
-      activity.content = "Ready  ·  / commands";
+      activity.content = IDLE_HINT;
     }
   });
 
   input.on(
     InputRenderableEvents.ENTER,
     (value: string) => {
-      const command =
-        menu.visible && matches.length > 0
-          ? matches[selectedIndex]
+      const item =
+        menu.visible && items.length > 0
+          ? items[selectedIndex]
           : undefined;
 
-      const prompt = command ? command.name : value;
+      if (item && menuMode === "file") {
+        setInput(completeMention(value, item.value));
+        return;
+      }
+
+      if (!item && value.endsWith("\\")) {
+        input.value = value.slice(0, -1);
+        addPendingLine();
+        return;
+      }
+
+      const prompt = item
+        ? item.value
+        : [...pendingLines, value].join("\n");
 
       menuDismissed = true;
       hideMenu();
@@ -580,7 +1375,23 @@ export async function startTUI(): Promise<void> {
     }
   );
 
+  updateContextMeter();
+  updateModeUI();
   input.focus();
+
+  if (process.argv.includes("--continue")) {
+    const latest = listSessions(trust.root)[0];
+
+    if (latest) {
+      resumeSession(latest);
+    } else {
+      conversation.addNotice("No saved session to continue.");
+    }
+  }
+
+  if (!trust.isTrusted()) {
+    await askTrust();
+  }
 }
 
 startTUI().catch((error) => {

@@ -12,6 +12,8 @@ export const createFile = defineTool({
     "Never overwrites existing files.",
   access: "write",
 
+  affectedPath: ({ path }) => path,
+
   schema: z.strictObject({
     path: z.string().min(1).describe(
       "Relative path of the new file"
