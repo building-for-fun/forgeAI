@@ -11,7 +11,12 @@ import { createAgentSession } from "../agent";
 import { model } from "../llm";
 import type { AgentEvent } from "../session/events";
 
-import { ConversationView, type ToolRow } from "./conversation";
+import type { TodoItem } from "../tools/todo/store";
+import {
+  ConversationView,
+  type StreamingMessage,
+  type ToolRow,
+} from "./conversation";
 import { findCommands, SLASH_COMMANDS } from "./commands";
 import {
   activeMention,
@@ -158,6 +163,9 @@ export async function startTUI(): Promise<void> {
   // ----------------------------------------------
 
   const conversation = new ConversationView(renderer);
+  let streaming: StreamingMessage | null = null;
+  let streamedText = "";
+  let streamedFinal: string | null = null;
 
   // ----------------------------------------------
   // Command picker
@@ -265,6 +273,24 @@ export async function startTUI(): Promise<void> {
     flexShrink: 0,
   });
 
+  const todoPanel = new TextRenderable(renderer, {
+    content: "",
+    fg: theme.foreground,
+    flexShrink: 0,
+    visible: false,
+  });
+
+  function renderTodos(items: readonly TodoItem[]): void {
+    todoPanel.visible = items.length > 0;
+    todoPanel.content = items
+      .map((t) => {
+        const mark =
+          t.status === "done" ? "☒" : t.status === "in_progress" ? "▶" : "☐";
+        return ` ${mark} ${t.text}`;
+      })
+      .join("\n");
+  }
+
   const footer = new BoxRenderable(renderer, {
     id: "forge-footer",
     width: "100%",
@@ -300,6 +326,7 @@ export async function startTUI(): Promise<void> {
 
   root.add(header);
   root.add(conversation.scroll);
+  root.add(todoPanel);
   root.add(approval.panel);
   root.add(menu);
   root.add(composer);
@@ -567,9 +594,38 @@ export async function startTUI(): Promise<void> {
         break;
       }
 
+      case "todos.updated": {
+        renderTodos(event.todos);
+        break;
+      }
+
+      case "message.delta": {
+        streaming ??= conversation.streamAssistant();
+        streamedText += event.text;
+        streaming.append(event.text);
+        break;
+      }
+
+      case "message.end": {
+        if (streaming) {
+          if (streamedText.trim()) {
+            streaming.finish();
+            streamedFinal = streamedText.trim();
+          } else {
+            streaming.remove();
+          }
+        }
+        streaming = null;
+        streamedText = "";
+        break;
+      }
+
       case "turn.completed": {
         lastResponse = event.content;
-        conversation.addAssistant(event.content);
+        if (streamedFinal !== event.content) {
+          conversation.addAssistant(event.content);
+        }
+        streamedFinal = null;
 
         if (session.getMode() === "plan" && session.getPlan()) {
           conversation.addNotice(
@@ -611,6 +667,12 @@ export async function startTUI(): Promise<void> {
     if (!prompt || busy) {
       return;
     }
+
+    // An aborted stream never emits message.end.
+    streaming?.finish();
+    streaming = null;
+    streamedText = "";
+    streamedFinal = null;
 
     hideMenu();
 
