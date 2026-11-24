@@ -27,15 +27,39 @@ function limitToolOutput(message: string): string {
   );
 }
 
+export type SessionMode = "plan" | "build";
+
+const MAX_PLAN_CHARS = 3_000;
+
+const PLAN_MODE_RULES = `
+
+MODE: PLAN (read-only).
+You cannot modify files or run commands in this mode.
+Investigate the code with the read-only tools, then reply with a
+concrete implementation plan:
+1. Goal (one sentence)
+2. Numbered steps, each naming the exact file(s) and the change
+3. How to verify (commands/tests)
+4. Open questions or risks (only if real)
+Do not write the full code. End by telling the user to switch to
+build mode to implement the plan.`;
+
+const BUILD_MODE_RULES = `
+
+MODE: BUILD. You may edit files and run commands. Implement the
+task completely and verify your work.`;
+
 export class AgentSession {
   private readonly turns: Message[][] = [];
   private busy = false;
   private lastContext: ContextStats | null = null;
+  private mode: SessionMode = "build";
+  private plan: string | null = null;
 
   private readonly allowedTools: Set<string> | null;
 
   constructor(
-    private readonly systemPrompt: string,
+    private readonly systemPrompt: string | (() => string),
     private readonly options: AgentSessionOptions = {}
   ) {
     this.allowedTools = options.allowedTools
@@ -49,6 +73,40 @@ export class AgentSession {
     >[0]
   ): void {
     this.options.onEvent?.(event);
+  }
+
+  getMode(): SessionMode {
+    return this.mode;
+  }
+
+  setMode(mode: SessionMode): void {
+    if (this.busy) {
+      throw new Error("Cannot change mode while a request is active");
+    }
+
+    this.mode = mode;
+  }
+
+  getPlan(): string | null {
+    return this.plan;
+  }
+
+  /** Tools available in the current mode. */
+  getToolNames(): string[] {
+    return toolRegistry.getNames().filter((name) =>
+      this.isToolAvailable(name, this.mode)
+    );
+  }
+
+  private isToolAvailable(
+    name: string,
+    mode: SessionMode
+  ): boolean {
+    if (this.allowedTools !== null && !this.allowedTools.has(name)) {
+      return false;
+    }
+
+    return mode === "build" || toolRegistry.isReadOnly(name);
   }
 
   getTurnCount(): number {
@@ -73,6 +131,7 @@ export class AgentSession {
     }
 
     this.turns.length = 0;
+    this.plan = null;
     this.lastContext = null;
   }
 
@@ -113,32 +172,67 @@ export class AgentSession {
       { role: "user", content: prompt },
     ];
 
+    // The mode is fixed for the whole request.
+    const mode = this.mode;
+
+    const basePrompt =
+      typeof this.systemPrompt === "function"
+        ? this.systemPrompt()
+        : this.systemPrompt;
+
+    const systemPrompt =
+      basePrompt +
+      (mode === "plan"
+        ? PLAN_MODE_RULES
+        : BUILD_MODE_RULES +
+          (this.plan
+            ? "\n\nApproved plan to implement:\n" +
+              this.plan.slice(0, MAX_PLAN_CHARS)
+            : ""));
+
     // Only advertise permitted tools to the model.
     const tools = toolRegistry
       .getDefinitions()
-      .filter((definition) => {
-        if (this.allowedTools === null) {
-          return true;
-        }
-
-        return (
+      .filter(
+        (definition) =>
           definition.type === "function" &&
-          this.allowedTools.has(
-            definition.function.name
-          )
-        );
-      });
+          this.isToolAvailable(definition.function.name, mode)
+      );
 
     for (
       let iteration = 0;
       iteration < MAX_ITERATIONS;
       iteration++
     ) {
+      // Small models keep exploring forever. Near the iteration
+      // limit, take the tools away and demand a final answer so the
+      // work ends with a plan/summary instead of a cut-off.
+      const wrapUpAt =
+        mode === "plan"
+          ? MAX_ITERATIONS - 3
+          : MAX_ITERATIONS - 1;
+
+      const wrapUp = iteration >= Math.max(1, wrapUpAt);
+      const iterationTools = wrapUp ? [] : tools;
+
       const context = selectContext({
-        systemPrompt: this.systemPrompt,
+        systemPrompt,
         completedTurns: this.turns,
-        activeTurn: turn,
-        tools,
+        activeTurn: wrapUp
+          ? [
+              ...turn,
+              {
+                role: "user",
+                content:
+                  mode === "plan"
+                    ? "Stop investigating. Write the implementation " +
+                      "plan now using what you have learned."
+                    : "Stop using tools. Summarize what was done, " +
+                      "what remains, and what you verified.",
+              },
+            ]
+          : turn,
+        tools: iterationTools,
         maxChars: MAX_REQUEST_CHARS,
       });
 
@@ -156,8 +250,9 @@ export class AgentSession {
         {
           model,
           messages: context.messages,
-          tools,
-          tool_choice: tools.length > 0 ? "auto" : "none",
+          tools: iterationTools.length > 0 ? iterationTools : undefined,
+          tool_choice:
+            iterationTools.length > 0 ? "auto" : undefined,
         },
         { signal }
       );
@@ -179,6 +274,13 @@ export class AgentSession {
         });
 
         this.saveTurn(turn);
+
+        if (mode === "plan" && assistant.content?.trim()) {
+          this.plan = answer;
+        } else if (mode === "build") {
+          // A plan applies to the build turn that follows it.
+          this.plan = null;
+        }
 
         this.emit({
           type: "turn.completed",
@@ -233,8 +335,7 @@ export class AgentSession {
         // omitted from this session's allowlist,
         // even if the model requests it.
         const result =
-          this.allowedTools !== null &&
-          !this.allowedTools.has(name)
+          !this.isToolAvailable(name, mode)
             ? {
                 status: "error" as const,
                 message: `Tool not available in this session: ${name}`,

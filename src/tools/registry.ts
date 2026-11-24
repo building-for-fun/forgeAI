@@ -51,6 +51,11 @@ export class ToolRegistry {
     this.tools.set(tool.name, tool);
   }
 
+  /** True when the named tool never modifies anything. */
+  isReadOnly(name: string): boolean {
+    return this.tools.get(name)?.access === "read";
+  }
+
   setApprovalHandler(handler: ApprovalHandler): void {
     this.permissions.setApprovalHandler(handler);
   }

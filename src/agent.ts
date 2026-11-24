@@ -1,6 +1,5 @@
 
-import { existsSync, readFileSync } from "node:fs";
-
+import { loadInstructions } from "./instructions";
 import { AgentSession } from "./session/agent-session";
 import type { AgentSessionOptions } from "./session/events";
 
@@ -69,47 +68,17 @@ Working style:
 - When done, summarize what changed and what you verified.
 `;
 
-const INSTRUCTION_FILES = [
-  "AGENTS.md",
-  ".github/copilot-instructions.md",
-  "CLAUDE.md",
-];
-
-const MAX_INSTRUCTION_CHARS = 3_000;
-
-// Project conventions the model should follow, if the repo has any.
-function loadProjectInstructions(): string {
-  for (const file of INSTRUCTION_FILES) {
-    if (!existsSync(file)) {
-      continue;
-    }
-
-    try {
-      const text = readFileSync(file, "utf8").trim();
-
-      if (text) {
-        return (
-          `\nProject instructions (${file}):\n` +
-          text.slice(0, MAX_INSTRUCTION_CHARS)
-        );
-      }
-    } catch {
-      // Unreadable instructions are optional.
-    }
-  }
-
-  return "";
-}
-
 export function createAgentSession(
   options: AgentSessionOptions = {}
 ): AgentSession {
   return new AgentSession(
-    SYSTEM_PROMPT +
+    // Re-evaluated every turn so AGENTS.md edits apply immediately.
+    () =>
+      SYSTEM_PROMPT +
       "\n" +
       REPOSITORY_INSPECTION_RULES +
       WORKFLOW_RULES +
-      loadProjectInstructions(),
+      loadInstructions().text,
     options
   );
 }

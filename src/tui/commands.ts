@@ -10,6 +10,18 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: "Show available commands",
   },
   {
+    name: "/init",
+    description: "Create or improve AGENTS.md for this repo",
+  },
+  {
+    name: "/plan",
+    description: "Plan mode: investigate and write a plan (read-only)",
+  },
+  {
+    name: "/build",
+    description: "Build mode: implement the plan and edit files",
+  },
+  {
     name: "/status",
     description: "Show session statistics",
   },

@@ -21,6 +21,8 @@ import {
   listProjectFiles,
 } from "./files";
 import { copyNative, lastCodeBlock } from "./clipboard";
+import { buildInitPrompt } from "../init";
+import { loadInstructions } from "../instructions";
 import { PromptHistory } from "./history";
 import {
   contextColor,
@@ -42,6 +44,15 @@ const theme = {
   selected: "#2cc9aa",
   selectedText: "#09241d",
 };
+
+const MODE_STYLE = {
+  plan: { label: "PLAN", detail: "read-only", color: "#7aa2f7" },
+  build: {
+    label: "BUILD",
+    detail: "writes need approval",
+    color: theme.accent,
+  },
+} as const;
 
 const AGENT_TOOLS = [
   "read_file",
@@ -83,7 +94,7 @@ export async function startTUI(): Promise<void> {
   let lastResponse = "";
 
   const IDLE_HINT =
-    "Ready  ·  / commands  ·  @ files  ·  ↑↓ history  ·  PgUp/PgDn scroll";
+    "Ready  ·  / commands  ·  @ files  ·  ⇧Tab plan/build  ·  ↑↓ history";
 
   async function refreshFiles(): Promise<void> {
     try {
@@ -232,7 +243,7 @@ export async function startTUI(): Promise<void> {
   });
 
   const modelInfo = new TextRenderable(renderer, {
-    content: `Approval required for writes · ${model} · Ollama`,
+    content: "",
     fg: theme.accent,
   });
 
@@ -408,6 +419,32 @@ export async function startTUI(): Promise<void> {
     updateMenu(input.value);
   }
 
+  function updateModeUI(): void {
+    const style = MODE_STYLE[session.getMode()];
+
+    composerAccent.backgroundColor = style.color;
+    modelInfo.fg = style.color;
+    modelInfo.content =
+      `${style.label} · ${style.detail} · ${model} · Ollama`;
+  }
+
+  function switchMode(mode: "plan" | "build"): void {
+    if (session.getMode() === mode) {
+      return;
+    }
+
+    session.setMode(mode);
+    updateModeUI();
+
+    conversation.addNotice(
+      mode === "plan"
+        ? "PLAN mode: Forge will investigate and write a plan. " +
+            "Nothing is modified. Use /build or Shift+Tab to implement."
+        : "BUILD mode: Forge can edit files and run commands " +
+            "(writes need approval)."
+    );
+  }
+
   function setInput(value: string): void {
     input.value = value;
     updateMenu(value);
@@ -533,6 +570,13 @@ export async function startTUI(): Promise<void> {
       case "turn.completed": {
         lastResponse = event.content;
         conversation.addAssistant(event.content);
+
+        if (session.getMode() === "plan" && session.getPlan()) {
+          conversation.addNotice(
+            "Plan ready. Press Shift+Tab or type /build to " +
+              "implement it, or keep refining it here."
+          );
+        }
         updateContextMeter();
         activity.content = "Ready";
         break;
@@ -553,7 +597,12 @@ export async function startTUI(): Promise<void> {
   // Handle submitted commands and prompts
   // ----------------------------------------------
 
-  async function submit(raw: string): Promise<void> {
+  // `display` is what the chat shows when the prompt sent to the
+  // model is long or generated (for example /init).
+  async function submit(
+    raw: string,
+    display?: string
+  ): Promise<void> {
     if (approval.pending) {
       return;
     }
@@ -581,11 +630,64 @@ export async function startTUI(): Promise<void> {
       return;
     }
 
+    if (prompt === "/init") {
+      resetComposer();
+
+      if (session.getMode() !== "build") {
+        switchMode("build");
+      }
+
+      conversation.addNotice(
+        "Scanning the repository to write AGENTS.md. " +
+          "You will be asked to approve the file."
+      );
+
+      let initPrompt: string;
+
+      try {
+        initPrompt = await buildInitPrompt();
+      } catch (error) {
+        conversation.addError(
+          error instanceof Error ? error.message : String(error)
+        );
+        return;
+      }
+
+      await submit(initPrompt, "/init");
+      return;
+    }
+
+    if (prompt === "/plan") {
+      switchMode("plan");
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/build") {
+      switchMode("build");
+      resetComposer();
+
+      if (session.getPlan()) {
+        await submit(
+          "Implement the approved plan step by step, " +
+            "then verify it.",
+          "/build"
+        );
+      }
+
+      return;
+    }
+
     if (prompt === "/status") {
       const stats = session.getStats();
 
       conversation.addNotice(
         "SESSION\n" +
+        `Mode: ${MODE_STYLE[session.getMode()].label}\n` +
+        `Instructions: ${
+          loadInstructions().sources.join(", ") ||
+          "none (run /init)"
+        }\n` +
         `Completed turns: ${session.getTurnCount()}\n` +
         `Retained: ${stats.retainedTurns}\n` +
         `Omitted: ${stats.omittedTurns}\n` +
@@ -605,6 +707,7 @@ export async function startTUI(): Promise<void> {
             `${command.name.padEnd(10)} ${command.description}`
         ).join("\n") +
         "\n\nKEYS\n" +
+        "Shift+Tab  Switch plan / build mode\n" +
         "@path      Tag a file (Tab/Enter to pick)\n" +
         "↑ / ↓      Prompt history\n" +
         "PgUp/PgDn  Scroll conversation\n" +
@@ -621,10 +724,12 @@ export async function startTUI(): Promise<void> {
     if (prompt === "/tools") {
       conversation.addNotice(
         "AVAILABLE TOOLS\n" +
-        AGENT_TOOLS.map(
+        session.getToolNames().map(
           (name) => `• ${name}`
         ).join("\n") +
-        "\n\nWrite tools ask for approval before running."
+        (session.getMode() === "plan"
+          ? "\n\nPlan mode is read-only."
+          : "\n\nWrite tools ask for approval before running.")
       );
 
       resetComposer();
@@ -636,7 +741,7 @@ export async function startTUI(): Promise<void> {
         "MODEL\n" +
         `Name: ${model}\n` +
         "Provider: Ollama\n" +
-        "Mode: Writes require approval"
+        `Mode: ${MODE_STYLE[session.getMode()].label}`
       );
 
       resetComposer();
@@ -657,13 +762,13 @@ export async function startTUI(): Promise<void> {
     // from welcome screen to conversation layout.
     header.visible = false;
 
-    history.push(prompt);
+    history.push(display ?? prompt);
     busy = true;
     abortController = new AbortController();
     const { signal } = abortController;
     resetComposer();
 
-    conversation.addUser(prompt);
+    conversation.addUser(display ?? prompt);
     activity.content = "Thinking...  ·  Esc to interrupt";
 
     try {
@@ -755,6 +860,12 @@ export async function startTUI(): Promise<void> {
         key.name === "pageup" ? -0.5 : 0.5,
         "viewport"
       );
+      return;
+    }
+
+    if (key.name === "tab" && key.shift && !busy) {
+      key.preventDefault();
+      switchMode(session.getMode() === "plan" ? "build" : "plan");
       return;
     }
 
@@ -859,6 +970,7 @@ export async function startTUI(): Promise<void> {
   );
 
   updateContextMeter();
+  updateModeUI();
   input.focus();
 }
 
