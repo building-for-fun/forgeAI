@@ -21,6 +21,11 @@ import {
   listProjectFiles,
 } from "./files";
 import { PromptHistory } from "./history";
+import {
+  contextColor,
+  contextPercent,
+  renderContextMeter,
+} from "./context-meter";
 
 import { toolRegistry } from "../tools";
 import { TuiApproval } from "./approval";
@@ -261,6 +266,13 @@ export async function startTUI(): Promise<void> {
     })
   );
 
+  const contextMeter = new TextRenderable(renderer, {
+    content: "",
+    fg: theme.muted,
+  });
+
+  footer.add(contextMeter);
+
   footer.add(
     new TextRenderable(renderer, {
       content: "Forge v0.1.0",
@@ -285,6 +297,17 @@ export async function startTUI(): Promise<void> {
   // ----------------------------------------------
   // Command picker behavior
   // ----------------------------------------------
+
+  function updateContextMeter(): void {
+    const stats = session.getStats();
+
+    contextMeter.content = renderContextMeter(stats);
+    contextMeter.fg = contextColor(contextPercent(stats), {
+      ok: theme.selected,
+      warn: "#e7bd7a",
+      danger: "#ec9c9c",
+    });
+  }
 
   function hideMenu(): void {
     menu.visible = false;
@@ -393,6 +416,7 @@ export async function startTUI(): Promise<void> {
     runningTools.clear();
 
     header.visible = true;
+    updateContextMeter();
     activity.content = "Conversation cleared";
     resetComposer();
   }
@@ -421,6 +445,7 @@ export async function startTUI(): Promise<void> {
         activity.content =
           `Thinking · step ${event.iteration}/` +
           `${event.maxIterations}`;
+        updateContextMeter();
         break;
       }
 
@@ -452,6 +477,7 @@ export async function startTUI(): Promise<void> {
 
       case "turn.completed": {
         conversation.addAssistant(event.content);
+        updateContextMeter();
         activity.content = "Ready";
         break;
       }
@@ -753,6 +779,7 @@ export async function startTUI(): Promise<void> {
     }
   );
 
+  updateContextMeter();
   input.focus();
 }
 

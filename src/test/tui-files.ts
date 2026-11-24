@@ -9,6 +9,7 @@ import {
   listProjectFiles,
 } from "../tui/files";
 import { PromptHistory } from "../tui/history";
+import { renderContextMeter } from "../tui/context-meter";
 
 const files = [
   "src/tui/app.ts",
@@ -60,5 +61,17 @@ assert.equal(history.previous("draft"), null);
 assert.equal(history.next(), "two");
 assert.equal(history.next(), "draft");
 assert.equal(history.next(), null);
+
+const stats = {
+  completedTurns: 0,
+  retainedTurns: 0,
+  omittedTurns: 0,
+  estimatedContextChars: 4_500,
+  contextBudgetChars: 9_000,
+};
+assert.equal(renderContextMeter(stats), "▰▰▰▰▰▱▱▱▱▱ 50% context");
+assert.ok(
+  renderContextMeter({ ...stats, estimatedContextChars: 99_000 }).includes("100%")
+);
 
 console.log("All TUI file/history tests passed!");
