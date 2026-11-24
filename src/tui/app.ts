@@ -692,6 +692,36 @@ export async function startTUI(): Promise<void> {
       return;
     }
 
+    if (prompt === "/yolo") {
+      const on = !toolRegistry.isYolo();
+      toolRegistry.setYolo(on);
+      conversation.addNotice(
+        on
+          ? "YOLO on: edits and commands run WITHOUT approval " +
+              "(protected paths and shell metacharacters are still blocked). " +
+              "Type /yolo again to turn it off."
+          : "YOLO off: approvals are required again."
+      );
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/permissions" || prompt === "/permissions clear") {
+      if (prompt.endsWith("clear")) {
+        toolRegistry.clearGrants();
+      }
+      const grants = toolRegistry.getGrants();
+      conversation.addNotice(
+        "PERMISSIONS\n" +
+          `YOLO: ${toolRegistry.isYolo() ? "on" : "off"}\n` +
+          (grants.length
+            ? "Always allowed:\n" + grants.map((g) => `  ${g}`).join("\n")
+            : "No 'always allow' grants.")
+      );
+      resetComposer();
+      return;
+    }
+
     if (prompt === "/init") {
       resetComposer();
 
@@ -746,6 +776,7 @@ export async function startTUI(): Promise<void> {
       conversation.addNotice(
         "SESSION\n" +
         `Mode: ${MODE_STYLE[session.getMode()].label}\n` +
+        `YOLO: ${toolRegistry.isYolo() ? "on" : "off"}\n` +
         `Instructions: ${
           loadInstructions().sources.join(", ") ||
           "none (run /init)"

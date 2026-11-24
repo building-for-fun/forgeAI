@@ -7,9 +7,12 @@ export type ApprovalRequest = {
   preview: string;
 };
 
+// "always" approves and remembers the grant for this session.
+export type ApprovalDecision = boolean | "always";
+
 export type ApprovalHandler = (
   request: ApprovalRequest
-) => Promise<boolean>;
+) => Promise<ApprovalDecision>;
 
 async function terminalApproval(
   request: ApprovalRequest
@@ -25,6 +28,25 @@ export class PermissionManager {
   constructor(
   private approve: ApprovalHandler = terminalApproval
 ) {}
+
+  private yolo = false;
+  private readonly grants = new Set<string>();
+
+  setYolo(enabled: boolean): void {
+    this.yolo = enabled;
+  }
+
+  isYolo(): boolean {
+    return this.yolo;
+  }
+
+  getGrants(): string[] {
+    return [...this.grants];
+  }
+
+  clearGrants(): void {
+    this.grants.clear();
+  }
 
   setApprovalHandler(handler: ApprovalHandler): void {
     this.approve = handler;
@@ -46,7 +68,14 @@ export class PermissionManager {
       return false;
 
     case "write": {
-      if (tool.autoApprove?.(args)) {
+      if (this.yolo || tool.autoApprove?.(args)) {
+        return true;
+      }
+
+      const grantKey =
+        tool.permissionKey?.(args) ?? tool.name;
+
+      if (this.grants.has(grantKey)) {
         return true;
       }
 
@@ -60,10 +89,16 @@ export class PermissionManager {
         return false;
       }
 
-      return this.approve({
+      const decision = await this.approve({
         tool: tool.name,
         preview,
       });
+
+      if (decision === "always") {
+        this.grants.add(grantKey);
+      }
+
+      return decision !== false;
     }
 
     default:
