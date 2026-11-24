@@ -56,6 +56,10 @@ export class ToolRegistry {
     return this.tools.get(name)?.access === "read";
   }
 
+  isTrusted(): boolean {
+    return this.permissions.isTrusted();
+  }
+
   setYolo(enabled: boolean): void {
     this.permissions.setYolo(enabled);
   }

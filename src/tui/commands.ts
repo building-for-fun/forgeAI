@@ -22,6 +22,10 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: "Build mode: implement the plan and edit files",
   },
   {
+    name: "/trust",
+    description: "Trust this project (AGENTS.md, remembered permissions)",
+  },
+  {
     name: "/yolo",
     description: "Toggle auto-approval of all edits and commands",
   },

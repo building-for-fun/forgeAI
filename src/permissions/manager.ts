@@ -1,10 +1,14 @@
 
 import { terminal } from "../cli/terminal";
 import type { ForgeTool } from "../tools/types";
+import type { ProjectTrust } from "./trust";
 
 export type ApprovalRequest = {
   tool: string;
   preview: string;
+  // Optional overrides for non-tool prompts such as project trust.
+  heading?: string;
+  hint?: string;
 };
 
 // "always" approves and remembers the grant for this session.
@@ -26,26 +30,55 @@ async function terminalApproval(
 
 export class PermissionManager {
   constructor(
-  private approve: ApprovalHandler = terminalApproval
+  private approve: ApprovalHandler = terminalApproval,
+  // Without a trust store (tests), behave as a trusted project.
+  private readonly trust?: ProjectTrust
 ) {}
 
   private yolo = false;
-  private readonly grants = new Set<string>();
+  // Grants made while the project is untrusted last for the session.
+  private readonly sessionGrants = new Set<string>();
 
+  isTrusted(): boolean {
+    return this.trust ? this.trust.isTrusted() : true;
+  }
+
+  private hasGrant(key: string): boolean {
+    return (
+      this.sessionGrants.has(key) ||
+      (this.trust ? this.trust.hasGrant(key) : false)
+    );
+  }
+
+  private addGrant(key: string): void {
+    if (this.trust && this.trust.isTrusted()) {
+      this.trust.addGrant(key);
+    } else {
+      this.sessionGrants.add(key);
+    }
+  }
+
+  // Auto-approval is a trusted-project privilege.
   setYolo(enabled: boolean): void {
-    this.yolo = enabled;
+    this.yolo = enabled && this.isTrusted();
   }
 
   isYolo(): boolean {
-    return this.yolo;
+    return this.yolo && this.isTrusted();
   }
 
   getGrants(): string[] {
-    return [...this.grants];
+    return [
+      ...new Set([
+        ...(this.trust?.grants() ?? []),
+        ...this.sessionGrants,
+      ]),
+    ];
   }
 
   clearGrants(): void {
-    this.grants.clear();
+    this.sessionGrants.clear();
+    this.trust?.clearGrants();
   }
 
   setApprovalHandler(handler: ApprovalHandler): void {
@@ -68,14 +101,17 @@ export class PermissionManager {
       return false;
 
     case "write": {
-      if (this.yolo || tool.autoApprove?.(args)) {
+      if (
+        this.isTrusted() &&
+        (this.yolo || tool.autoApprove?.(args))
+      ) {
         return true;
       }
 
       const grantKey =
         tool.permissionKey?.(args) ?? tool.name;
 
-      if (this.grants.has(grantKey)) {
+      if (this.hasGrant(grantKey)) {
         return true;
       }
 
@@ -95,7 +131,7 @@ export class PermissionManager {
       });
 
       if (decision === "always") {
-        this.grants.add(grantKey);
+        this.addGrant(grantKey);
       }
 
       return decision !== false;

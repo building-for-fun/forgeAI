@@ -38,7 +38,9 @@ function readIfPresent(path: string, max: number): string | null {
  */
 export function loadInstructions(
   root = process.cwd(),
-  home = homedir()
+  home = homedir(),
+  // Untrusted repos could carry instructions that steer the model.
+  projectTrusted = true
 ): LoadedInstructions {
   const sources: string[] = [];
   let text = "";
@@ -53,7 +55,7 @@ export function loadInstructions(
     text += `\nPersonal instructions:\n${global}\n`;
   }
 
-  for (const file of PROJECT_INSTRUCTION_FILES) {
+  for (const file of projectTrusted ? PROJECT_INSTRUCTION_FILES : []) {
     const project = readIfPresent(join(root, file), MAX_PROJECT_CHARS);
 
     if (project) {
