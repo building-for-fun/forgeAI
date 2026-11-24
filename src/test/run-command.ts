@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 
 import { PermissionManager } from "../permissions/manager";
+import { AgentSession } from "../session/agent-session";
+import { buildInitPrompt } from "../init";
+import { loadInstructions } from "../instructions";
 import { selectContext } from "../session/context";
 import { readFileTool } from "../tools/filesystem/read-file";
 import { ToolRegistry } from "../tools/registry";
@@ -76,5 +79,53 @@ assert.ok(
   JSON.stringify(ctx.messages).includes("Earlier conversation")
 );
 assert.ok(ctx.stats.estimatedContextChars <= 2_600);
+
+const session = new AgentSession("test");
+assert.equal(session.getMode(), "build");
+assert.ok(session.getToolNames().includes("edit_file"));
+session.setMode("plan");
+const planTools = session.getToolNames();
+assert.ok(planTools.includes("read_file"));
+assert.ok(!planTools.includes("edit_file"));
+assert.ok(!planTools.includes("run_command"));
+assert.equal(session.getPlan(), null);
+
+const big = Array.from({ length: 4 }, (_, i) => [
+  {
+    role: "assistant" as const,
+    content: null,
+    tool_calls: [
+      {
+        id: `c${i}`,
+        type: "function" as const,
+        function: { name: "read_file", arguments: "{}" },
+      },
+    ],
+  },
+  {
+    role: "tool" as const,
+    tool_call_id: `c${i}`,
+    content: JSON.stringify({ status: "success", message: "z".repeat(3_000) }),
+  },
+]).flat();
+const compacted = selectContext({
+  systemPrompt: "s",
+  completedTurns: [],
+  activeTurn: [{ role: "user", content: "go" }, ...big],
+  tools: [],
+  maxChars: 6_000,
+});
+assert.ok(compacted.stats.estimatedContextChars <= 6_000);
+assert.ok(JSON.stringify(compacted.messages).includes("trimmed"));
+
+const loaded = loadInstructions(process.cwd(), "/nonexistent-home");
+assert.deepEqual(loaded.sources, [".github/copilot-instructions.md"]);
+assert.ok(loaded.text.includes("Project instructions"));
+
+const initPrompt = await buildInitPrompt();
+assert.ok(initPrompt.includes("create_file"));
+assert.ok(initPrompt.includes("package.json (summary)"));
+assert.ok(!initPrompt.includes("node_modules/"));
+assert.ok(initPrompt.length < 9_000);
 
 console.log("All run_command/context tests passed!");

@@ -59,6 +59,52 @@ function summarizeTurn(turn: readonly Message[]): string {
   );
 }
 
+const TRIMMED_TOOL_CHARS = [300, 80];
+
+function compactActiveTurn(
+  turn: readonly Message[],
+  size: (turn: readonly Message[]) => number,
+  maxChars: number
+): readonly Message[] {
+  if (size(turn) <= maxChars) {
+    return turn;
+  }
+
+  const compacted = [...turn];
+
+  // Second pass trims harder if the first was not enough.
+  for (const limit of TRIMMED_TOOL_CHARS) {
+    for (let i = 0; i < compacted.length; i++) {
+      const message = compacted[i];
+
+      if (
+        message.role !== "tool" ||
+        typeof message.content !== "string" ||
+        message.content.length <= limit + 200
+      ) {
+        continue;
+      }
+
+      compacted[i] = {
+        ...message,
+        content: JSON.stringify({
+          status: "success",
+          message:
+            message.content.slice(0, limit) +
+            "\n[older tool output trimmed to save context; " +
+            "re-read the file if needed]",
+        }),
+      };
+
+      if (size(compacted) <= maxChars) {
+        return compacted;
+      }
+    }
+  }
+
+  return compacted;
+}
+
 export function selectContext(options: {
   systemPrompt: string;
   completedTurns: readonly Message[][];
@@ -69,15 +115,28 @@ export function selectContext(options: {
   const {
     systemPrompt,
     completedTurns,
-    activeTurn,
     tools,
     maxChars,
   } = options;
+
+  let activeTurn = options.activeTurn;
 
   const systemMessage: Message = {
     role: "system",
     content: systemPrompt,
   };
+
+  // Long exploration can push the active turn past the budget.
+  // Trim the oldest tool results first instead of failing.
+  activeTurn = compactActiveTurn(
+    activeTurn,
+    (turn) =>
+      estimateContextChars(
+        [{ role: "system", content: systemPrompt }, ...turn],
+        tools
+      ),
+    maxChars
+  );
 
   const requiredMessages: Message[] = [
     systemMessage,

@@ -21,6 +21,10 @@ forge --cli          # classic REPL
 forge setup          # (re)build the forge-fast Ollama model
 ```
 
+In the TUI, press Shift+Tab (or use `/plan` and `/build`) to switch between **plan mode** (read-only investigation that produces a plan) and **build mode** (implements the plan, writes need approval).
+
+Run `/init` in the TUI to have Forge scan the repo and write (or improve) an `AGENTS.md`. Forge reads `AGENTS.md` (falling back to `CLAUDE.md` or `.github/copilot-instructions.md`) plus personal notes in `~/.forge/AGENTS.md` on every turn.
+
 Config lives in `~/.forge/.env` (or a `.env` in the current directory):
 `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`. Defaults point at local Ollama / `forge-fast`.
 Uninstall with `npm unlink -g forge`.
