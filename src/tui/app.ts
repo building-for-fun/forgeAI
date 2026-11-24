@@ -67,6 +67,10 @@ const AGENT_TOOLS = [
   "edit_file",
   "git_status",
   "git_diff",
+  "git_log",
+  "delete_file",
+  "web_fetch",
+  "update_todos",
   "run_command",
 ] as const;
 

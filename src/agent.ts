@@ -64,6 +64,8 @@ Working style:
 - After editing code, verify: run_command "npm run typecheck"
   (and tests if relevant). If it fails, read the error, fix it,
   and run it again.
+- Use web_fetch for external docs/URLs the user mentions, and
+  git_log to understand how a file evolved.
 - Only ask the user when the request is truly ambiguous or a
   destructive action needs confirmation.
 - When done, summarize what changed and what you verified.
