@@ -11,6 +11,12 @@ import { createAgentSession } from "../agent";
 import { model } from "../llm";
 import type { AgentEvent } from "../session/events";
 
+import {
+  listSessions,
+  newSessionId,
+  saveSession,
+  type SavedSession,
+} from "../session/store";
 import { changeLog } from "../session/changes";
 import { projectTrust } from "../permissions/trust";
 import type { TodoItem } from "../tools/todo/store";
@@ -169,6 +175,8 @@ export async function startTUI(): Promise<void> {
   // ----------------------------------------------
 
   const trust = projectTrust();
+  let sessionId = newSessionId();
+  let sessionTitle = "";
   const conversation = new ConversationView(renderer);
   let streaming: StreamingMessage | null = null;
   let streamedText = "";
@@ -535,7 +543,73 @@ export async function startTUI(): Promise<void> {
     });
   });
 
+  function persistSession(): void {
+    const turns = session.exportTurns();
+
+    if (turns.length === 0) {
+      return;
+    }
+
+    try {
+      saveSession({
+        id: sessionId,
+        root: trust.root,
+        title: sessionTitle || userText(turns[0]) || "(untitled)",
+        updatedAt: new Date().toISOString(),
+        mode: session.getMode(),
+        plan: session.getPlan(),
+        turns,
+      });
+    } catch {
+      // Persistence is best effort; never break the session.
+    }
+  }
+
+  function userText(turn: readonly { role: string; content?: unknown }[]): string {
+    const first = turn.find((m) => m.role === "user");
+    const text = typeof first?.content === "string" ? first.content : "";
+    return text.replace(/\s+/g, " ").trim().slice(0, 70);
+  }
+
+  function describe(s: SavedSession): string {
+    return `${s.updatedAt.slice(0, 16).replace("T", " ")}  ` +
+      `${s.turns.length} turn(s)  ${s.title}`;
+  }
+
+  function resumeSession(saved: SavedSession): void {
+    session.loadState(saved.turns, saved.plan);
+    sessionId = saved.id;
+    sessionTitle = saved.title;
+    lastResponse = "";
+    conversation.clear();
+    runningTools.clear();
+    header.visible = false;
+
+    for (const turn of saved.turns) {
+      const user = turn.find((m) => m.role === "user");
+      const answer = [...turn]
+        .reverse()
+        .find((m) => m.role === "assistant" && m.content);
+
+      if (typeof user?.content === "string") {
+        conversation.addUser(user.content.slice(0, 300));
+      }
+      if (typeof answer?.content === "string") {
+        conversation.addAssistant(answer.content);
+        lastResponse = answer.content;
+      }
+    }
+
+    conversation.addNotice(
+      `Resumed session "${saved.title}" (${saved.turns.length} turn(s)).`
+    );
+    updateContextMeter();
+    activity.content = "Session resumed";
+  }
+
   function clearConversation(): void {
+    sessionId = newSessionId();
+    sessionTitle = "";
     session.clear();
     lastResponse = "";
     conversation.clear();
@@ -633,6 +707,7 @@ export async function startTUI(): Promise<void> {
           conversation.addAssistant(event.content);
         }
         streamedFinal = null;
+        persistSession();
 
         if (session.getMode() === "plan" && session.getPlan()) {
           conversation.addNotice(
@@ -724,6 +799,53 @@ export async function startTUI(): Promise<void> {
 
     if (prompt === "/copy" || prompt.startsWith("/copy ")) {
       await copyCommand(prompt.slice(5).trim().toLowerCase());
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/compact") {
+      const result = busy ? null : session.compact();
+      conversation.addNotice(
+        busy
+          ? "Wait for the current task to finish."
+          : result
+            ? `Compacted history: ${result.before} → ${result.after} chars.`
+            : "Nothing to compact yet."
+      );
+      persistSession();
+      updateContextMeter();
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/sessions") {
+      const all = listSessions(trust.root).slice(0, 10);
+      conversation.addNotice(
+        all.length
+          ? "SESSIONS (use /resume <n>)\n" +
+              all.map((s, i) => `${i + 1}. ${describe(s)}`).join("\n")
+          : "No saved sessions for this project."
+      );
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/resume" || prompt.startsWith("/resume ")) {
+      const all = listSessions(trust.root);
+      const n = Number.parseInt(prompt.slice(7).trim() || "1", 10);
+      const saved = all[n - 1];
+
+      if (busy) {
+        conversation.addNotice("Wait for the current task to finish.");
+      } else if (!saved) {
+        conversation.addNotice(
+          all.length
+            ? "No such session. Use /sessions to list them."
+            : "No saved sessions for this project."
+        );
+      } else {
+        resumeSession(saved);
+      }
       resetComposer();
       return;
     }
@@ -1143,6 +1265,16 @@ export async function startTUI(): Promise<void> {
   updateContextMeter();
   updateModeUI();
   input.focus();
+
+  if (process.argv.includes("--continue")) {
+    const latest = listSessions(trust.root)[0];
+
+    if (latest) {
+      resumeSession(latest);
+    } else {
+      conversation.addNotice("No saved session to continue.");
+    }
+  }
 
   if (!trust.isTrusted()) {
     await askTrust();

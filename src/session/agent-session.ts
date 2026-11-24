@@ -5,6 +5,7 @@ import { toolRegistry } from "../tools";
 
 import {
   selectContext,
+  summarizeTurn,
   type ContextStats,
   type Message,
 } from "./context";
@@ -178,6 +179,56 @@ export class AgentSession {
     this.turns.length = 0;
     this.plan = null;
     this.lastContext = null;
+  }
+
+  exportTurns(): Message[][] {
+    return this.turns.map((t) => [...t]);
+  }
+
+  loadState(turns: Message[][], plan: string | null): void {
+    if (this.busy) {
+      throw new Error("Cannot load into an active session");
+    }
+
+    this.turns.length = 0;
+    this.turns.push(...turns);
+    this.plan = plan;
+    this.lastContext = null;
+  }
+
+  /**
+   * Replace all but the most recent turns with one short summary so
+   * long sessions keep fitting the context window.
+   */
+  compact(keep = 2): { before: number; after: number } | null {
+    if (this.busy) {
+      throw new Error("Cannot compact an active session");
+    }
+
+    if (this.turns.length <= keep) {
+      return null;
+    }
+
+    const size = () => JSON.stringify(this.turns).length;
+    const before = size();
+
+    const older = this.turns.splice(0, this.turns.length - keep);
+    const lines = older.map(summarizeTurn).join("\n").slice(0, 3_000);
+
+    this.turns.unshift([
+      {
+        role: "user",
+        content: `Summary of the earlier conversation:\n${lines}`,
+      },
+      {
+        role: "assistant",
+        content: "Understood. I will use this summary as context.",
+      },
+    ]);
+
+    this.lastContext = null;
+
+    return { before, after: size() };
   }
 
   private saveTurn(turn: Message[]): void {

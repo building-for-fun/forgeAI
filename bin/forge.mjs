@@ -17,6 +17,7 @@ Usage:
   forge "your prompt"   One-shot prompt
   forge --cli           Classic line-based REPL
   forge setup           Build the local Ollama model (forge-fast)
+  forge --continue      Resume the latest session for this project
   forge --version       Print the version
   forge --help          Show this help
 
@@ -81,9 +82,14 @@ if (args[0] === "--help" || args[0] === "-h") {
   console.log(pkg.version);
 } else if (args[0] === "setup") {
   setup();
-} else if (args.length === 0) {
+} else if (
+  args.length === 0 ||
+  args[0] === "--continue" ||
+  args[0] === "-c"
+) {
+  const resume = args.length > 0 ? ["--continue"] : [];
   if (hasFFI) {
-    run("src/tui/app.ts", ["--experimental-ffi"]);
+    run("src/tui/app.ts", ["--experimental-ffi"], resume);
   } else {
     console.error(
       `The TUI needs Node 26+ (found ${process.version}); ` +
