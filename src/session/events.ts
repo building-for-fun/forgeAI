@@ -34,4 +34,7 @@ export type AgentSessionOptions = {
   // When omitted, use all registered tools.
   // TUI will explicitly specify read-only tools.
   allowedTools?: readonly string[];
+
+  // Subagents must not reset the parent's live checklist.
+  subagent?: boolean;
 };

@@ -53,6 +53,18 @@ const expanded = await expandMentions(
 assert.equal(expanded.attachments[0].path, "package.json");
 assert.ok(expanded.prompt.includes('<file path="package.json">'));
 
+const withUrl = await expandMentions(
+  "read @https://example.com/docs. and @https://b.dev/x",
+  new Set(),
+  process.cwd(),
+  async (url) => `page for ${url}`
+);
+assert.deepEqual(
+  withUrl.attachments.map((a) => a.path),
+  ["https://example.com/docs", "https://b.dev/x"]
+);
+assert.ok(withUrl.prompt.includes('<url href="https://example.com/docs">'));
+
 const history = new PromptHistory();
 history.push("one");
 history.push("two");

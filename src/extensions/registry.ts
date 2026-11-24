@@ -1,0 +1,182 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
+
+import { forgeHome } from "../permissions/trust";
+import { projectTrust } from "../permissions/trust";
+import { asList, asString, parseFrontmatter } from "./frontmatter";
+
+export type Skill = {
+  name: string;
+  description: string;
+  body: string;
+  source: string;
+};
+
+export type CustomAgent = {
+  name: string;
+  description: string;
+  prompt: string;
+  tools: string[];
+  model?: string;
+  source: string;
+};
+
+// Project folders are also read for Claude Code / OpenCode layouts.
+const PROJECT_SKILL_DIRS = [".forge/skills", ".claude/skills", ".opencode/skills", ".opencode/skill"];
+const PROJECT_AGENT_DIRS = [".forge/agents", ".claude/agents", ".opencode/agents", ".opencode/agent"];
+
+const MAX_BODY_CHARS = 6_000;
+
+function safeName(name: string): boolean {
+  return /^[a-z0-9][a-z0-9_-]{0,48}$/i.test(name);
+}
+
+function readText(path: string): string | null {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+function dirs(root: string, rels: string[], global: string): { dir: string; label: string }[] {
+  return [
+    ...rels.map((r) => ({ dir: join(root, r), label: r })),
+    { dir: global, label: `~/.forge/${basename(global)}` },
+  ];
+}
+
+export function loadSkills(
+  root = process.cwd(),
+  trusted = projectTrust().isTrusted()
+): Skill[] {
+  const found = new Map<string, Skill>();
+  const places = dirs(root, PROJECT_SKILL_DIRS, join(forgeHome(), "skills"))
+    // Repo-supplied prompts are only used in trusted projects.
+    .filter((p) => trusted || p.label.startsWith("~"));
+
+  for (const { dir, label } of places) {
+    if (!existsSync(dir)) continue;
+
+    for (const entry of readdirSync(dir)) {
+      const file = join(dir, entry, "SKILL.md");
+      const text = statSync(join(dir, entry)).isDirectory() ? readText(file) : null;
+      if (!text) continue;
+
+      const { data, body } = parseFrontmatter(text);
+      const name = asString(data.name) || entry;
+
+      if (!safeName(name) || !body || found.has(name)) continue;
+
+      found.set(name, {
+        name,
+        description: asString(data.description) || body.split("\n")[0].slice(0, 100),
+        body: body.slice(0, MAX_BODY_CHARS),
+        source: `${label}/${entry}`,
+      });
+    }
+  }
+
+  return [...found.values()];
+}
+
+export function loadAgents(
+  root = process.cwd(),
+  trusted = projectTrust().isTrusted()
+): CustomAgent[] {
+  const found = new Map<string, CustomAgent>();
+  const places = dirs(root, PROJECT_AGENT_DIRS, join(forgeHome(), "agents"))
+    .filter((p) => trusted || p.label.startsWith("~"));
+
+  for (const { dir, label } of places) {
+    if (!existsSync(dir)) continue;
+
+    for (const entry of readdirSync(dir)) {
+      if (!entry.endsWith(".md")) continue;
+
+      const text = readText(join(dir, entry));
+      if (!text) continue;
+
+      const { data, body } = parseFrontmatter(text);
+      const name = asString(data.name) || entry.replace(/\.md$/, "");
+
+      if (!safeName(name) || !body || found.has(name)) continue;
+
+      found.set(name, {
+        name,
+        description: asString(data.description) || "Custom agent",
+        prompt: body.slice(0, MAX_BODY_CHARS),
+        tools: asList(data.tools),
+        model: asString(data.model) || undefined,
+        source: `${label}/${entry}`,
+      });
+    }
+  }
+
+  return [...found.values()];
+}
+
+// Claude Code / OpenCode tool names map onto Forge's tools.
+const TOOL_ALIASES: Record<string, string[]> = {
+  read: ["read_file", "list_files", "search_files"],
+  grep: ["search_files"],
+  glob: ["list_files"],
+  ls: ["list_files"],
+  edit: ["edit_file"],
+  write: ["create_file", "edit_file"],
+  bash: ["run_command"],
+  webfetch: ["web_fetch"],
+  git: ["git_status", "git_diff", "git_log"],
+};
+
+export const READ_ONLY_AGENT_TOOLS = [
+  "read_file",
+  "list_files",
+  "search_files",
+  "git_status",
+  "git_diff",
+  "git_log",
+];
+
+// Subagents never get run_agent (no recursion) or update_todos.
+const BLOCKED = new Set(["run_agent", "update_todos", "use_skill"]);
+
+export function resolveAgentTools(requested: string[], known: string[]): string[] {
+  if (requested.length === 0) {
+    return READ_ONLY_AGENT_TOOLS.filter((t) => known.includes(t));
+  }
+
+  const tools = new Set<string>();
+
+  for (const raw of requested) {
+    const key = raw.toLowerCase();
+    for (const t of TOOL_ALIASES[key] ?? [key]) {
+      if (known.includes(t) && !BLOCKED.has(t)) tools.add(t);
+    }
+  }
+
+  return [...tools];
+}
+
+export function describeExtensions(): string {
+  const skills = loadSkills().slice(0, 10);
+  const agents = loadAgents().slice(0, 10);
+  let text = "";
+
+  if (skills.length) {
+    text +=
+      "\nSkills (call use_skill with the name to load full instructions when relevant):\n" +
+      skills.map((s) => `- ${s.name}: ${s.description.slice(0, 100)}`).join("\n") +
+      "\n";
+  }
+
+  if (agents.length) {
+    text +=
+      "\nCustom agents (delegate a self-contained task with run_agent):\n" +
+      agents.map((a) => `- ${a.name}: ${a.description.slice(0, 100)}`).join("\n") +
+      "\n";
+  }
+
+  return text;
+}
