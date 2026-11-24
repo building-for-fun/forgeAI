@@ -63,7 +63,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   },
   {
     name: "/model",
-    description: "Show active model",
+    description: "Show/switch model (/model [plan|build] <name>)",
   },
   {
     name: "/copy",

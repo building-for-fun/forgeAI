@@ -1,6 +1,7 @@
 
 import { clearTodos, getTodos } from "../tools/todo/store";
-import { client, model } from "../llm";
+import { client, model as defaultModel } from "../llm";
+import { loadSettings } from "../settings";
 import { toolRegistry } from "../tools";
 
 import {
@@ -95,7 +96,30 @@ const BUILD_MODE_RULES = `
 MODE: BUILD. You may edit files and run commands. Implement the
 task completely and verify your work.`;
 
+export type ModelSlot = SessionMode | "all";
+
 export class AgentSession {
+  private readonly models: Partial<Record<SessionMode, string>> = (() => {
+    const s = loadSettings();
+    return {
+      plan: s.planModel ?? s.model,
+      build: s.buildModel ?? s.model,
+    };
+  })();
+
+  getModel(mode: SessionMode = this.mode): string {
+    return this.models[mode] ?? defaultModel;
+  }
+
+  setModel(name: string, slot: ModelSlot = "all"): void {
+    if (this.busy) {
+      throw new Error("Cannot change the model during a task");
+    }
+
+    if (slot === "all" || slot === "plan") this.models.plan = name;
+    if (slot === "all" || slot === "build") this.models.build = name;
+  }
+
   private readonly turns: Message[][] = [];
   private busy = false;
   private lastContext: ContextStats | null = null;
@@ -350,7 +374,7 @@ export class AgentSession {
 
       const stream = await client.chat.completions.create(
         {
-          model,
+          model: this.getModel(mode),
           messages: context.messages,
           tools: iterationTools.length > 0 ? iterationTools : undefined,
           tool_choice:

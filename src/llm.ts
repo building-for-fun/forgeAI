@@ -47,3 +47,25 @@ export async function askLLM(
     throw error;
   }
 }
+
+/** Installed Ollama models, or null if the server can't be reached. */
+export async function listModels(): Promise<string[] | null> {
+  try {
+    const root = String(client.baseURL).replace(/\/v1\/?$/, "");
+    const response = await fetch(`${root}/api/tags`, {
+      signal: AbortSignal.timeout(4000),
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const data = (await response.json()) as {
+      models?: { name: string }[];
+    };
+
+    return (data.models ?? []).map((m) => m.name).sort();
+  } catch {
+    return null;
+  }
+}
