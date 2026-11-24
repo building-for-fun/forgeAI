@@ -118,12 +118,67 @@ const compacted = selectContext({
 assert.ok(compacted.stats.estimatedContextChars <= 6_000);
 assert.ok(JSON.stringify(compacted.messages).includes("trimmed"));
 
+// A big file in create_file arguments plus a long /init prompt must
+// not overflow the budget once the tool has run.
+const afterCreate = selectContext({
+  systemPrompt: "s",
+  completedTurns: [],
+  activeTurn: [
+    { role: "user", content: "p".repeat(5_000) },
+    {
+      role: "assistant",
+      content: "ok",
+      tool_calls: [
+        {
+          id: "c",
+          type: "function",
+          function: {
+            name: "create_file",
+            arguments: JSON.stringify({ path: "AGENTS.md", content: "x".repeat(8_000) }),
+          },
+        },
+      ],
+    },
+    { role: "tool", tool_call_id: "c", content: JSON.stringify({ status: "success", message: "done" }) },
+  ],
+  tools: [],
+  maxChars: 4_000,
+});
+assert.ok(afterCreate.stats.estimatedContextChars <= 4_000);
+assert.ok(JSON.stringify(afterCreate.messages).includes("AGENTS.md"));
+
+// Many exchanges that stay big even after trimming are dropped oldest-first.
+const exchanges = Array.from({ length: 30 }, (_, i) => [
+  {
+    role: "assistant" as const,
+    content: "n".repeat(150),
+    tool_calls: [
+      {
+        id: `e${i}`,
+        type: "function" as const,
+        function: { name: "read_file", arguments: JSON.stringify({ path: "a" }) },
+      },
+    ],
+  },
+  { role: "tool" as const, tool_call_id: `e${i}`, content: JSON.stringify({ status: "success", message: "ok" }) },
+]).flat();
+const dropped = selectContext({
+  systemPrompt: "s",
+  completedTurns: [],
+  activeTurn: [{ role: "user", content: "go" }, ...exchanges],
+  tools: [],
+  maxChars: 3_000,
+});
+assert.ok(dropped.stats.estimatedContextChars <= 3_000);
+assert.ok(JSON.stringify(dropped.messages).includes("e29"));
+
 const loaded = loadInstructions(process.cwd(), "/nonexistent-home");
-assert.deepEqual(loaded.sources, [".github/copilot-instructions.md"]);
+// The repo may already contain an AGENTS.md created by /init.
+assert.equal(loaded.sources.length, 1);
 assert.ok(loaded.text.includes("Project instructions"));
 
 const initPrompt = await buildInitPrompt();
-assert.ok(initPrompt.includes("create_file"));
+assert.ok(/create_file|edit_file/.test(initPrompt));
 assert.ok(initPrompt.includes("package.json (summary)"));
 assert.ok(!initPrompt.includes("node_modules/"));
 assert.ok(initPrompt.length < 9_000);
