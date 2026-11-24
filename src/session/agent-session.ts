@@ -24,8 +24,52 @@ function limitToolOutput(message: string): string {
 
   return (
     message.slice(0, MAX_TOOL_OUTPUT_CHARS) +
-    "\n[Tool output truncated]"
+    `\n[Output truncated: showing ${MAX_TOOL_OUTPUT_CHARS} of ` +
+    `${message.length} chars. Do not repeat this call. For files, ` +
+    "use read_file with startLine/endLine past the part shown, or " +
+    "continue with what you already have.]"
   );
+}
+
+const MAX_READS_PER_FILE = 3;
+
+// Small models re-issue the same call hoping for a different result.
+function detectLoop(
+  name: string,
+  rawArgs: string,
+  seen: Set<string>,
+  fileReads: Map<string, number>
+): string | null {
+  const key = `${name}:${rawArgs}`;
+
+  if (seen.has(key)) {
+    return (
+      "You already made this exact call and have its result. " +
+      "Do not repeat it: use what you have, try something " +
+      "different, or give your final answer."
+    );
+  }
+
+  seen.add(key);
+
+  if (name === "read_file") {
+    try {
+      const path = String(JSON.parse(rawArgs).path ?? "");
+      const count = (fileReads.get(path) ?? 0) + 1;
+      fileReads.set(path, count);
+
+      if (count > MAX_READS_PER_FILE) {
+        return (
+          `You have read ${path} ${MAX_READS_PER_FILE} times already. ` +
+          "Stop re-reading it; work with what you have."
+        );
+      }
+    } catch {
+      // Invalid JSON is reported by the tool itself.
+    }
+  }
+
+  return null;
 }
 
 export type SessionMode = "plan" | "build";
@@ -172,6 +216,9 @@ export class AgentSession {
     const turn: Message[] = [
       { role: "user", content: prompt },
     ];
+
+    const seenCalls = new Set<string>();
+    const fileReads = new Map<string, number>();
 
     clearTodos();
     this.emit({ type: "todos.updated", todos: [] });
@@ -373,11 +420,19 @@ export class AgentSession {
           name,
         });
 
+        const loopMessage = detectLoop(
+          name,
+          call.function.arguments,
+          seenCalls,
+          fileReads
+        );
+
         // Defense in depth: do not execute a tool
         // omitted from this session's allowlist,
         // even if the model requests it.
-        const result =
-          !this.isToolAvailable(name, mode)
+        const result = loopMessage
+          ? { status: "error" as const, message: loopMessage }
+          : !this.isToolAvailable(name, mode)
             ? {
                 status: "error" as const,
                 message: `Tool not available in this session: ${name}`,

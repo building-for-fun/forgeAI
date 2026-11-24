@@ -102,7 +102,108 @@ function compactActiveTurn(
     }
   }
 
+  // Tool-call arguments (e.g. the full text of a created file) are
+  // often the largest items once the tool has already run.
+  for (let i = 0; i < compacted.length; i++) {
+    const message = compacted[i];
+
+    if (message.role !== "assistant" || !message.tool_calls) {
+      continue;
+    }
+
+    compacted[i] = {
+      ...message,
+      tool_calls: message.tool_calls.map((call) =>
+        call.type === "function"
+          ? {
+              ...call,
+              function: {
+                ...call.function,
+                arguments: shrinkArguments(call.function.arguments),
+              },
+            }
+          : call
+      ),
+    };
+
+    if (size(compacted) <= maxChars) {
+      return compacted;
+    }
+  }
+
+  // Drop the oldest tool exchanges (assistant call + its results)
+  // behind a note, always keeping the opening prompt and the latest
+  // two exchanges.
+  while (size(compacted) > maxChars) {
+    const start = compacted.findIndex(
+      (m, i) => i > 0 && m.role === "assistant" && !!m.tool_calls
+    );
+    if (start < 0) break;
+
+    let end = start + 1;
+    while (end < compacted.length && compacted[end].role === "tool") {
+      end++;
+    }
+
+    const remaining = compacted
+      .slice(end)
+      .filter((m) => m.role === "assistant" && m.tool_calls).length;
+    if (remaining < 2) break;
+
+    const previous = compacted[start - 1];
+    const hasNote =
+      previous?.role === "user" &&
+      previous.content === DROPPED_NOTE;
+
+    compacted.splice(
+      start,
+      end - start,
+      ...(hasNote ? [] : [{ role: "user" as const, content: DROPPED_NOTE }])
+    );
+  }
+
+  // Last resort: a very long opening prompt (such as /init's
+  // pre-gathered repo facts) has already been acted on.
+  const first = compacted[0];
+
+  if (
+    first?.role === "user" &&
+    typeof first.content === "string" &&
+    first.content.length > MAX_OLD_PROMPT_CHARS
+  ) {
+    compacted[0] = {
+      ...first,
+      content:
+        first.content.slice(0, MAX_OLD_PROMPT_CHARS) +
+        "\n[prompt trimmed to save context]",
+    };
+  }
+
   return compacted;
+}
+
+const DROPPED_NOTE =
+  "[Earlier tool steps were dropped to save context.]";
+const MAX_OLD_PROMPT_CHARS = 1500;
+const MAX_ARG_CHARS = 200;
+
+function shrinkArguments(raw: string): string {
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === "string" && value.length > MAX_ARG_CHARS) {
+        parsed[key] =
+          value.slice(0, MAX_ARG_CHARS) + "…[omitted to save context]";
+      }
+    }
+
+    return JSON.stringify(parsed);
+  } catch {
+    return raw.length > MAX_ARG_CHARS
+      ? JSON.stringify({ note: "arguments omitted to save context" })
+      : raw;
+  }
 }
 
 export function selectContext(options: {
