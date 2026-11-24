@@ -37,3 +37,7 @@ export function contextColor(
 
   return percent >= 70 ? colors.warn : colors.ok;
 }
+
+export function formatTokens(count: number): string {
+  return count >= 1000 ? `${(count / 1000).toFixed(1)}k` : String(count);
+}

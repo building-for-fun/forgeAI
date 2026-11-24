@@ -185,11 +185,36 @@ export function extractMentions(
 
 export type Attachment = { path: string; truncated: boolean };
 
+const MAX_URL_MENTIONS = 2;
+
+/** Distinct `@https://...` mentions, capped. */
+export function extractUrlMentions(prompt: string): string[] {
+  const found: string[] = [];
+
+  for (const match of prompt.matchAll(/(?:^|\s)@(https?:\/\/\S+)/g)) {
+    const url = match[1].replace(/[.,;:!?)]+$/, "");
+
+    if (!found.includes(url) && found.length < MAX_URL_MENTIONS) {
+      found.push(url);
+    }
+  }
+
+  return found;
+}
+
+type Fetcher = (url: string) => Promise<string>;
+
+async function defaultFetcher(url: string): Promise<string> {
+  const { webFetchTool } = await import("../tools/web/web-fetch");
+  return webFetchTool(url);
+}
+
 /** Appends the contents of mentioned files to the prompt sent to the model. */
 export async function expandMentions(
   prompt: string,
   files: ReadonlySet<string>,
-  root = process.cwd()
+  root = process.cwd(),
+  fetchUrl: Fetcher = defaultFetcher
 ): Promise<{ prompt: string; attachments: Attachment[] }> {
   const attachments: Attachment[] = [];
   const blocks: string[] = [];
@@ -223,10 +248,38 @@ export async function expandMentions(
     attachments.push({ path, truncated });
   }
 
+  for (const url of extractUrlMentions(prompt)) {
+    if (remaining <= 0) {
+      break;
+    }
+
+    let content: string;
+
+    try {
+      content = await fetchUrl(url);
+    } catch {
+      continue;
+    }
+
+    const limit = Math.min(MAX_ATTACHMENT_CHARS, remaining);
+    const truncated = content.length > limit;
+
+    remaining -= Math.min(content.length, limit);
+
+    blocks.push(
+      `<url href="${url}">\n` +
+        content.slice(0, limit) +
+        (truncated ? "\n[truncated]" : "") +
+        "\n</url>"
+    );
+
+    attachments.push({ path: url, truncated });
+  }
+
   return {
     prompt:
       blocks.length > 0
-        ? `${prompt}\n\nAttached files:\n${blocks.join("\n")}`
+        ? `${prompt}\n\nAttached context:\n${blocks.join("\n")}`
         : prompt,
     attachments,
   };

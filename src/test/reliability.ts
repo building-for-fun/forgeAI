@@ -33,4 +33,11 @@ assert.ok(budgetFromContext(512).request >= 6000);
 const result = await new ToolRegistry().execute("nope", "{}");
 assert.match(JSON.stringify(result), /Unknown tool/);
 
+import { THEMES, resolveThemeName } from "../tui/theme";
+assert.equal(resolveThemeName("light"), "light");
+assert.equal(resolveThemeName("nope"), "forest");
+for (const t of Object.values(THEMES)) {
+  assert.deepEqual(Object.keys(t).sort(), Object.keys(THEMES.forest).sort());
+}
+
 console.log("All reliability tests passed!");

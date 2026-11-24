@@ -1,3 +1,4 @@
+import { theme } from "./theme";
 
 import {
   BoxRenderable,
@@ -19,16 +20,7 @@ export type ToolRow = {
   update(status: ToolState): void;
 };
 
-const colors = {
-  background: "#101a16",
-  panel: "#23372d",
-  foreground: "#d4dcc9",
-  muted: "#84978b",
-  accent: "#d98db1",
-  highlight: "#c7d1a9",
-  success: "#86c7a6",
-  error: "#ec9c9c",
-};
+const colors = theme;
 
 export type StreamingMessage = {
   append(text: string): void;
