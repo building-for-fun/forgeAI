@@ -116,12 +116,24 @@ export class ToolRegistry {
     const tool = this.tools.get(name);
 
     if (!tool) {
-      return failure(`Unknown tool: ${name}`);
+      return failure(
+        `Unknown tool: ${name}. Available tools: ${this.getNames().join(", ")}`
+      );
     }
 
     try {
       // 1. Parse arguments received from the LLM.
-      const args: unknown = JSON.parse(argsJSON);
+      let args: unknown;
+
+      try {
+        args = JSON.parse(argsJSON);
+      } catch {
+        console.log(`[Forge] ${name}: malformed JSON arguments`);
+        return failure(
+          `Arguments for ${name} were not valid JSON. Retry the call ` +
+            "with one complete JSON object matching the tool schema."
+        );
+      }
 
       // 2. Validate with the tool's Zod schema.
       const validationError = tool.validate(args);
