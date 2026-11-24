@@ -1,6 +1,7 @@
 
 import type OpenAI from "openai";
 
+import { changeLog } from "../session/changes";
 import {
   PermissionManager,
   type ApprovalHandler,
@@ -161,9 +162,16 @@ export class ToolRegistry {
       // 5. Execute only after authorization.
       console.log(`[Forge] Executing: ${name}`);
 
+      const affected = tool.affectedPath?.(args);
+      const snapshot = affected ? changeLog.begin(affected) : null;
+
       const result = prepared
         ? await prepared.apply()
         : await tool.run(args);
+
+      if (snapshot && result.status === "success") {
+        changeLog.commit(snapshot);
+      }
 
       console.log(`[Forge] ${name}: ${result.status}`);
 

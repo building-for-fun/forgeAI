@@ -22,6 +22,14 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: "Build mode: implement the plan and edit files",
   },
   {
+    name: "/diff",
+    description: "Show changes Forge made to files this session",
+  },
+  {
+    name: "/undo",
+    description: "Undo Forge's most recent file change",
+  },
+  {
     name: "/trust",
     description: "Trust this project (AGENTS.md, remembered permissions)",
   },

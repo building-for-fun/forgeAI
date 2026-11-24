@@ -10,6 +10,8 @@ export const deleteFile = defineTool({
     "approval. Cannot delete directories or dotfiles.",
   access: "write",
 
+  affectedPath: ({ path }) => path,
+
   schema: z.strictObject({
     path: z.string().min(1).describe("Relative path of the file"),
   }),

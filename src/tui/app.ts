@@ -11,6 +11,7 @@ import { createAgentSession } from "../agent";
 import { model } from "../llm";
 import type { AgentEvent } from "../session/events";
 
+import { changeLog } from "../session/changes";
 import { projectTrust } from "../permissions/trust";
 import type { TodoItem } from "../tools/todo/store";
 import {
@@ -723,6 +724,28 @@ export async function startTUI(): Promise<void> {
 
     if (prompt === "/copy" || prompt.startsWith("/copy ")) {
       await copyCommand(prompt.slice(5).trim().toLowerCase());
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/diff") {
+      conversation.addNotice(
+        changeLog.count
+          ? `CHANGES (${changeLog.files().length} file(s))\n\n` +
+              changeLog.diff()
+          : "No file changes by Forge this session. " +
+              "(Changes made by run_command are not tracked; use git diff.)"
+      );
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/undo") {
+      if (busy) {
+        conversation.addNotice("Wait for the current task to finish.");
+      } else {
+        conversation.addNotice(changeLog.undo());
+      }
       resetComposer();
       return;
     }
