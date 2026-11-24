@@ -4,12 +4,13 @@ Forge is a local agentic coding assistant (TypeScript, ESM, Node per `.nvmrc`) t
 
 ## Commands
 
+- `./install.sh` – installs deps and globally links the `forge` command (`bin/forge.mjs`, which runs the TS sources via tsx; TUI needs Node 26 `--experimental-ffi`, otherwise it falls back to the REPL).
 - `npm run dev` / `npm start` – run the CLI (`tsx src/index.ts`); no args starts the REPL, args are a one-shot prompt.
 - `npm run dev:tui` – TUI (`node --experimental-ffi --import tsx src/tui/app.ts`).
 - `npm run typecheck` – `tsc --noEmit` (the only lint/build step).
 - `npm run model:build` – builds the `forge-fast` Ollama model from `ollama/Modelfile.fast`.
 - There is no test framework. Tests in `src/test/*.ts` are standalone scripts using `node:assert`; run one with `npx tsx src/test/tool-permissions.ts`. Some (`test-ollama`, `test-stream`, `benchmark`, `agent-session`) need a live LLM.
-- Config: copy `.env.sample` to `.env`. `LLM_BASE_URL` and `LLM_MODEL` are required (`src/llm.ts` throws on import if missing); `LLM_API_KEY` defaults to `ollama`.
+- Config: env vars `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` (defaults: local Ollama, `forge-fast`, `ollama`), loaded by `src/llm.ts` from the environment, then `~/.forge/.env`, then `./.env`.
 
 ## Architecture
 
