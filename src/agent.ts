@@ -59,7 +59,8 @@ Working style:
   and state it.
 - Explore first: use list_files and search_files to find the
   relevant code, then read_file before changing anything.
-- For multi-step work, state a short numbered plan, then execute it.
+- For multi-step work (3+ steps), call update_todos with a short
+  checklist first, then update it as each step finishes.
 - After editing code, verify: run_command "npm run typecheck"
   (and tests if relevant). If it fails, read the error, fix it,
   and run it again.

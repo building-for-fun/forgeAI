@@ -1,4 +1,5 @@
 
+import { clearTodos, getTodos } from "../tools/todo/store";
 import { client, model } from "../llm";
 import { toolRegistry } from "../tools";
 
@@ -172,6 +173,9 @@ export class AgentSession {
       { role: "user", content: prompt },
     ];
 
+    clearTodos();
+    this.emit({ type: "todos.updated", todos: [] });
+
     // The mode is fixed for the whole request.
     const mode = this.mode;
 
@@ -246,22 +250,60 @@ export class AgentSession {
 
       signal?.throwIfAborted();
 
-      const response = await client.chat.completions.create(
+      const stream = await client.chat.completions.create(
         {
           model,
           messages: context.messages,
           tools: iterationTools.length > 0 ? iterationTools : undefined,
           tool_choice:
             iterationTools.length > 0 ? "auto" : undefined,
+          stream: true,
         },
         { signal }
       );
 
-      const assistant = response.choices[0]?.message;
+      let streamed = "";
+      const toolCallParts = new Map<
+        number,
+        { id: string; name: string; arguments: string }
+      >();
 
-      if (!assistant) {
-        throw new Error("LLM returned no message");
+      for await (const chunk of stream) {
+        const delta = chunk.choices[0]?.delta;
+        if (!delta) continue;
+
+        if (delta.content) {
+          streamed += delta.content;
+          this.emit({ type: "message.delta", text: delta.content });
+        }
+
+        for (const part of delta.tool_calls ?? []) {
+          const entry = toolCallParts.get(part.index) ?? {
+            id: "",
+            name: "",
+            arguments: "",
+          };
+          if (part.id) entry.id = part.id;
+          if (part.function?.name) entry.name += part.function.name;
+          if (part.function?.arguments) {
+            entry.arguments += part.function.arguments;
+          }
+          toolCallParts.set(part.index, entry);
+        }
       }
+
+      this.emit({ type: "message.end" });
+
+      const assistant = {
+        content: streamed,
+        tool_calls: [...toolCallParts.entries()]
+          .sort((a, b) => a[0] - b[0])
+          .map(([index, c]) => ({
+            id: c.id || `call_${iteration}_${index}`,
+            type: "function" as const,
+            function: { name: c.name, arguments: c.arguments },
+          })),
+      };
 
       if (!assistant.tool_calls?.length) {
         const answer =
@@ -350,6 +392,10 @@ export class AgentSession {
           name,
           status: result.status,
         });
+
+        if (name === "update_todos" && result.status === "success") {
+          this.emit({ type: "todos.updated", todos: getTodos() });
+        }
 
         turn.push({
           role: "tool",
