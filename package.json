@@ -22,7 +22,8 @@
     "dev:tui": "node --experimental-ffi --import tsx src/tui/app.ts",
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
-    "model:build": "ollama create forge-fast -f ollama/Modelfile.fast",
+    "model:build": "tsx src/modelfile.ts",
+    "model:build:vision": "tsx src/modelfile.ts vision",
     "model:inspect": "ollama show --modelfile forge-fast",
     "install:global": "./install.sh"
   },

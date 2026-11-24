@@ -40,4 +40,47 @@ for (const t of Object.values(THEMES)) {
   assert.deepEqual(Object.keys(t).sort(), Object.keys(THEMES.forest).sort());
 }
 
+import { extractImagePaths, loadImageFile, readClipboardImage } from "../images";
+import { withImages } from "../session/agent-session";
+import { writeFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+assert.deepEqual(
+  extractImagePaths('look at @a.png, "/tmp/my shot.JPG" and b\\ c.webp now'),
+  ["a.png", "/tmp/my shot.JPG", "b c.webp"]
+);
+assert.deepEqual(extractImagePaths("no images in notes.txt"), []);
+
+const dir = mkdtempSync(join(tmpdir(), "forge-imgtest-"));
+writeFileSync(join(dir, "x.png"), Buffer.from([137, 80, 78, 71]));
+const img = await loadImageFile("x.png", dir);
+assert.equal(img?.mime, "image/png");
+assert.equal(img?.data, Buffer.from([137, 80, 78, 71]).toString("base64"));
+assert.equal(await loadImageFile("missing.png", dir), null);
+assert.equal(await loadImageFile("x.txt", dir), null);
+
+const multi = withImages(
+  [
+    { role: "system", content: "s" },
+    { role: "user", content: "hello [attached images: x.png]" },
+  ],
+  "hello",
+  [img!]
+);
+const content = multi[1].content as { type: string }[];
+assert.deepEqual(content.map((p) => p.type), ["text", "image_url"]);
+
+import { renderModelfile, tunedTag } from "../modelfile";
+assert.equal(tunedTag("qwen3:4b-instruct"), "forge-fast");
+assert.equal(tunedTag("llama3.2:3b"), "forge-llama3.2-3b");
+assert.equal(tunedTag("library/Foo:latest"), "forge-library-foo");
+assert.match(renderModelfile("# c\nFROM a:b\nPARAMETER x 1", "c:d"), /^FROM c:d$/m);
+
+import { VISION_BASE } from "../modelfile";
+import { readFileSync } from "node:fs";
+assert.match(readFileSync("ollama/Modelfile", "utf8"), new RegExp(`^FROM ${VISION_BASE}$`, "m"));
+
+console.log("clipboard image:", (await readClipboardImage()) ? "yes" : "none");
+
 console.log("All reliability tests passed!");

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -16,7 +16,8 @@ Usage:
   forge                 Start the interactive TUI (Node 26+)
   forge "your prompt"   One-shot prompt
   forge --cli           Classic line-based REPL
-  forge setup           Build the local Ollama model (forge-fast)
+  forge setup vision    Build the image model (forge-vision from qwen2.5vl:7b)
+  forge setup [base]    Build a tuned Ollama model from a base (default qwen3:4b-instruct -> forge-fast)
   forge --continue      Resume the latest session for this project
   forge --version       Print the version
   forge --help          Show this help
@@ -50,29 +51,6 @@ function run(entry, nodeFlags = [], extraArgs = []) {
   });
 }
 
-function setup() {
-  const result = spawnSync(
-    "ollama",
-    [
-      "create",
-      "forge-fast",
-      "-f",
-      join(root, "ollama", "Modelfile.fast"),
-    ],
-    { stdio: "inherit" }
-  );
-
-  if (result.error) {
-    console.error(
-      "Could not run `ollama`. Install it from https://ollama.com " +
-        "and make sure it is on your PATH."
-    );
-    process.exit(1);
-  }
-
-  process.exit(result.status ?? 1);
-}
-
 if (args[0] === "--help" || args[0] === "-h") {
   console.log(HELP);
 } else if (args[0] === "--version" || args[0] === "-v") {
@@ -81,7 +59,7 @@ if (args[0] === "--help" || args[0] === "-h") {
   });
   console.log(pkg.version);
 } else if (args[0] === "setup") {
-  setup();
+  run("src/modelfile.ts", [], args.slice(1));
 } else if (
   args.length === 0 ||
   args[0] === "--continue" ||

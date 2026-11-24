@@ -30,6 +30,10 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: "List custom agents (/agent <name> <task> to run one)",
   },
   {
+    name: "/image",
+    description: "Attach the clipboard image (Ctrl+V); /image clear removes",
+  },
+  {
     name: "/theme",
     description: "Switch color theme: forest, midnight, light",
   },

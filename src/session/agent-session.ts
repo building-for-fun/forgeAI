@@ -1,6 +1,7 @@
 
 import { clearTodos, getTodos } from "../tools/todo/store";
 import { client, model as defaultModel } from "../llm";
+import type { ImageInput } from "../images";
 import { extractTextToolCall } from "./text-tool-call";
 import { loadSettings } from "../settings";
 import { toolRegistry } from "../tools";
@@ -29,6 +30,54 @@ const emptyUsage = (): TokenUsage => ({
   completionTokens: 0,
   lastPrompt: 0,
 });
+
+export type SendAttachments = {
+  images?: ImageInput[];
+  // Vision-capable model used for this request when images are attached.
+  model?: string;
+};
+
+/** Turns the active prompt's user message into a multimodal message. */
+export function withImages(
+  messages: Message[],
+  prompt: string,
+  images: readonly ImageInput[]
+): Message[] {
+  if (images.length === 0) {
+    return messages;
+  }
+
+  const probe = prompt.slice(0, 200);
+
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+
+    if (
+      message.role === "user" &&
+      typeof message.content === "string" &&
+      message.content.startsWith(probe)
+    ) {
+      const copy = [...messages];
+
+      copy[i] = {
+        role: "user",
+        content: [
+          { type: "text", text: message.content },
+          ...images.map((image) => ({
+            type: "image_url" as const,
+            image_url: {
+              url: `data:${image.mime};base64,${image.data}`,
+            },
+          })),
+        ],
+      };
+
+      return copy;
+    }
+  }
+
+  return messages;
+}
 
 function limitToolOutput(message: string): string {
   if (message.length <= limits.maxToolOutputChars) {
@@ -278,7 +327,8 @@ export class AgentSession {
 
   async send(
     prompt: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    attachments?: SendAttachments
   ): Promise<string> {
     if (this.busy) {
       throw new Error(
@@ -295,7 +345,7 @@ export class AgentSession {
     this.busy = true;
 
     try {
-      return await this.process(input, signal);
+      return await this.process(input, signal, attachments);
     } finally {
       this.busy = false;
     }
@@ -303,10 +353,22 @@ export class AgentSession {
 
   private async process(
     prompt: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    attachments?: SendAttachments
   ): Promise<string> {
+    const images = attachments?.images ?? [];
+    // Only text is stored in the turn; image data is attached per request
+    // so saved sessions and the context budget stay small.
     const turn: Message[] = [
-      { role: "user", content: prompt },
+      {
+        role: "user",
+        content:
+          images.length > 0
+            ? `${prompt}\n[attached images: ${images
+                .map((i) => i.name)
+                .join(", ")}]`
+            : prompt,
+      },
     ];
 
     await calibrateLimits(
@@ -399,8 +461,10 @@ export class AgentSession {
 
       const stream = await client.chat.completions.create(
         {
-          model: this.getModel(mode),
-          messages: context.messages,
+          model: images.length > 0 && attachments?.model
+            ? attachments.model
+            : this.getModel(mode),
+          messages: withImages(context.messages, prompt, images),
           tools: iterationTools.length > 0 ? iterationTools : undefined,
           tool_choice:
             iterationTools.length > 0 ? "auto" : undefined,

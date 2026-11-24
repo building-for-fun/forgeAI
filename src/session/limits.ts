@@ -55,17 +55,35 @@ export function parseModelParameters(parameters: string | undefined): {
   return { numCtx: read("num_ctx"), numPredict: read("num_predict") };
 }
 
-const calibrated = new Set<string>();
+type Budget = { request: number; toolOutput: number };
+
+const calibrated = new Map<string, Budget | null>();
+
+function applyBudget(budget: Budget): void {
+  if (!envSet("FORGE_MAX_CONTEXT_CHARS")) {
+    limits.maxRequestChars = budget.request;
+  }
+
+  if (!envSet("FORGE_MAX_TOOL_OUTPUT_CHARS")) {
+    limits.maxToolOutputChars = budget.toolOutput;
+  }
+}
 
 export async function calibrateLimits(
   model: string,
   baseURL: string
 ): Promise<void> {
   if (calibrated.has(model)) {
+    const known = calibrated.get(model);
+
+    if (known) {
+      applyBudget(known);
+    }
+
     return;
   }
 
-  calibrated.add(model);
+  calibrated.set(model, null);
 
   try {
     const root = baseURL.replace(/\/v1\/?$/, "");
@@ -87,13 +105,8 @@ export async function calibrateLimits(
       numPredict
     );
 
-    if (!envSet("FORGE_MAX_CONTEXT_CHARS")) {
-      limits.maxRequestChars = budget.request;
-    }
-
-    if (!envSet("FORGE_MAX_TOOL_OUTPUT_CHARS")) {
-      limits.maxToolOutputChars = budget.toolOutput;
-    }
+    calibrated.set(model, budget);
+    applyBudget(budget);
   } catch {
     // Not Ollama or unreachable: keep the defaults.
   }

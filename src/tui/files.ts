@@ -3,6 +3,13 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
+import {
+  extractImagePaths,
+  isImagePath,
+  loadImageFile,
+  type ImageInput,
+} from "../images";
+
 const execFileAsync = promisify(execFile);
 
 // Keep attachments small: the session rejects active
@@ -186,6 +193,7 @@ export function extractMentions(
 export type Attachment = { path: string; truncated: boolean };
 
 const MAX_URL_MENTIONS = 2;
+export const MAX_IMAGES = 4;
 
 /** Distinct `@https://...` mentions, capped. */
 export function extractUrlMentions(prompt: string): string[] {
@@ -215,12 +223,20 @@ export async function expandMentions(
   files: ReadonlySet<string>,
   root = process.cwd(),
   fetchUrl: Fetcher = defaultFetcher
-): Promise<{ prompt: string; attachments: Attachment[] }> {
+): Promise<{
+  prompt: string;
+  attachments: Attachment[];
+  images: ImageInput[];
+}> {
   const attachments: Attachment[] = [];
   const blocks: string[] = [];
   let remaining = MAX_TOTAL_ATTACHMENT_CHARS;
 
   for (const path of extractMentions(prompt, files)) {
+    if (isImagePath(path)) {
+      continue;
+    }
+
     if (remaining <= 0) {
       break;
     }
@@ -276,7 +292,19 @@ export async function expandMentions(
     attachments.push({ path: url, truncated });
   }
 
+  const images: ImageInput[] = [];
+
+  for (const path of extractImagePaths(prompt).slice(0, MAX_IMAGES)) {
+    const image = await loadImageFile(path, root);
+
+    if (image) {
+      images.push(image);
+      attachments.push({ path: `${path} (image)`, truncated: false });
+    }
+  }
+
   return {
+    images,
     prompt:
       blocks.length > 0
         ? `${prompt}\n\nAttached context:\n${blocks.join("\n")}`
