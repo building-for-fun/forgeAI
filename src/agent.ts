@@ -1,4 +1,6 @@
 
+import { loadInstructions } from "./instructions";
+import { projectTrust } from "./permissions/trust";
 import { AgentSession } from "./session/agent-session";
 import type { AgentSessionOptions } from "./session/events";
 
@@ -50,11 +52,41 @@ Prefer concise, technically accurate responses.
 ${TOOL_USAGE_RULES}
 `;
 
+const WORKFLOW_RULES = `
+Working style:
+
+- Be proactive. Carry the task through to completion instead of
+  stopping to ask which option to take; make a reasonable choice
+  and state it.
+- Explore first: use list_files and search_files to find the
+  relevant code, then read_file before changing anything.
+- For multi-step work (3+ steps), call update_todos with a short
+  checklist first, then update it as each step finishes.
+- After editing code, verify: run_command "npm run typecheck"
+  (and tests if relevant). If it fails, read the error, fix it,
+  and run it again.
+- Use web_fetch for external docs/URLs the user mentions, and
+  git_log to understand how a file evolved.
+- Only ask the user when the request is truly ambiguous or a
+  destructive action needs confirmation.
+- When done, summarize what changed and what you verified.
+`;
+
 export function createAgentSession(
   options: AgentSessionOptions = {}
 ): AgentSession {
   return new AgentSession(
-    SYSTEM_PROMPT + "\n" + REPOSITORY_INSPECTION_RULES,
+    // Re-evaluated every turn so AGENTS.md edits apply immediately.
+    () =>
+      SYSTEM_PROMPT +
+      "\n" +
+      REPOSITORY_INSPECTION_RULES +
+      WORKFLOW_RULES +
+      loadInstructions(
+        process.cwd(),
+        undefined,
+        projectTrust().isTrusted()
+      ).text,
     options
   );
 }

@@ -44,6 +44,13 @@ type ToolConfig<T extends z.ZodObject<z.ZodRawShape>> = {
   prepare?: (
   args: z.output<T>
 ) => Promise<PreparedWrite>;
+  // Write tools may skip the approval prompt for operations
+  // that are known to be safe. Return false to ask the user.
+  autoApprove?: (args: z.output<T>) => boolean;
+  // File this write modifies; enables /diff and /undo.
+  affectedPath?: (args: z.output<T>) => string | undefined;
+  // Scope of an "always allow" grant. Defaults to the tool name.
+  permissionKey?: (args: z.output<T>) => string;
 };
 
 export function defineTool<
@@ -104,6 +111,38 @@ export function defineTool<
           return config.preview!(result.data);
         }
       : undefined,
+
+    autoApprove: config.autoApprove
+      ? (input) => {
+          const result = parse(input);
+
+          return (
+            result.success &&
+            config.autoApprove!(result.data)
+          );
+        }
+      : undefined,
+
+    affectedPath: config.affectedPath
+      ? (input) => {
+          const result = parse(input);
+
+          return result.success
+            ? config.affectedPath!(result.data)
+            : undefined;
+        }
+      : undefined,
+
+    permissionKey: config.permissionKey
+      ? (input) => {
+          const result = parse(input);
+
+          return result.success
+            ? config.permissionKey!(result.data)
+            : "invalid";
+        }
+      : undefined,
+
   prepare: config.prepare
   ? async (input) => {
       const result = config.schema.safeParse(input);
@@ -145,4 +184,7 @@ export interface ForgeTool {
 
   preview?: (input: unknown) => string;
   prepare?: (input: unknown) => Promise<PreparedWrite>;
+  autoApprove?: (input: unknown) => boolean;
+  permissionKey?: (input: unknown) => string;
+  affectedPath?: (input: unknown) => string | undefined;
 }

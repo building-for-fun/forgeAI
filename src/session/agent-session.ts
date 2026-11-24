@@ -1,18 +1,23 @@
 
-import { client, model } from "../llm";
+import { clearTodos, getTodos } from "../tools/todo/store";
+import { client, model as defaultModel } from "../llm";
+import { loadSettings } from "../settings";
 import { toolRegistry } from "../tools";
 
 import {
   selectContext,
+  summarizeTurn,
   type ContextStats,
   type Message,
 } from "./context";
 
 import type { AgentSessionOptions } from "./events";
 
-const MAX_ITERATIONS = 5;
-const MAX_REQUEST_CHARS = 9_000;
-const MAX_TOOL_OUTPUT_CHARS = 1_800;
+import { limits } from "./limits";
+
+const MAX_ITERATIONS = limits.maxIterations;
+const MAX_REQUEST_CHARS = limits.maxRequestChars;
+const MAX_TOOL_OUTPUT_CHARS = limits.maxToolOutputChars;
 
 function limitToolOutput(message: string): string {
   if (message.length <= MAX_TOOL_OUTPUT_CHARS) {
@@ -21,19 +26,110 @@ function limitToolOutput(message: string): string {
 
   return (
     message.slice(0, MAX_TOOL_OUTPUT_CHARS) +
-    "\n[Tool output truncated]"
+    `\n[Output truncated: showing ${MAX_TOOL_OUTPUT_CHARS} of ` +
+    `${message.length} chars. Do not repeat this call. For files, ` +
+    "use read_file with startLine/endLine past the part shown, or " +
+    "continue with what you already have.]"
   );
 }
 
+const MAX_READS_PER_FILE = 3;
+
+// Small models re-issue the same call hoping for a different result.
+function detectLoop(
+  name: string,
+  rawArgs: string,
+  seen: Set<string>,
+  fileReads: Map<string, number>
+): string | null {
+  const key = `${name}:${rawArgs}`;
+
+  if (seen.has(key)) {
+    return (
+      "You already made this exact call and have its result. " +
+      "Do not repeat it: use what you have, try something " +
+      "different, or give your final answer."
+    );
+  }
+
+  seen.add(key);
+
+  if (name === "read_file") {
+    try {
+      const path = String(JSON.parse(rawArgs).path ?? "");
+      const count = (fileReads.get(path) ?? 0) + 1;
+      fileReads.set(path, count);
+
+      if (count > MAX_READS_PER_FILE) {
+        return (
+          `You have read ${path} ${MAX_READS_PER_FILE} times already. ` +
+          "Stop re-reading it; work with what you have."
+        );
+      }
+    } catch {
+      // Invalid JSON is reported by the tool itself.
+    }
+  }
+
+  return null;
+}
+
+export type SessionMode = "plan" | "build";
+
+const MAX_PLAN_CHARS = 3_000;
+
+const PLAN_MODE_RULES = `
+
+MODE: PLAN (read-only).
+You cannot modify files or run commands in this mode.
+Investigate the code with the read-only tools, then reply with a
+concrete implementation plan:
+1. Goal (one sentence)
+2. Numbered steps, each naming the exact file(s) and the change
+3. How to verify (commands/tests)
+4. Open questions or risks (only if real)
+Do not write the full code. End by telling the user to switch to
+build mode to implement the plan.`;
+
+const BUILD_MODE_RULES = `
+
+MODE: BUILD. You may edit files and run commands. Implement the
+task completely and verify your work.`;
+
+export type ModelSlot = SessionMode | "all";
+
 export class AgentSession {
+  private readonly models: Partial<Record<SessionMode, string>> = (() => {
+    const s = loadSettings();
+    return {
+      plan: s.planModel ?? s.model,
+      build: s.buildModel ?? s.model,
+    };
+  })();
+
+  getModel(mode: SessionMode = this.mode): string {
+    return this.models[mode] ?? defaultModel;
+  }
+
+  setModel(name: string, slot: ModelSlot = "all"): void {
+    if (this.busy) {
+      throw new Error("Cannot change the model during a task");
+    }
+
+    if (slot === "all" || slot === "plan") this.models.plan = name;
+    if (slot === "all" || slot === "build") this.models.build = name;
+  }
+
   private readonly turns: Message[][] = [];
   private busy = false;
   private lastContext: ContextStats | null = null;
+  private mode: SessionMode = "build";
+  private plan: string | null = null;
 
   private readonly allowedTools: Set<string> | null;
 
   constructor(
-    private readonly systemPrompt: string,
+    private readonly systemPrompt: string | (() => string),
     private readonly options: AgentSessionOptions = {}
   ) {
     this.allowedTools = options.allowedTools
@@ -47,6 +143,40 @@ export class AgentSession {
     >[0]
   ): void {
     this.options.onEvent?.(event);
+  }
+
+  getMode(): SessionMode {
+    return this.mode;
+  }
+
+  setMode(mode: SessionMode): void {
+    if (this.busy) {
+      throw new Error("Cannot change mode while a request is active");
+    }
+
+    this.mode = mode;
+  }
+
+  getPlan(): string | null {
+    return this.plan;
+  }
+
+  /** Tools available in the current mode. */
+  getToolNames(): string[] {
+    return toolRegistry.getNames().filter((name) =>
+      this.isToolAvailable(name, this.mode)
+    );
+  }
+
+  private isToolAvailable(
+    name: string,
+    mode: SessionMode
+  ): boolean {
+    if (this.allowedTools !== null && !this.allowedTools.has(name)) {
+      return false;
+    }
+
+    return mode === "build" || toolRegistry.isReadOnly(name);
   }
 
   getTurnCount(): number {
@@ -71,14 +201,68 @@ export class AgentSession {
     }
 
     this.turns.length = 0;
+    this.plan = null;
     this.lastContext = null;
+  }
+
+  exportTurns(): Message[][] {
+    return this.turns.map((t) => [...t]);
+  }
+
+  loadState(turns: Message[][], plan: string | null): void {
+    if (this.busy) {
+      throw new Error("Cannot load into an active session");
+    }
+
+    this.turns.length = 0;
+    this.turns.push(...turns);
+    this.plan = plan;
+    this.lastContext = null;
+  }
+
+  /**
+   * Replace all but the most recent turns with one short summary so
+   * long sessions keep fitting the context window.
+   */
+  compact(keep = 2): { before: number; after: number } | null {
+    if (this.busy) {
+      throw new Error("Cannot compact an active session");
+    }
+
+    if (this.turns.length <= keep) {
+      return null;
+    }
+
+    const size = () => JSON.stringify(this.turns).length;
+    const before = size();
+
+    const older = this.turns.splice(0, this.turns.length - keep);
+    const lines = older.map(summarizeTurn).join("\n").slice(0, 3_000);
+
+    this.turns.unshift([
+      {
+        role: "user",
+        content: `Summary of the earlier conversation:\n${lines}`,
+      },
+      {
+        role: "assistant",
+        content: "Understood. I will use this summary as context.",
+      },
+    ]);
+
+    this.lastContext = null;
+
+    return { before, after: size() };
   }
 
   private saveTurn(turn: Message[]): void {
     this.turns.push(turn);
   }
 
-  async send(prompt: string): Promise<string> {
+  async send(
+    prompt: string,
+    signal?: AbortSignal
+  ): Promise<string> {
     if (this.busy) {
       throw new Error(
         "AgentSession is already processing a prompt"
@@ -94,43 +278,87 @@ export class AgentSession {
     this.busy = true;
 
     try {
-      return await this.process(input);
+      return await this.process(input, signal);
     } finally {
       this.busy = false;
     }
   }
 
-  private async process(prompt: string): Promise<string> {
+  private async process(
+    prompt: string,
+    signal?: AbortSignal
+  ): Promise<string> {
     const turn: Message[] = [
       { role: "user", content: prompt },
     ];
 
+    const seenCalls = new Set<string>();
+    const fileReads = new Map<string, number>();
+
+    clearTodos();
+    this.emit({ type: "todos.updated", todos: [] });
+
+    // The mode is fixed for the whole request.
+    const mode = this.mode;
+
+    const basePrompt =
+      typeof this.systemPrompt === "function"
+        ? this.systemPrompt()
+        : this.systemPrompt;
+
+    const systemPrompt =
+      basePrompt +
+      (mode === "plan"
+        ? PLAN_MODE_RULES
+        : BUILD_MODE_RULES +
+          (this.plan
+            ? "\n\nApproved plan to implement:\n" +
+              this.plan.slice(0, MAX_PLAN_CHARS)
+            : ""));
+
     // Only advertise permitted tools to the model.
     const tools = toolRegistry
       .getDefinitions()
-      .filter((definition) => {
-        if (this.allowedTools === null) {
-          return true;
-        }
-
-        return (
+      .filter(
+        (definition) =>
           definition.type === "function" &&
-          this.allowedTools.has(
-            definition.function.name
-          )
-        );
-      });
+          this.isToolAvailable(definition.function.name, mode)
+      );
 
     for (
       let iteration = 0;
       iteration < MAX_ITERATIONS;
       iteration++
     ) {
+      // Small models keep exploring forever. Near the iteration
+      // limit, take the tools away and demand a final answer so the
+      // work ends with a plan/summary instead of a cut-off.
+      const wrapUpAt =
+        mode === "plan"
+          ? MAX_ITERATIONS - 3
+          : MAX_ITERATIONS - 1;
+
+      const wrapUp = iteration >= Math.max(1, wrapUpAt);
+      const iterationTools = wrapUp ? [] : tools;
+
       const context = selectContext({
-        systemPrompt: this.systemPrompt,
+        systemPrompt,
         completedTurns: this.turns,
-        activeTurn: turn,
-        tools,
+        activeTurn: wrapUp
+          ? [
+              ...turn,
+              {
+                role: "user",
+                content:
+                  mode === "plan"
+                    ? "Stop investigating. Write the implementation " +
+                      "plan now using what you have learned."
+                    : "Stop using tools. Summarize what was done, " +
+                      "what remains, and what you verified.",
+              },
+            ]
+          : turn,
+        tools: iterationTools,
         maxChars: MAX_REQUEST_CHARS,
       });
 
@@ -142,18 +370,62 @@ export class AgentSession {
         maxIterations: MAX_ITERATIONS,
       });
 
-      const response = await client.chat.completions.create({
-        model,
-        messages: context.messages,
-        tools,
-        tool_choice: tools.length > 0 ? "auto" : "none",
-      });
+      signal?.throwIfAborted();
 
-      const assistant = response.choices[0]?.message;
+      const stream = await client.chat.completions.create(
+        {
+          model: this.getModel(mode),
+          messages: context.messages,
+          tools: iterationTools.length > 0 ? iterationTools : undefined,
+          tool_choice:
+            iterationTools.length > 0 ? "auto" : undefined,
+          stream: true,
+        },
+        { signal }
+      );
 
-      if (!assistant) {
-        throw new Error("LLM returned no message");
+      let streamed = "";
+      const toolCallParts = new Map<
+        number,
+        { id: string; name: string; arguments: string }
+      >();
+
+      for await (const chunk of stream) {
+        const delta = chunk.choices[0]?.delta;
+        if (!delta) continue;
+
+        if (delta.content) {
+          streamed += delta.content;
+          this.emit({ type: "message.delta", text: delta.content });
+        }
+
+        for (const part of delta.tool_calls ?? []) {
+          const entry = toolCallParts.get(part.index) ?? {
+            id: "",
+            name: "",
+            arguments: "",
+          };
+          if (part.id) entry.id = part.id;
+          if (part.function?.name) entry.name += part.function.name;
+          if (part.function?.arguments) {
+            entry.arguments += part.function.arguments;
+          }
+          toolCallParts.set(part.index, entry);
+        }
       }
+
+      this.emit({ type: "message.end" });
+
+      const assistant = {
+        content: streamed,
+        tool_calls: [...toolCallParts.entries()]
+          .sort((a, b) => a[0] - b[0])
+          .map(([index, c]) => ({
+            id: c.id || `call_${iteration}_${index}`,
+            type: "function" as const,
+            function: { name: c.name, arguments: c.arguments },
+          })),
+      };
 
       if (!assistant.tool_calls?.length) {
         const answer =
@@ -166,6 +438,13 @@ export class AgentSession {
         });
 
         this.saveTurn(turn);
+
+        if (mode === "plan" && assistant.content?.trim()) {
+          this.plan = answer;
+        } else if (mode === "build") {
+          // A plan applies to the build turn that follows it.
+          this.plan = null;
+        }
 
         this.emit({
           type: "turn.completed",
@@ -194,6 +473,8 @@ export class AgentSession {
 
         const name = call.function.name;
 
+        signal?.throwIfAborted();
+
         if (rejectedResult !== null) {
           turn.push({
             role: "tool",
@@ -214,12 +495,19 @@ export class AgentSession {
           name,
         });
 
+        const loopMessage = detectLoop(
+          name,
+          call.function.arguments,
+          seenCalls,
+          fileReads
+        );
+
         // Defense in depth: do not execute a tool
         // omitted from this session's allowlist,
         // even if the model requests it.
-        const result =
-          this.allowedTools !== null &&
-          !this.allowedTools.has(name)
+        const result = loopMessage
+          ? { status: "error" as const, message: loopMessage }
+          : !this.isToolAvailable(name, mode)
             ? {
                 status: "error" as const,
                 message: `Tool not available in this session: ${name}`,
@@ -234,6 +522,10 @@ export class AgentSession {
           name,
           status: result.status,
         });
+
+        if (name === "update_todos" && result.status === "success") {
+          this.emit({ type: "todos.updated", todos: getTodos() });
+        }
 
         turn.push({
           role: "tool",

@@ -1,3 +1,4 @@
+import type { TodoItem } from "../tools/todo/store";
 import type { ToolStatus } from "../tools/types";
 
 export type AgentEvent =
@@ -6,6 +7,9 @@ export type AgentEvent =
       iteration: number;
       maxIterations: number;
     }
+  | { type: "message.delta"; text: string }
+  | { type: "message.end" }
+  | { type: "todos.updated"; todos: readonly TodoItem[] }
   | {
       type: "tool.started";
       name: string;

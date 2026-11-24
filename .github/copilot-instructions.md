@@ -1,0 +1,34 @@
+# Copilot Instructions
+
+Forge is a local agentic coding assistant (TypeScript, ESM, Node per `.nvmrc`) that talks to an OpenAI-compatible endpoint (default: Ollama) and exposes a tool-calling loop via a CLI REPL and an OpenTUI-based TUI.
+
+## Commands
+
+- `./install.sh` – installs deps and globally links the `forge` command (`bin/forge.mjs`, which runs the TS sources via tsx; TUI needs Node 26 `--experimental-ffi`, otherwise it falls back to the REPL).
+- `npm run dev` / `npm start` – run the CLI (`tsx src/index.ts`); no args starts the REPL, args are a one-shot prompt.
+- `npm run dev:tui` – TUI (`node --experimental-ffi --import tsx src/tui/app.ts`).
+- `npm run typecheck` – `tsc --noEmit` (the only lint/build step).
+- `npm run model:build` – builds the `forge-fast` Ollama model from `ollama/Modelfile.fast`.
+- There is no test framework. Tests in `src/test/*.ts` are standalone scripts using `node:assert`; run one with `npx tsx src/test/tool-permissions.ts`. Some (`test-ollama`, `test-stream`, `benchmark`, `agent-session`) need a live LLM.
+- Config: env vars `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` (defaults: local Ollama, `forge-fast`, `ollama`), loaded by `src/llm.ts` from the environment, then `~/.forge/.env`, then `./.env`.
+
+## Architecture
+
+- Project instructions: `src/instructions.ts` reloads `~/.forge/AGENTS.md` plus the first of `AGENTS.md`/`CLAUDE.md`/`.github/copilot-instructions.md` on every turn (the session takes a system-prompt function). `/init` (`src/init.ts`) pre-gathers repo facts into one prompt so the model just writes `AGENTS.md` via `create_file`/`edit_file`.
+- `src/index.ts` → `src/agent.ts` (`createAgentSession`, `runAgent`) builds the system prompt and an `AgentSession`.
+- `src/session/agent-session.ts` runs the chat loop: bounded to limits from `src/session/limits.ts` (overridable via `FORGE_MAX_ITERATIONS`, `FORGE_MAX_CONTEXT_CHARS`, `FORGE_MAX_TOOL_OUTPUT_CHARS`; defaults assume `num_ctx 8192` in the Modelfile) because it targets small local models. Dropped turns are condensed into a system note. `context.ts` selects which past turns fit the budget; `AgentSession` has plan/build modes (`setMode`): plan exposes only read-only tools (`toolRegistry.isReadOnly`) and stores its answer as the plan injected into the next build turn; near the iteration limit tools are withdrawn to force a final answer. `events.ts` defines `AgentSessionOptions` (`onEvent`, `allowedTools`) used by the TUI to observe the session.
+- `src/tools/index.ts` creates the singleton `toolRegistry` and registers `filesystemTools`, `gitTools` and `shellTools`. New tools must be added to the relevant `index.ts` array.
+- `src/tools/registry.ts` `execute()` pipeline: parse JSON args → Zod validate → `prepare()` (write tools) → `PermissionManager.authorize` → run/apply. Errors are returned as `ToolResult`, not thrown.
+- `src/permissions/manager.ts`: `read` auto-allowed; `execute` always denied; `write` requires a non-empty preview and user approval (unless the tool's `autoApprove(args)` returns true, e.g. `run_command` for `npm run typecheck`/`git status`) via an `ApprovalHandler` (terminal prompt by default; the TUI swaps in its own via `setApprovalHandler`).
+- Streaming: `AgentSession` uses `stream: true` and emits `message.delta`/`message.end`; the TUI renders deltas into a markdown block (`ConversationView.streamAssistant`). `update_todos` (`src/tools/todo`) emits `todos.updated` for the live checklist; the TUI also has its own tool allowlist (`AGENT_TOOLS` in `src/tui/app.ts`) that new tools must be added to.
+- Trust and grants: `src/permissions/trust.ts` stores per-project (git root) trust and "always allow" grants in `~/.forge/trust.json` (`FORGE_HOME` overrides). Untrusted projects get no autoApprove/yolo/persisted grants and ignore AGENTS.md.
+- Undo and sessions: tools that declare `affectedPath` are snapshotted by the registry into `src/session/changes.ts` (`/diff`, `/undo`); `src/session/store.ts` persists turns per project under `~/.forge/sessions` (`/sessions`, `/resume`, `forge --continue`); `AgentSession.compact()` backs `/compact`.
+- `src/cli/` is the readline REPL; `src/tui/` is the OpenTUI interface (`app.ts`, `approval.ts`, slash commands).
+
+## Conventions
+
+- Each tool is split in two files: `<name>.ts` holds the logic, `<name>.tool.ts` wraps it with `defineTool({ name, description, access, schema, ... })` from `src/tools/types.ts`. Schemas are `z.strictObject` with `.describe()` on every field (they become the LLM's JSON schema).
+- Write tools must supply `prepare()` (preferred; returns `{ preview, apply }`) or `preview()`; the registry rejects them otherwise. `prepare()` must not modify anything; mutation happens only in `apply()`. `execute` on prepared tools just returns a `failure(...)`.
+- Return results with `success()`, `rejected()`, `failure()` helpers (`ToolResult { status, message }`).
+- Imports are extensionless relative paths (`moduleResolution: Bundler`); `strict` TS.
+- Logging uses a `[Forge]` prefix.

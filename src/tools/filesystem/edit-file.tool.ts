@@ -18,6 +18,8 @@ export const editFile = defineTool({
 
   access: "write",
 
+  affectedPath: ({ path }) => path,
+
   schema: z.strictObject({
     path: z.string().min(1).describe(
       "Relative path of the existing file"

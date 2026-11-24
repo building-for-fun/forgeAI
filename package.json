@@ -3,6 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "forge": "bin/forge.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "ollama",
+    "tsconfig.json",
+    ".env.sample"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "description": "A personal agentic AI runtime and coding ecosystem",
   "scripts": {
     "dev": "tsx src/index.ts",
@@ -10,7 +23,8 @@
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "model:build": "ollama create forge-fast -f ollama/Modelfile.fast",
-    "model:inspect": "ollama show --modelfile forge-fast"
+    "model:inspect": "ollama show --modelfile forge-fast",
+    "install:global": "./install.sh"
   },
   "keywords": [
     "ai",
@@ -26,11 +40,11 @@
     "diff": "^9.0.0",
     "dotenv": "^18.0.10",
     "openai": "^7.62.0",
+    "tsx": "^4.23.15",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }
 }

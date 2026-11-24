@@ -8,9 +8,13 @@ import {
 } from "@opentui/core";
 
 import type {
+  ApprovalDecision,
   ApprovalHandler,
   ApprovalRequest,
 } from "../permissions/manager";
+
+const DEFAULT_HINT =
+  "[Y] Allow once    [A] Always allow in this project    [N] Reject    [Esc] Reject";
 
 const colors = {
   panel: "#23372d",
@@ -27,8 +31,9 @@ export class TuiApproval {
 
   private readonly heading: TextRenderable;
   private readonly preview: TextRenderable;
+  private readonly instructions: TextRenderable;
 
-  private resolvePending: ((approved: boolean) => void) | null =
+  private resolvePending: ((decision: ApprovalDecision) => void) | null =
     null;
 
   private readonly input: InputRenderable;
@@ -74,9 +79,8 @@ export class TuiApproval {
 
     previewScroll.add(this.preview);
 
-    const instructions = new TextRenderable(renderer, {
-      content:
-        "[Y] Approve    [N] Reject    [Esc] Reject",
+    this.instructions = new TextRenderable(renderer, {
+      content: DEFAULT_HINT,
       fg: colors.accent,
     });
 
@@ -88,7 +92,7 @@ export class TuiApproval {
 
     this.panel.add(this.heading);
     this.panel.add(previewScroll);
-    this.panel.add(instructions);
+    this.panel.add(this.instructions);
     this.panel.add(warning);
 
     this.panel.visible = false;
@@ -109,6 +113,8 @@ export class TuiApproval {
 
       if (name === "y") {
         this.finish(true);
+      } else if (name === "a") {
+        this.finish("always");
       } else if (
         name === "n" ||
         name === "escape" ||
@@ -125,14 +131,15 @@ export class TuiApproval {
 
   private request(
     request: ApprovalRequest
-  ): Promise<boolean> {
+  ): Promise<ApprovalDecision> {
     // Fail closed if overlapping requests occur.
     if (this.pending) {
       return Promise.resolve(false);
     }
 
     this.heading.content =
-      `Permission required: ${request.tool}`;
+      request.heading ?? `Permission required: ${request.tool}`;
+    this.instructions.content = request.hint ?? DEFAULT_HINT;
 
     // Never truncate the change being approved.
     // The scrollbox keeps the entire preview available.
@@ -142,12 +149,12 @@ export class TuiApproval {
     this.panel.visible = true;
     this.input.blur();
 
-    return new Promise<boolean>((resolve) => {
+    return new Promise<ApprovalDecision>((resolve) => {
       this.resolvePending = resolve;
     });
   }
 
-  private finish(approved: boolean): void {
+  private finish(approved: ApprovalDecision): void {
     const resolve = this.resolvePending;
 
     if (!resolve) {

@@ -2,7 +2,11 @@
 import { readFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 
-export async function readFileTool(path: string): Promise<string> {
+export async function readFileTool(
+  path: string,
+  startLine?: number,
+  endLine?: number
+): Promise<string> {
   const root = process.cwd();
 
   if (isAbsolute(path)) {
@@ -29,5 +33,27 @@ export async function readFileTool(path: string): Promise<string> {
     throw new Error("Access to sensitive project files is not allowed");
   }
 
-  return readFile(fullPath, "utf8");
+  const content = await readFile(fullPath, "utf8");
+
+  if (startLine === undefined && endLine === undefined) {
+    return content;
+  }
+
+  const lines = content.split("\n");
+  const start = Math.max(1, startLine ?? 1);
+  const end = Math.min(lines.length, endLine ?? lines.length);
+
+  if (start > end) {
+    throw new Error(
+      `Invalid line range ${start}-${end} (file has ${lines.length} lines)`
+    );
+  }
+
+  return (
+    `Lines ${start}-${end} of ${lines.length}:\n` +
+    lines
+      .slice(start - 1, end)
+      .map((line, i) => `${start + i}: ${line}`)
+      .join("\n")
+  );
 }

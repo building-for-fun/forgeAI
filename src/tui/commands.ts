@@ -10,6 +10,50 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: "Show available commands",
   },
   {
+    name: "/init",
+    description: "Create or improve AGENTS.md for this repo",
+  },
+  {
+    name: "/plan",
+    description: "Plan mode: investigate and write a plan (read-only)",
+  },
+  {
+    name: "/build",
+    description: "Build mode: implement the plan and edit files",
+  },
+  {
+    name: "/compact",
+    description: "Summarize older turns to free up context",
+  },
+  {
+    name: "/sessions",
+    description: "List saved sessions for this project",
+  },
+  {
+    name: "/resume",
+    description: "Resume a saved session (/resume or /resume <n>)",
+  },
+  {
+    name: "/diff",
+    description: "Show changes Forge made to files this session",
+  },
+  {
+    name: "/undo",
+    description: "Undo Forge's most recent file change",
+  },
+  {
+    name: "/trust",
+    description: "Trust this project (AGENTS.md, remembered permissions)",
+  },
+  {
+    name: "/yolo",
+    description: "Toggle auto-approval of all edits and commands",
+  },
+  {
+    name: "/permissions",
+    description: "Show 'always allow' grants (/permissions clear)",
+  },
+  {
     name: "/status",
     description: "Show session statistics",
   },
@@ -19,7 +63,11 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   },
   {
     name: "/model",
-    description: "Show active model",
+    description: "Show/switch model (/model [plan|build] <name>)",
+  },
+  {
+    name: "/copy",
+    description: "Copy last response (/copy code: last code block)",
   },
   {
     name: "/clear",

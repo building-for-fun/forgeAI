@@ -1,8 +1,41 @@
-## Generate the Model
+# Forge
+
+Local agentic coding assistant (Ollama by default).
+
+## Install
+
+Requires Node 22+ (Node 26+ for the TUI, see `.nvmrc`) and [Ollama](https://ollama.com).
 
 ```sh
-ollama pull qwen3:4b
-ollama create forge-fast -f Modelfile
+git clone https://github.com/akshitbatra/forgeAI.git && cd forgeAI
+ollama pull qwen3:4b-instruct
+./install.sh        # installs deps, links `forge`, creates ~/.forge/.env, builds the model
+```
+
+Then run `forge` in any project:
+
+```sh
+forge                # interactive TUI
+forge "your prompt"  # one-shot
+forge --cli          # classic REPL
+forge setup          # (re)build the forge-fast Ollama model
+```
+
+In the TUI, press Shift+Tab (or use `/plan` and `/build`) to switch between **plan mode** (read-only investigation that produces a plan) and **build mode** (implements the plan, writes need approval).
+
+Run `/init` in the TUI to have Forge scan the repo and write (or improve) an `AGENTS.md`. Forge reads `AGENTS.md` (falling back to `CLAUDE.md` or `.github/copilot-instructions.md`) plus personal notes in `~/.forge/AGENTS.md` on every turn.
+
+Other TUI commands: `/diff` and `/undo` (review/revert Forge's file edits), `/compact` (summarize old turns), `/sessions` and `/resume [n]` (or `forge --continue`) to pick up a saved session, `/trust` (trust this project: loads AGENTS.md, remembers "always allow" per project), `/yolo` (auto-approve in trusted projects), `/permissions`, `/copy`, and `/model [plan|build] <name>` to switch Ollama models (separately for plan and build; saved in `~/.forge/settings.json`). For multi-line prompts press Ctrl+J (or end a line with `\`) before Enter. Responses stream and render as markdown, and multi-step work shows a live checklist.
+
+Config lives in `~/.forge/.env` (or a `.env` in the current directory):
+`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`. Defaults point at local Ollama / `forge-fast`.
+Uninstall with `npm unlink -g forge`.
+
+## Generate the Model (manual)
+
+```sh
+ollama pull qwen3:4b-instruct
+ollama create forge-fast -f ollama/Modelfile.fast
 ```
 
 Verify:
