@@ -5,7 +5,7 @@ import { toolRegistry } from "../tools";
 async function main() {
   const names = toolRegistry.getNames();
 
-  assert.equal(names.length, 9);
+  assert.equal(names.length, 12);
   assert.ok(names.includes("run_command"));
   assert.ok(names.includes("edit_file"));
   // Valid read-only tool execution
