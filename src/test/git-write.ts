@@ -31,6 +31,9 @@ await assert.rejects(prepare(gitCommit, { message: "init" }), /Nothing is staged
 writeFileSync("a.txt", "hello\n");
 writeFileSync(".env", "SECRET=1\n");
 await assert.rejects(prepare(gitCommit, { message: "add env", files: [".env"] }), /secrets/);
+await assert.rejects(prepare(gitCommit, { message: "add all", files: ["."] }), /secrets/);
+await assert.rejects(prepare(gitCommit, { message: "add all", files: ["*"] }), /Nothing to commit|secrets/);
+await assert.rejects(prepare(gitCommit, { message: "magic", files: [":(top)"] }), /Invalid path/);
 
 const prepared = await prepare(gitCommit, { message: "add a", files: ["a.txt"] });
 assert.match(prepared.preview, /a\.txt/);

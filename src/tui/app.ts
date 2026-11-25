@@ -19,7 +19,9 @@ import {
 } from "../providers";
 import { buildTunedModel } from "../modelfile";
 import {
-  readClipboardImage,
+  readClipboardImageDetailed,
+  loadImageFile,
+  resolveImageModel,
   resolveVisionModel,
   VISION_SETUP_HINT,
   type ImageInput,
@@ -762,6 +764,11 @@ export async function startTUI(): Promise<void> {
         break;
       }
 
+      case "notice": {
+        conversation.addNotice(event.text);
+        break;
+      }
+
       case "todos.updated": {
         renderTodos(event.todos);
         break;
@@ -863,11 +870,12 @@ export async function startTUI(): Promise<void> {
       return;
     }
 
-    const image = await readClipboardImage();
+    const { image, reason } = await readClipboardImageDetailed();
 
     if (!image) {
       conversation.addNotice(
-        "No image found on the clipboard. Copy an image or screenshot first."
+        `Could not attach a clipboard image: ${reason}.\n` +
+          "Alternatives: /image <path> (or drag a file into the prompt, or mention it as @path.png)."
       );
       return;
     }
@@ -885,6 +893,28 @@ export async function startTUI(): Promise<void> {
     if (arg === "clear") {
       pendingImages.length = 0;
       conversation.addNotice("Cleared attached images.");
+      return;
+    }
+
+    if (arg) {
+      if (pendingImages.length >= 4) {
+        conversation.addNotice("At most 4 images per message.");
+        return;
+      }
+
+      const file = await loadImageFile(arg.replace(/^["']|["']$/g, "").replace(/\\ /g, " "));
+
+      if (!file) {
+        conversation.addNotice(
+          `Cannot read "${arg}": it must be an existing png, jpg, gif or webp file under 8 MB.`
+        );
+        return;
+      }
+
+      pendingImages.push(file);
+      conversation.addNotice(
+        `Attached ${file.name}. It is sent with your next message. /image clear removes it.`
+      );
       return;
     }
 
@@ -1465,22 +1495,26 @@ export async function startTUI(): Promise<void> {
         );
       }
 
-      const images = [...pendingImages, ...expanded.images];
+      let images = [...pendingImages, ...expanded.images];
       let visionModel: string | undefined;
 
       if (images.length > 0) {
-        const vision = await resolveVisionModel();
+        const vision = await resolveImageModel(session.getModel(session.getMode()));
 
         if (!vision.model) {
-          conversation.addNotice(VISION_SETUP_HINT);
-          return;
+          // Don't lose the prompt: answer from the text and say why.
+          conversation.addNotice(
+            `${VISION_SETUP_HINT}\nSending your message without the image(s).`
+          );
+          images = [];
+          pendingImages.length = 0;
+        } else {
+          visionModel = vision.model;
+          conversation.addNotice(
+            `Sending ${images.length} image(s) with ${visionModel}`
+          );
+          pendingImages.length = 0;
         }
-
-        visionModel = vision.model;
-        conversation.addNotice(
-          `Sending ${images.length} image(s) with ${visionModel}`
-        );
-        pendingImages.length = 0;
       }
 
       await session.send(expanded.prompt, signal, {

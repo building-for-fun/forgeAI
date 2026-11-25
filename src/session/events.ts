@@ -9,6 +9,7 @@ export type AgentEvent =
     }
   | { type: "message.delta"; text: string }
   | { type: "message.end" }
+  | { type: "notice"; text: string }
   | { type: "todos.updated"; todos: readonly TodoItem[] }
   | {
       type: "tool.started";

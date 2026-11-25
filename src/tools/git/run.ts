@@ -22,6 +22,7 @@ export function run(
         env: {
           ...process.env,
           GIT_TERMINAL_PROMPT: "0",
+          GIT_LITERAL_PATHSPECS: "1",
           GIT_EDITOR: "true",
           GH_PROMPT_DISABLED: "1",
           NO_COLOR: "1",
@@ -87,6 +88,7 @@ export function validatePaths(paths: string[]): void {
       !path ||
       path.startsWith("-") ||
       path.startsWith("/") ||
+      path.startsWith(":") ||
       path.split(/[/\\]/).includes("..")
     ) {
       throw new Error(`Invalid path: ${path}`);
@@ -96,4 +98,20 @@ export function validatePaths(paths: string[]): void {
       throw new Error(`Refusing to stage a file that may hold secrets: ${path}`);
     }
   }
+}
+
+/** Expands pathspecs (directories included) to the real changed files and re-checks them. */
+export async function expandChangedFiles(paths: string[]): Promise<string[]> {
+  const out = await mustRun("git", [
+    "ls-files", "-m", "-o", "-d", "--exclude-standard", "-z", "--", ...paths,
+  ]);
+  const files = [...new Set(out.split("\0").map((f) => f.trim()).filter(Boolean))];
+
+  validatePaths(files);
+
+  if (out.endsWith("[output truncated]")) {
+    throw new Error("Too many changed files to verify; pass fewer, specific files");
+  }
+
+  return files;
 }

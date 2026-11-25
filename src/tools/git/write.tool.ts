@@ -4,6 +4,7 @@ import { defineTool, failure, success } from "../types";
 import {
   currentBranch,
   defaultBranches,
+  expandChangedFiles,
   mustRun,
   run,
   validatePaths,
@@ -30,9 +31,14 @@ export const gitCommit = defineTool({
     ),
   }),
 
-  async prepare({ message, files }) {
-    if (files?.length) validatePaths(files);
+  async prepare({ message, files: requested }) {
+    if (requested?.length) validatePaths(requested);
 
+    const files = requested?.length ? await expandChangedFiles(requested) : undefined;
+
+    if (requested?.length && !files?.length) {
+      throw new Error("Nothing to commit for those files");
+    }
     const scope = files?.length ? ["--", ...files] : [];
     const staged = files?.length
       ? ""

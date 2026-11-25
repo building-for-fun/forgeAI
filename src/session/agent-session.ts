@@ -45,6 +45,17 @@ export type SendAttachments = {
   model?: string;
 };
 
+/** Heuristic: did the API refuse because the model can't take images? */
+export function isImageRejection(error: unknown): boolean {
+  const status = (error as { status?: number })?.status;
+  const message = error instanceof Error ? error.message : String(error);
+
+  return (
+    (status === undefined || status === 400 || status === 404 || status === 422 || status === 500) &&
+    /image|vision|multimodal|multi-modal|content.*(array|type)|unsupported.*(input|modal)/i.test(message)
+  );
+}
+
 /** Turns the active prompt's user message into a multimodal message. */
 export function withImages(
   messages: Message[],
@@ -380,7 +391,7 @@ export class AgentSession {
     signal?: AbortSignal,
     attachments?: SendAttachments
   ): Promise<string> {
-    const images = attachments?.images ?? [];
+    let images = attachments?.images ?? [];
     // Only text is stored in the turn; image data is attached per request
     // so saved sessions and the context budget stay small.
     const turn: Message[] = [
@@ -495,18 +506,41 @@ export class AgentSession {
           : this.getModel(mode)
       );
 
-      const stream = await target.client.chat.completions.create(
-        {
-          model: target.model,
-          messages: withImages(context.messages, prompt, images),
-          tools: iterationTools.length > 0 ? iterationTools : undefined,
-          tool_choice:
-            iterationTools.length > 0 ? "auto" : undefined,
-          stream: true,
-          stream_options: { include_usage: true },
-        },
-        { signal }
-      );
+      const request = (withPictures: boolean) =>
+        target.client.chat.completions.create(
+          {
+            model: target.model,
+            messages: withImages(
+              context.messages,
+              prompt,
+              withPictures ? images : []
+            ),
+            tools: iterationTools.length > 0 ? iterationTools : undefined,
+            tool_choice:
+              iterationTools.length > 0 ? "auto" : undefined,
+            stream: true,
+            stream_options: { include_usage: true },
+          },
+          { signal }
+        );
+
+      let stream;
+
+      try {
+        stream = await request(images.length > 0);
+      } catch (error) {
+        // The model rejected image input: continue with the text alone.
+        if (images.length === 0 || signal?.aborted || !isImageRejection(error)) {
+          throw error;
+        }
+
+        this.emit({
+          type: "notice",
+          text: `${target.model} does not accept images; continuing without them.`,
+        });
+        images = [];
+        stream = await request(false);
+      }
 
       let streamed = "";
       const toolCallParts = new Map<

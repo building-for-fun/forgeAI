@@ -37,7 +37,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   },
   {
     name: "/image",
-    description: "Attach the clipboard image (Ctrl+V); /image clear removes",
+    description: "Attach the clipboard image (Ctrl+V) or a file: /image <path>; /image clear removes",
   },
   {
     name: "/theme",
