@@ -2,6 +2,7 @@
 import { runAgent } from "./agent";
 import { startREPL, showHelp } from "./cli/repl";
 import { terminal } from "./cli/terminal";
+import { startMcp, stopMcp } from "./mcp/client";
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
@@ -20,6 +21,12 @@ async function main(): Promise<void> {
   }
 
   console.log("Forge is starting...\n");
+
+  for (const server of await startMcp()) {
+    if (server.state === "failed") {
+      console.warn(`[Forge] MCP server "${server.name}" failed: ${server.error}`);
+    }
+  }
 
   if (args.length === 0) {
     await startREPL();
@@ -46,4 +53,5 @@ main()
   })
   .finally(() => {
     terminal.close();
+    void stopMcp();
   });

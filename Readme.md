@@ -35,6 +35,8 @@ Other TUI commands: `/diff` and `/undo` (review/revert Forge's file edits), `/co
 - **Custom agents**: `.forge/agents/<name>.md` with `description`, optional `tools` (e.g. `read, grep, edit, bash`; default is read-only) and `model` frontmatter; the body is its system prompt. The model delegates with `run_agent` (fresh context, returns only the final answer), or run `/agent <name> <task>`.
 - Also read from `.claude/skills`, `.claude/agents`, `.opencode/skill(s)` and `.opencode/agent(s)`, plus personal ones in `~/.forge/skills` and `~/.forge/agents`. Project files load only in **trusted** projects (`/trust`). `/skills` and `/agents` list what was found.
 
+- **MCP servers**: configure in `~/.forge/mcp.json` (or, in trusted projects, `.forge/mcp.json` / `.mcp.json`) using the `{ "mcpServers": { "name": { "command": "...", "args": [] } } }` format; `{ "url": "https://..." }` connects over HTTP. Tools appear as `mcp__<server>__<tool>`. Tools marked `readOnlyHint` run freely; all others need approval. `/mcp` lists servers.
+
 Config lives in `~/.forge/.env` (or a `.env` in the current directory):
 `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`. Defaults point at local Ollama / `forge-fast`.
 Uninstall with `npm unlink -g forge`.

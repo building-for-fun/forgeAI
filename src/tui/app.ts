@@ -8,6 +8,7 @@ import {
 } from "@opentui/core";
 
 import { createAgentSession } from "../agent";
+import { mcpStatus, mcpToolNames, startMcp, stopMcp } from "../mcp/client";
 import { listModels } from "../llm";
 import { buildTunedModel } from "../modelfile";
 import {
@@ -91,7 +92,10 @@ export async function startTUI(): Promise<void> {
     exitOnCtrlC: false,
     backgroundColor: theme.background,
     consoleMode: "console-overlay",
+    onDestroy: () => void stopMcp(),
   });
+
+  await startMcp();
 
   let busy = false;
   let selectedIndex = 0;
@@ -774,7 +778,7 @@ export async function startTUI(): Promise<void> {
 
   const session = createAgentSession({
     onEvent: handleAgentEvent,
-    allowedTools: AGENT_TOOLS,
+    allowedTools: [...AGENT_TOOLS, ...mcpToolNames()],
   });
 
   // ----------------------------------------------
@@ -1010,6 +1014,26 @@ export async function startTUI(): Promise<void> {
 
     if (prompt === "/copy" || prompt.startsWith("/copy ")) {
       await copyCommand(prompt.slice(5).trim().toLowerCase());
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/mcp") {
+      const servers = mcpStatus();
+      conversation.addNotice(
+        "MCP SERVERS" +
+          (trust.isTrusted() ? "" : " (project config ignored: not trusted)") +
+          "\n" +
+          (servers.length
+            ? servers
+                .map((s) =>
+                  s.state === "connected"
+                    ? `  ${s.name} - ${s.tools.length} tools  [${s.source}]`
+                    : `  ${s.name} - failed: ${s.error}  [${s.source}]`
+                )
+                .join("\n")
+            : "None configured. Add servers to ~/.forge/mcp.json or .forge/mcp.json.")
+      );
       resetComposer();
       return;
     }

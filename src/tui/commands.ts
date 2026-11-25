@@ -22,6 +22,10 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: "Build mode: implement the plan and edit files",
   },
   {
+    name: "/mcp",
+    description: "List connected MCP servers and their tools",
+  },
+  {
     name: "/skills",
     description: "List available skills (/skill <name> [task] to run one)",
   },

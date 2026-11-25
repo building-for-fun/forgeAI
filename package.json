@@ -37,6 +37,7 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@opentui/core": "^0.9.7",
     "diff": "^9.0.0",
     "dotenv": "^18.0.10",
