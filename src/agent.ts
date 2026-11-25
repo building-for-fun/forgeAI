@@ -63,6 +63,8 @@ Working style:
   relevant code, then read_file before changing anything.
 - For multi-step work (3+ steps), call update_todos with a short
   checklist first, then update it as each step finishes.
+- For several changes to one file, use a single multi_edit_file
+  call instead of repeated edit_file calls.
 - After editing code, verify: run_command "npm run typecheck"
   (and tests if relevant). If it fails, read the error, fix it,
   and run it again.

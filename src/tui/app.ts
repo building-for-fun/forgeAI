@@ -74,6 +74,7 @@ const AGENT_TOOLS = [
   "search_files",
   "create_file",
   "edit_file",
+  "multi_edit_file",
   "git_status",
   "git_diff",
   "git_log",

@@ -165,45 +165,74 @@ function verifySnapshot(
   }
 }
 
-export async function prepareFileEdit({
-  path,
-  oldText,
-  newText,
-}: EditFileInput): Promise<PreparedWrite> {
+export type FileEdit = { oldText: string; newText: string };
+
+function applyEdit(
+  content: string,
+  { oldText, newText }: FileEdit,
+  label: string
+): string {
   if (!oldText) {
-    throw new Error("oldText must not be empty");
+    throw new Error(`${label}oldText must not be empty`);
   }
 
   if (oldText === newText) {
-    throw new Error("Replacement produces no change");
+    throw new Error(`${label}Replacement produces no change`);
   }
 
-  const original = await readSnapshot(path);
-
-  const first = original.content.indexOf(oldText);
+  const first = content.indexOf(oldText);
 
   if (first === -1) {
-    throw new Error(
-      "Exact text was not found in the file"
-    );
+    throw new Error(`${label}Exact text was not found in the file`);
   }
 
-  if (
-    original.content.indexOf(
-      oldText,
-      first + oldText.length
-    ) !== -1
-  ) {
+  if (content.indexOf(oldText, first + oldText.length) !== -1) {
     throw new Error(
-      "Exact text occurs more than once; " +
+      `${label}Exact text occurs more than once; ` +
       "provide a more specific match"
     );
   }
 
-  const updated =
-    original.content.slice(0, first) +
+  return (
+    content.slice(0, first) +
     newText +
-    original.content.slice(first + oldText.length);
+    content.slice(first + oldText.length)
+  );
+}
+
+export function prepareFileEdit({
+  path,
+  oldText,
+  newText,
+}: EditFileInput): Promise<PreparedWrite> {
+  return prepareFileEdits({ path, edits: [{ oldText, newText }] });
+}
+
+// Edits apply in order, each against the result of the previous one.
+// Any failure aborts the whole batch before anything is written.
+export async function prepareFileEdits({
+  path,
+  edits,
+}: {
+  path: string;
+  edits: FileEdit[];
+}): Promise<PreparedWrite> {
+  if (edits.length === 0) {
+    throw new Error("At least one edit is required");
+  }
+
+  const original = await readSnapshot(path);
+
+  let updated = original.content;
+
+  edits.forEach((edit, index) => {
+    const label = edits.length > 1 ? `Edit ${index + 1}: ` : "";
+    updated = applyEdit(updated, edit, label);
+  });
+
+  if (updated === original.content) {
+    throw new Error("Replacement produces no change");
+  }
 
   if (
     Buffer.byteLength(updated, "utf8") > MAX_FILE_BYTES
@@ -226,7 +255,9 @@ export async function prepareFileEdit({
 
   return {
     preview: [
-      `Proposed edit: ${path}`,
+      edits.length > 1
+        ? `Proposed edits (${edits.length}): ${path}`
+        : `Proposed edit: ${path}`,
       "",
       patch,
     ].join("\n"),
