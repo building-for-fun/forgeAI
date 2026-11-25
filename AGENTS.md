@@ -1,8 +1,8 @@
 ## Build, Test & Lint Commands
 
 - `npm run typecheck` - Runs TypeScript type checking (no output)
-- `npm run dev` or `npm start` - Runs the CLI (interactive REPL or non-interactive mode)
-- `npm run dev:tui` - Runs the TUI with Node 26+ (requires `--experimental-ffi`)
+- `npm start` - Runs the TUI with Node 26+ (requires `--experimental-ffi`); `npm run dev:tui` is the same
+- One-shot prompts: `npx tsx src/index.ts "prompt"` (or `forge "prompt"`)
 - `npm run model:build` - Builds the forge-fast Ollama model from the Modelfile.fast
 - Run a single test: `npx tsx src/test/tool-permissions.ts`
 

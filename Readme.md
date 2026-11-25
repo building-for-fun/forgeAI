@@ -17,7 +17,6 @@ Then run `forge` in any project:
 ```sh
 forge                # interactive TUI
 forge "your prompt"  # one-shot
-forge --cli          # classic REPL
 forge setup          # (re)build the forge-fast Ollama model
 forge setup vision   # build forge-vision (qwen2.5vl:7b, ~6 GB download) for image input
 forge setup llama3.2:3b   # build a tuned variant (forge-llama3.2-3b) from any base model; or /model tune <base> in the TUI

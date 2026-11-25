@@ -1,22 +1,23 @@
 
 import { runAgent } from "./agent";
-import { startREPL, showHelp } from "./cli/repl";
 import { terminal } from "./cli/terminal";
 import { startMcp, stopMcp } from "./mcp/client";
+
+const USAGE =
+  "Usage:\n" +
+  '  forge "your prompt"   One-shot prompt\n' +
+  "  forge                 Interactive TUI (Node 26+)\n";
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
 
-  if (
-    args.length === 1 &&
-    (args[0] === "--help" || args[0] === "-h")
-  ) {
-    showHelp();
-    console.log(
-      "Usage:\n" +
-      '  forge "your prompt"\n' +
-      "  forge\n"
-    );
+  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+    console.log(USAGE);
+    return;
+  }
+
+  if (args.length === 0) {
+    console.log(USAGE + "\nStart the interactive TUI with `forge` (or `npm start`).");
     return;
   }
 
@@ -26,11 +27,6 @@ async function main(): Promise<void> {
     if (server.state === "failed") {
       console.warn(`[Forge] MCP server "${server.name}" failed: ${server.error}`);
     }
-  }
-
-  if (args.length === 0) {
-    await startREPL();
-    return;
   }
 
   const prompt = args.join(" ").trim();

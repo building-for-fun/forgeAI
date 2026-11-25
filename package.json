@@ -18,9 +18,7 @@
   },
   "description": "A personal agentic AI runtime and coding ecosystem",
   "scripts": {
-    "dev": "tsx src/index.ts",
-    "dev:tui": "node --experimental-ffi --import tsx src/tui/app.ts",
-    "start": "tsx src/index.ts",
+    "start": "node --experimental-ffi --import tsx src/tui/app.ts",
     "typecheck": "tsc --noEmit",
     "model:build": "tsx src/modelfile.ts",
     "model:build:vision": "tsx src/modelfile.ts vision",

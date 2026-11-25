@@ -14,8 +14,7 @@ const HELP = `Forge - local agentic coding assistant
 
 Usage:
   forge                 Start the interactive TUI (Node 26+)
-  forge "your prompt"   One-shot prompt
-  forge --cli           Classic line-based REPL
+  forge "your prompt"   One-shot prompt (prints the answer and exits)
   forge setup vision    Build the image model (forge-vision from qwen2.5vl:7b)
   forge setup [base]    Build a tuned Ollama model from a base (default qwen3:4b-instruct -> forge-fast)
   forge skill add <src> Install skills from GitHub/git/local (see: forge skill)
@@ -75,11 +74,11 @@ if (args[0] === "--help" || args[0] === "-h") {
     run("src/tui/app.ts", ["--experimental-ffi"], resume);
   } else {
     console.error(
-      `The TUI needs Node 26+ (found ${process.version}); ` +
-        "starting the classic REPL instead.\n"
+      `Forge's TUI needs Node 26+ (found ${process.version}). ` +
+        "Install Node 26 (see .nvmrc), or use: forge \"your prompt\""
     );
-    run("src/index.ts");
+    process.exitCode = 1;
   }
 } else {
-  run("src/index.ts", [], args[0] === "--cli" ? [] : args);
+  run("src/index.ts", [], args);
 }

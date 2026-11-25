@@ -1,12 +1,11 @@
 # Copilot Instructions
 
-Forge is a local agentic coding assistant (TypeScript, ESM, Node per `.nvmrc`) that talks to an OpenAI-compatible endpoint (default: Ollama) and exposes a tool-calling loop via a CLI REPL and an OpenTUI-based TUI.
+Forge is a local agentic coding assistant (TypeScript, ESM, Node per `.nvmrc`) that talks to an OpenAI-compatible endpoint (default: Ollama) and exposes a tool-calling loop via an OpenTUI-based TUI (plus one-shot prompts).
 
 ## Commands
 
-- `./install.sh` – installs deps and globally links the `forge` command (`bin/forge.mjs`, which runs the TS sources via tsx; TUI needs Node 26 `--experimental-ffi`, otherwise it falls back to the REPL).
-- `npm run dev` / `npm start` – run the CLI (`tsx src/index.ts`); no args starts the REPL, args are a one-shot prompt.
-- `npm run dev:tui` – TUI (`node --experimental-ffi --import tsx src/tui/app.ts`).
+- `./install.sh` – installs deps and globally links the `forge` command (`bin/forge.mjs`, which runs the TS sources via tsx; TUI needs Node 26 `--experimental-ffi` and `forge` exits with a message without it).
+- `npm start` / `npm run dev:tui` – the TUI (`node --experimental-ffi --import tsx src/tui/app.ts`); one-shot prompts: `npx tsx src/index.ts "prompt"`.
 - `npm run typecheck` – `tsc --noEmit` (the only lint/build step).
 - `npm run model:build:vision` – builds `forge-vision` from `ollama/Modelfile` (qwen2.5vl:7b); preferred by `resolveVisionModel`.
 - `npm run model:build` – builds the `forge-fast` Ollama model from `ollama/Modelfile.fast`; `npm run model:build -- <base>` (or `forge setup <base>`, `/model tune <base>`) renders that template with another `FROM` via `src/modelfile.ts` and builds `forge-<base>`.
@@ -26,7 +25,7 @@ Forge is a local agentic coding assistant (TypeScript, ESM, Node per `.nvmrc`) t
 - Undo and sessions: tools that declare `affectedPath` are snapshotted by the registry into `src/session/changes.ts` (`/diff`, `/undo`); `src/session/store.ts` persists turns per project under `~/.forge/sessions` (`/sessions`, `/resume`, `forge --continue`); `AgentSession.compact()` backs `/compact`.
 - Polish: colors come from `src/tui/theme.ts` (chosen at startup from `FORGE_THEME` or settings; `/theme` only saves); token usage is captured from streamed `usage` in `AgentSession.getUsage()`; `src/setup.ts` backs `/setup` and the startup check; image input lives in `src/images.ts` (clipboard/file loading, vision-model resolution) and `withImages` in `agent-session.ts` attaches base64 to the request only, never to stored turns; `@https://` mentions are fetched via the SSRF-guarded `webFetchTool` in `expandMentions`.
 - Extensions: `src/extensions/registry.ts` loads skills (`<dir>/<name>/SKILL.md`) and custom agents (`<dir>/<name>.md`) from `.forge`/`.claude`/`.opencode` dirs and `~/.forge`; project ones only when trusted. They are advertised in the system prompt (`describeExtensions`) and used via the `use_skill` / `run_agent` tools (`src/tools/extensions`); `run_agent` runs a nested `AgentSession` (`subagent: true`) with a resolved tool allowlist and no recursion.
-- `src/cli/` is the readline REPL; `src/tui/` is the OpenTUI interface (`app.ts`, `approval.ts`, slash commands).
+- `src/cli/` holds the installers (`forge skill|mcp|provider`) and the one-shot terminal helper; `src/tui/` is the OpenTUI interface (`app.ts`, `approval.ts`, slash commands).
 
 ## Conventions
 

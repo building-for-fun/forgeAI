@@ -17,7 +17,7 @@ if [ "$NODE_MAJOR" -lt 22 ]; then
 fi
 
 if [ "$NODE_MAJOR" -lt 26 ]; then
-  echo "Note: the TUI needs Node 26+ (found $(node -v)); the classic REPL still works."
+  echo "Warning: the interactive TUI needs Node 26+ (found $(node -v)); only 'forge \"prompt\"' will work until you upgrade."
 fi
 
 echo "Installing dependencies..."
