@@ -55,11 +55,26 @@ export function parseModelParameters(parameters: string | undefined): {
   return { numCtx: read("num_ctx"), numPredict: read("num_predict") };
 }
 
-type Budget = { request: number; toolOutput: number };
+export type Budget = { request: number; toolOutput: number };
+
+export const LOCAL_DEFAULT_BUDGET: Budget = {
+  request: 18_000,
+  toolOutput: 4_000,
+};
+
+/** Hosted models have large windows; cap the request to keep cost sane. */
+export function hostedBudget(contextTokens: number): Budget {
+  const request = Math.min(
+    120_000,
+    Math.floor(contextTokens * CHARS_PER_TOKEN * SAFETY * 0.5)
+  );
+
+  return { request, toolOutput: 12_000 };
+}
 
 const calibrated = new Map<string, Budget | null>();
 
-function applyBudget(budget: Budget): void {
+export function applyBudget(budget: Budget): void {
   if (!envSet("FORGE_MAX_CONTEXT_CHARS")) {
     limits.maxRequestChars = budget.request;
   }

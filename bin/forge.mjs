@@ -20,6 +20,7 @@ Usage:
   forge setup [base]    Build a tuned Ollama model from a base (default qwen3:4b-instruct -> forge-fast)
   forge skill add <src> Install skills from GitHub/git/local (see: forge skill)
   forge mcp add <name>  Configure an MCP server (see: forge mcp)
+  forge provider add    Add a hosted model provider (see: forge provider)
   forge --continue      Resume the latest session for this project
   forge --version       Print the version
   forge --help          Show this help
@@ -62,7 +63,7 @@ if (args[0] === "--help" || args[0] === "-h") {
   console.log(pkg.version);
 } else if (args[0] === "setup") {
   run("src/modelfile.ts", [], args.slice(1));
-} else if (["skill", "skills", "mcp"].includes(args[0])) {
+} else if (["skill", "skills", "mcp", "provider", "providers"].includes(args[0])) {
   run("src/manage.ts", [], args);
 } else if (
   args.length === 0 ||

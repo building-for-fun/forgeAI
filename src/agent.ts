@@ -68,6 +68,9 @@ Working style:
 - After editing code, verify: run_command "npm run typecheck"
   (and tests if relevant). If it fails, read the error, fix it,
   and run it again.
+- For servers and watchers that never exit, use bg_start, then
+  bg_output to check them, and bg_stop when done. run_command is
+  only for commands that finish.
 - Use web_fetch for external docs/URLs the user mentions, and
   git_log to understand how a file evolved.
 - Only ask the user when the request is truly ambiguous or a

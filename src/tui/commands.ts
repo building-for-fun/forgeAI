@@ -1,4 +1,6 @@
 
+import { loadCommands } from "../extensions/registry";
+
 export type SlashCommand = {
   name: string;
   description: string;
@@ -116,7 +118,12 @@ export function findCommands(
     return [];
   }
 
-  return SLASH_COMMANDS.filter((command) =>
+  const builtin = new Set(SLASH_COMMANDS.map((c) => c.name));
+  const custom = loadCommands()
+    .map((c) => ({ name: `/${c.name}`, description: c.description }))
+    .filter((c) => !builtin.has(c.name));
+
+  return [...SLASH_COMMANDS, ...custom].filter((command) =>
     command.name.startsWith(value)
   );
 }

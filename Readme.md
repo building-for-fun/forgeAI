@@ -41,6 +41,13 @@ Other TUI commands: `/diff` and `/undo` (review/revert Forge's file edits), `/co
   - `forge skill add anthropics/skills/skills/pdf` (also `owner/repo[@ref]`, GitHub `/tree/` URLs, git URLs or local paths). Use `--list` to preview, `--skill <name>` or `--all` to choose, `--project` to install per project, plus `forge skill list|remove`. Skills are prompts: review sources you don't trust.
   - `forge mcp add <name> -- npx -y <package>`, `forge mcp add <name> --url https://...`, or `forge mcp add --preset context7` (see `forge mcp presets`). Supports `--env KEY=VALUE`, `--header KEY=VALUE`, `--project`, and `forge mcp list|remove`. Restart Forge to connect.
 
+- **Background processes**: `bg_start` runs a dev server or watcher (always asks for approval), `bg_output` reads new output, `bg_stop` ends it. Everything is killed when Forge exits.
+- **Hooks**: `~/.forge/hooks.json` (and `.forge/hooks.json` in trusted projects) run shell commands on `PreToolUse`, `PostToolUse` and `UserPromptSubmit`:
+  `{ "hooks": { "PreToolUse": [{ "matcher": "edit_file|multi_edit_file", "command": "./check.sh", "timeout": 10 }] } }`.
+  The event JSON arrives on stdin. Exit code 2 blocks the action (stderr is the reason); other failures only warn. `PostToolUse` and `UserPromptSubmit` stdout is fed back to the model. `matcher` is a regex on the tool name.
+- **Custom slash commands**: `.forge/commands/<name>.md` (also `.claude/commands`, `.opencode/command(s)`, `~/.forge/commands`; project ones need trust). The body is the prompt; `$ARGUMENTS` and `$1`, `$2`... are replaced, otherwise arguments are appended. They show up in the `/` menu.
+- **Model providers**: besides local Ollama, use hosted models as `provider/model`, for example `/model openai/gpt-4o` or `/model plan openrouter/anthropic/claude-sonnet-4`. Presets: openai, anthropic, gemini, openrouter, groq, lmstudio. Set the key through its env var (`OPENAI_API_KEY`, ...) or `forge provider add openai --key sk-...`; add any OpenAI-compatible endpoint with `forge provider add <name> --url https://... --key-env MY_KEY`. `/model <text>` filters a picker over every available model; plan and build can use different models.
+
 Config lives in `~/.forge/.env` (or a `.env` in the current directory):
 `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`. Defaults point at local Ollama / `forge-fast`.
 Uninstall with `npm unlink -g forge`.

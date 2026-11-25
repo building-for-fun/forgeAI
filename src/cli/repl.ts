@@ -1,3 +1,4 @@
+import { expandCommand } from "../extensions/registry";
 
 import { createAgentSession } from "../agent";
 import { terminal } from "./terminal";
@@ -63,6 +64,18 @@ export async function startREPL(): Promise<void> {
         `${stats.contextBudgetChars} chars\n` +
         `History: in memory (not persisted)\n`
       );
+
+      continue;
+    }
+
+    const expanded = expandCommand(prompt);
+
+    if (expanded) {
+      try {
+        console.log(`\nForge:\n${await session.send(expanded)}\n`);
+      } catch (error) {
+        console.error("\n[Forge] Task failed:", error);
+      }
 
       continue;
     }

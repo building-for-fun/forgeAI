@@ -1,6 +1,7 @@
 
 import type OpenAI from "openai";
 
+import { runHooks } from "../hooks";
 import { changeLog } from "../session/changes";
 import {
   PermissionManager,
@@ -143,6 +144,14 @@ export class ToolRegistry {
         return validationError;
       }
 
+      // A PreToolUse hook can veto the call (exit code 2).
+      const gate = await runHooks("PreToolUse", { tool: name, args });
+
+      if (gate.blocked) {
+        console.log(`[Forge] ${name}: blocked by hook`);
+        return rejected(`Blocked by hook: ${gate.blocked}`);
+      }
+
       // 3. Prepare write operations before approval.
       //
       // Prepared operations must not modify files.
@@ -177,7 +186,7 @@ export class ToolRegistry {
       const affected = tool.affectedPath?.(args);
       const snapshot = affected ? changeLog.begin(affected) : null;
 
-      const result = prepared
+      let result = prepared
         ? await prepared.apply()
         : await tool.run(args);
 
@@ -186,6 +195,19 @@ export class ToolRegistry {
       }
 
       console.log(`[Forge] ${name}: ${result.status}`);
+
+      // PostToolUse hooks (formatters, linters) can add feedback.
+      const after = await runHooks("PostToolUse", {
+        tool: name,
+        args,
+        status: result.status,
+        message: result.message,
+      });
+      const feedback = [after.blocked, after.output].filter(Boolean).join("\n");
+
+      if (feedback) {
+        result = { ...result, message: `${result.message}\n[hook] ${feedback}` };
+      }
 
       return result;
     } catch (error) {

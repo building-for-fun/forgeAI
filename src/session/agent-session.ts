@@ -1,10 +1,12 @@
 
 import { clearTodos, getTodos } from "../tools/todo/store";
-import { client, model as defaultModel } from "../llm";
+import { model as defaultModel } from "../llm";
+import { resolveModel } from "../providers";
 import type { ImageInput } from "../images";
 import { extractTextToolCall } from "./text-tool-call";
 import { loadSettings } from "../settings";
 import { toolRegistry } from "../tools";
+import { runHooks } from "../hooks";
 
 import {
   selectContext,
@@ -15,7 +17,13 @@ import {
 
 import type { AgentSessionOptions } from "./events";
 
-import { calibrateLimits, limits } from "./limits";
+import {
+  applyBudget,
+  calibrateLimits,
+  hostedBudget,
+  limits,
+  LOCAL_DEFAULT_BUDGET,
+} from "./limits";
 
 const MAX_ITERATIONS = limits.maxIterations;
 
@@ -345,6 +353,22 @@ export class AgentSession {
     this.busy = true;
 
     try {
+      if (!this.options.subagent) {
+        const gate = await runHooks("UserPromptSubmit", { prompt: input });
+
+        if (gate.blocked) {
+          return `Blocked by hook: ${gate.blocked}`;
+        }
+
+        if (gate.output) {
+          return await this.process(
+            `${input}\n\n[Hook context]\n${gate.output}`,
+            signal,
+            attachments
+          );
+        }
+      }
+
       return await this.process(input, signal, attachments);
     } finally {
       this.busy = false;
@@ -371,10 +395,16 @@ export class AgentSession {
       },
     ];
 
-    await calibrateLimits(
-      this.getModel(this.mode),
-      String(client.baseURL)
-    );
+    {
+      const target = resolveModel(this.getModel(this.mode));
+
+      if (target.local) {
+        applyBudget(LOCAL_DEFAULT_BUDGET);
+        await calibrateLimits(target.model, String(target.client.baseURL));
+      } else {
+        applyBudget(hostedBudget(target.contextTokens));
+      }
+    }
 
     let emptyRetries = 0;
     const seenCalls = new Set<string>();
@@ -459,11 +489,15 @@ export class AgentSession {
 
       signal?.throwIfAborted();
 
-      const stream = await client.chat.completions.create(
+      const target = resolveModel(
+        images.length > 0 && attachments?.model
+          ? attachments.model
+          : this.getModel(mode)
+      );
+
+      const stream = await target.client.chat.completions.create(
         {
-          model: images.length > 0 && attachments?.model
-            ? attachments.model
-            : this.getModel(mode),
+          model: target.model,
           messages: withImages(context.messages, prompt, images),
           tools: iterationTools.length > 0 ? iterationTools : undefined,
           tool_choice:

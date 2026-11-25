@@ -34,10 +34,10 @@ Assessment date: 2026-11-25. Based on a read of the repo (~8.5k lines of TypeScr
 ## Roadmap (priority order)
 
 1. ~~**MCP client support.**~~ Done (`src/mcp/`, `/mcp`). Highest capability gain for the least work.
-2. **More tools:** ~~`glob`~~, ~~`multi_edit`~~ (done), and a background-shell tool.
-3. **Multi-provider and model picker,** so hosted models can handle hard tasks.
+2. **More tools:** ~~`glob`~~, ~~`multi_edit`~~ (done), background-shell tool (all done).
+3. ~~**Multi-provider and model picker,**~~ Done (`src/providers.ts`, `forge provider`, `/model` picker).
 4. **Headless mode** with JSON output, a real test runner (vitest), and CI.
-5. **Hooks and user-defined slash commands.**
+5. ~~**Hooks and user-defined slash commands.**~~ Done (`src/hooks/`, `.forge/commands`).
 6. **Git write operations** and `gh` integration.
 7. **LSP-based diagnostics tool,** so the model sees type errors after edits.
 

@@ -1,4 +1,5 @@
 import { client, listModels, model } from "./llm";
+import { LOCAL_PROVIDER, providerOf, resolveModel } from "./providers";
 
 export type EnvironmentReport = {
   ok: boolean;
@@ -9,6 +10,15 @@ export type EnvironmentReport = {
 export async function checkEnvironment(
   active: string = model
 ): Promise<EnvironmentReport> {
+  if (providerOf(active) !== LOCAL_PROVIDER) {
+    try {
+      const target = resolveModel(active);
+      return { ok: true, lines: [`Using ${target.provider} · model ${target.model}`] };
+    } catch (error) {
+      return { ok: false, lines: [error instanceof Error ? error.message : String(error)] };
+    }
+  }
+
   const models = await listModels();
   const url = String(client.baseURL);
 

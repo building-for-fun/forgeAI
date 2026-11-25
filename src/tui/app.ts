@@ -10,6 +10,13 @@ import {
 import { createAgentSession } from "../agent";
 import { mcpStatus, mcpToolNames, startMcp, stopMcp } from "../mcp/client";
 import { listModels } from "../llm";
+import {
+  listAllModels,
+  LOCAL_PROVIDER,
+  providerOf,
+  resolveModel,
+  type ModelChoice,
+} from "../providers";
 import { buildTunedModel } from "../modelfile";
 import {
   readClipboardImage,
@@ -26,7 +33,7 @@ import {
   saveSession,
   type SavedSession,
 } from "../session/store";
-import { loadAgents, loadSkills } from "../extensions/registry";
+import { expandCommand, loadAgents, loadSkills } from "../extensions/registry";
 import { changeLog } from "../session/changes";
 import { projectTrust } from "../permissions/trust";
 import type { TodoItem } from "../tools/todo/store";
@@ -85,6 +92,9 @@ const AGENT_TOOLS = [
   "use_skill",
   "run_agent",
   "run_command",
+  "bg_start",
+  "bg_output",
+  "bg_stop",
 ] as const;
 
 export async function startTUI(): Promise<void> {
@@ -108,6 +118,12 @@ export async function startTUI(): Promise<void> {
   };
 
   let menuMode: "command" | "file" = "command";
+  let modelChoices: ModelChoice[] = [];
+
+  async function refreshModelChoices(): Promise<ModelChoice[]> {
+    modelChoices = await listAllModels();
+    return modelChoices;
+  }
   let items: MenuItem[] = [];
 
   const MENU_ROWS = 8;
@@ -423,6 +439,23 @@ export async function startTUI(): Promise<void> {
       return [];
     }
 
+    // `/model <query>` doubles as a model picker.
+    const pick = /^\/model(?:\s+(plan|build))?\s+(\S*)$/.exec(value);
+
+    if (pick) {
+      menuMode = "command";
+      const slot = pick[1] ? `${pick[1]} ` : "";
+      const query = pick[2].toLowerCase();
+
+      return modelChoices
+        .filter((m) => m.ref.toLowerCase().includes(query))
+        .map((m) => ({
+          label: m.ref,
+          description: m.provider,
+          value: `/model ${slot}${m.ref}`,
+        }));
+    }
+
     if (value.startsWith("/")) {
       menuMode = "command";
 
@@ -516,7 +549,7 @@ export async function startTUI(): Promise<void> {
     composerAccent.backgroundColor = style.color;
     modelInfo.fg = style.color;
     modelInfo.content =
-      `${style.label} · ${style.detail} · ${session.getModel()} · Ollama`;
+      `${style.label} · ${style.detail} · ${session.getModel()} · ${providerOf(session.getModel())}`;
   }
 
   function switchMode(mode: "plan" | "build"): void {
@@ -781,6 +814,8 @@ export async function startTUI(): Promise<void> {
     allowedTools: [...AGENT_TOOLS, ...mcpToolNames()],
   });
 
+  void refreshModelChoices();
+
   // ----------------------------------------------
   // Handle submitted commands and prompts
   // ----------------------------------------------
@@ -854,6 +889,7 @@ export async function startTUI(): Promise<void> {
 
   async function modelCommand(args: string[]): Promise<void> {
     const installed = await listModels();
+    const choices = await refreshModelChoices();
     const slots = ["plan", "build"] as const;
 
     if (args[0] === "tune") {
@@ -920,10 +956,12 @@ export async function startTUI(): Promise<void> {
         "MODEL\n" +
           `Plan:  ${session.getModel("plan")}\n` +
           `Build: ${session.getModel("build")}\n\n` +
-          (installed
-            ? "Installed:\n" + installed.map((m) => `  ${m}`).join("\n")
-            : "Could not list Ollama models.") +
-          "\n\nUsage: /model <name> | /model plan|build <name> | /model tune <base> | /model vision <name>"
+          (choices.length
+            ? "Available (type /model <text> to filter):\n" +
+              choices.map((m) => `  ${m.ref}  [${m.provider}]`).join("\n")
+            : "Could not list models.") +
+          "\n\nHosted providers: forge provider add <openai|anthropic|gemini|openrouter|groq|...> --key <key>" +
+          "\nUsage: /model <name> | /model plan|build <name> | /model tune <base> | /model vision <name>"
       );
       return;
     }
@@ -943,19 +981,32 @@ export async function startTUI(): Promise<void> {
       return;
     }
 
-    // Accept "forge-fast" for "forge-fast:latest".
-    const match = installed?.find(
-      (m) => m === name || m === `${name}:latest`
-    );
+    let chosen = name;
 
-    if (installed && !match) {
-      conversation.addNotice(
-        `Model not installed: ${name}. Run /model to list installed models.`
+    if (providerOf(name) !== LOCAL_PROVIDER) {
+      try {
+        resolveModel(name);
+      } catch (error) {
+        conversation.addNotice(String(error instanceof Error ? error.message : error));
+        return;
+      }
+    } else {
+      const local = name.replace(/^ollama\//, "");
+      // Accept "forge-fast" for "forge-fast:latest".
+      const match = installed?.find(
+        (m) => m === local || m === `${local}:latest`
       );
-      return;
+
+      if (installed && !match) {
+        conversation.addNotice(
+          `Model not installed: ${local}. Run /model to list available models.`
+        );
+        return;
+      }
+
+      chosen = match ?? local;
     }
 
-    const chosen = match ?? name;
     session.setModel(chosen, slot);
 
     const settings = loadSettings();
@@ -973,7 +1024,7 @@ export async function startTUI(): Promise<void> {
     updateModeUI();
     conversation.addNotice(
       `Model set (${slot}): ${chosen}. Saved for future sessions.` +
-        (chosen.startsWith("forge-")
+        (chosen.startsWith("forge-") || providerOf(chosen) !== LOCAL_PROVIDER
           ? ""
           : `\nTip: /model tune ${chosen} builds a Forge-tuned variant ` +
             "(8k context, tuned for tool use).")
@@ -1360,6 +1411,15 @@ export async function startTUI(): Promise<void> {
       const args = prompt.slice(6).trim().split(/\s+/).filter(Boolean);
       resetComposer();
       await modelCommand(args);
+      return;
+    }
+
+    // Custom commands (.forge/commands/<name>.md) expand into a prompt.
+    const expanded = display ? null : expandCommand(prompt);
+
+    if (expanded) {
+      resetComposer();
+      void submit(expanded, prompt);
       return;
     }
 

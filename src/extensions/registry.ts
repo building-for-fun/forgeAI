@@ -26,6 +26,8 @@ export type CustomAgent = {
 const PROJECT_SKILL_DIRS = [".forge/skills", ".claude/skills", ".opencode/skills", ".opencode/skill"];
 const PROJECT_AGENT_DIRS = [".forge/agents", ".claude/agents", ".opencode/agents", ".opencode/agent"];
 
+const PROJECT_COMMAND_DIRS = [".forge/commands", ".claude/commands", ".opencode/command", ".opencode/commands"];
+
 const MAX_BODY_CHARS = 6_000;
 
 function safeName(name: string): boolean {
@@ -125,7 +127,7 @@ const TOOL_ALIASES: Record<string, string[]> = {
   ls: ["list_files"],
   edit: ["edit_file", "multi_edit_file"],
   write: ["create_file", "edit_file", "multi_edit_file"],
-  bash: ["run_command"],
+  bash: ["run_command", "bg_start", "bg_output", "bg_stop"],
   webfetch: ["web_fetch"],
   git: ["git_status", "git_diff", "git_log"],
 };
@@ -180,4 +182,71 @@ export function describeExtensions(): string {
   }
 
   return text;
+}
+
+export type CustomCommand = {
+  name: string;
+  description: string;
+  template: string;
+  source: string;
+};
+
+export function loadCommands(
+  root = process.cwd(),
+  trusted = projectTrust().isTrusted()
+): CustomCommand[] {
+  const found = new Map<string, CustomCommand>();
+  const places = dirs(root, PROJECT_COMMAND_DIRS, join(forgeHome(), "commands"))
+    .filter((p) => trusted || p.label.startsWith("~"));
+
+  for (const { dir, label } of places) {
+    if (!existsSync(dir)) continue;
+
+    for (const entry of readdirSync(dir)) {
+      if (!entry.endsWith(".md")) continue;
+
+      const text = readText(join(dir, entry));
+      if (!text) continue;
+
+      const { data, body } = parseFrontmatter(text);
+      const name = entry.replace(/\.md$/, "");
+
+      if (!safeName(name) || !body || found.has(name)) continue;
+
+      found.set(name, {
+        name,
+        description:
+          asString(data.description) || body.split("\n")[0].slice(0, 80),
+        template: body.slice(0, MAX_BODY_CHARS),
+        source: `${label}/${entry}`,
+      });
+    }
+  }
+
+  return [...found.values()];
+}
+
+/**
+ * Expands `/name args` using a custom command template. `$ARGUMENTS` is
+ * the full argument string and `$1`, `$2`... are positional; without a
+ * placeholder the arguments are appended. Returns null if no match.
+ */
+export function expandCommand(
+  input: string,
+  commands: CustomCommand[] = loadCommands()
+): string | null {
+  const match = /^\/([A-Za-z0-9_-]+)(?:\s+([\s\S]*))?$/.exec(input.trim());
+  const command = match && commands.find((c) => c.name === match[1]);
+
+  if (!match || !command) return null;
+
+  const args = (match[2] ?? "").trim();
+  const words = args.split(/\s+/).filter(Boolean);
+  const hasPlaceholder = /\$ARGUMENTS|\$\d/.test(command.template);
+
+  const text = command.template
+    .replace(/\$ARGUMENTS/g, args)
+    .replace(/\$(\d)/g, (_, n: string) => words[Number(n) - 1] ?? "");
+
+  return hasPlaceholder || !args ? text : `${text}\n\n${args}`;
 }
