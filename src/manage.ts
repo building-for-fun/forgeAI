@@ -1,0 +1,13 @@
+import { runMcpCommand } from "./cli/mcp-manage";
+import { runSkillCommand } from "./cli/skills-install";
+
+const [group, ...args] = process.argv.slice(2);
+
+try {
+  if (group === "skill" || group === "skills") await runSkillCommand(args);
+  else if (group === "mcp") await runMcpCommand(args);
+  else throw new Error(`Unknown command: ${group}`);
+} catch (error) {
+  console.error(`[Forge] ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
+}

@@ -17,7 +17,10 @@ export function parseFrontmatter(text: string): Frontmatter {
   const data: Record<string, string | string[]> = {};
   let listKey: string | null = null;
 
-  for (const line of match[1].split(/\r?\n/)) {
+  const lines = match[1].split(/\r?\n/);
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     const item = /^\s+-\s+(.*)$/.exec(line);
 
     if (item && listKey) {
@@ -34,7 +37,19 @@ export function parseFrontmatter(text: string): Frontmatter {
     const [, key, raw] = pair;
     const value = raw.trim();
 
-    if (value === "") {
+    // YAML block scalars (`key: >` / `key: |`): indented lines follow.
+    const block = /^([>|])[+-]?$/.exec(value);
+
+    if (block) {
+      const text: string[] = [];
+
+      while (i + 1 < lines.length && /^(\s|$)/.test(lines[i + 1])) {
+        text.push(lines[++i].trim());
+      }
+
+      listKey = null;
+      data[key] = text.filter(Boolean).join(block[1] === ">" ? " " : "\n");
+    } else if (value === "") {
       data[key] = [];
       listKey = key;
     } else {

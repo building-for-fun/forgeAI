@@ -37,6 +37,10 @@ Other TUI commands: `/diff` and `/undo` (review/revert Forge's file edits), `/co
 
 - **MCP servers**: configure in `~/.forge/mcp.json` (or, in trusted projects, `.forge/mcp.json` / `.mcp.json`) using the `{ "mcpServers": { "name": { "command": "...", "args": [] } } }` format; `{ "url": "https://..." }` connects over HTTP. Tools appear as `mcp__<server>__<tool>`. Tools marked `readOnlyHint` run freely; all others need approval. `/mcp` lists servers.
 
+- **Installing skills and MCP servers**:
+  - `forge skill add anthropics/skills/skills/pdf` (also `owner/repo[@ref]`, GitHub `/tree/` URLs, git URLs or local paths). Use `--list` to preview, `--skill <name>` or `--all` to choose, `--project` to install per project, plus `forge skill list|remove`. Skills are prompts: review sources you don't trust.
+  - `forge mcp add <name> -- npx -y <package>`, `forge mcp add <name> --url https://...`, or `forge mcp add --preset context7` (see `forge mcp presets`). Supports `--env KEY=VALUE`, `--header KEY=VALUE`, `--project`, and `forge mcp list|remove`. Restart Forge to connect.
+
 Config lives in `~/.forge/.env` (or a `.env` in the current directory):
 `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`. Defaults point at local Ollama / `forge-fast`.
 Uninstall with `npm unlink -g forge`.
