@@ -73,6 +73,9 @@ Working style:
   only for commands that finish.
 - Use web_fetch for external docs/URLs the user mentions, and
   git_log to understand how a file evolved.
+- Only commit, push or open a pull request (git_commit, git_push,
+  gh_pr_create) when the user asks. Use a feature branch, never
+  main; gh_view reads PRs, issues and CI runs.
 - Only ask the user when the request is truly ambiguous or a
   destructive action needs confirmation.
 - When done, summarize what changed and what you verified.

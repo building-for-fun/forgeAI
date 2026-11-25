@@ -42,6 +42,7 @@ Other TUI commands: `/diff` and `/undo` (review/revert Forge's file edits), `/co
   - `forge mcp add <name> -- npx -y <package>`, `forge mcp add <name> --url https://...`, or `forge mcp add --preset context7` (see `forge mcp presets`). Supports `--env KEY=VALUE`, `--header KEY=VALUE`, `--project`, and `forge mcp list|remove`. Restart Forge to connect.
 
 - **Background processes**: `bg_start` runs a dev server or watcher (always asks for approval), `bg_output` reads new output, `bg_stop` ends it. Everything is killed when Forge exits.
+- **Git and GitHub**: `git_commit`, `git_branch`, `git_push` and `gh_pr_create` always ask for approval. They never amend, force-push, skip hooks, stage secret-like files (`.env`, keys), or push `main`/`master`. `gh_view` reads PRs, issues, checks and CI runs through a fixed set of read-only `gh` queries.
 - **Hooks**: `~/.forge/hooks.json` (and `.forge/hooks.json` in trusted projects) run shell commands on `PreToolUse`, `PostToolUse` and `UserPromptSubmit`:
   `{ "hooks": { "PreToolUse": [{ "matcher": "edit_file|multi_edit_file", "command": "./check.sh", "timeout": 10 }] } }`.
   The event JSON arrives on stdin. Exit code 2 blocks the action (stderr is the reason); other failures only warn. `PostToolUse` and `UserPromptSubmit` stdout is fed back to the model. `matcher` is a regex on the tool name.

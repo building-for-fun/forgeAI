@@ -38,7 +38,7 @@ Assessment date: 2026-11-25. Based on a read of the repo (~8.5k lines of TypeScr
 3. ~~**Multi-provider and model picker,**~~ Done (`src/providers.ts`, `forge provider`, `/model` picker).
 4. **Headless mode** with JSON output, a real test runner (vitest), and CI.
 5. ~~**Hooks and user-defined slash commands.**~~ Done (`src/hooks/`, `.forge/commands`).
-6. **Git write operations** and `gh` integration.
+6. ~~**Git write operations** and `gh` integration.~~ Done (`git_commit`, `git_branch`, `git_push`, `gh_view`, `gh_pr_create` in `src/tools/git/`).
 7. **LSP-based diagnostics tool,** so the model sees type errors after edits.
 
 ## Notes
