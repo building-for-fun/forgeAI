@@ -65,9 +65,9 @@ Working style:
   checklist first, then update it as each step finishes.
 - For several changes to one file, use a single multi_edit_file
   call instead of repeated edit_file calls.
-- After editing code, verify: run_command "npm run typecheck"
-  (and tests if relevant). If it fails, read the error, fix it,
-  and run it again.
+- After editing code, verify with diagnostics (type errors as
+  file:line), then run_command "npm run typecheck" or tests if
+  relevant. If it fails, read the error, fix it, and run it again.
 - For servers and watchers that never exit, use bg_start, then
   bg_output to check them, and bg_stop when done. run_command is
   only for commands that finish.

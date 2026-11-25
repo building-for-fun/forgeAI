@@ -24,6 +24,7 @@ import {
   limits,
   LOCAL_DEFAULT_BUDGET,
 } from "./limits";
+import { fitTools } from "./tool-budget";
 
 const MAX_ITERATIONS = limits.maxIterations;
 
@@ -445,13 +446,30 @@ export class AgentSession {
             : ""));
 
     // Only advertise permitted tools to the model.
-    const tools = toolRegistry
+    let tools = toolRegistry
       .getDefinitions()
       .filter(
         (definition) =>
           definition.type === "function" &&
           this.isToolAvailable(definition.function.name, mode)
       );
+
+    // Tool schemas count against the request budget: drop optional groups
+    // the prompt doesn't need, then MCP tools, instead of failing the turn.
+    const fitted = fitTools(tools, prompt, Math.floor(limits.maxRequestChars * 0.7));
+    const mcpDropped = fitted.dropped.filter((n) => n.startsWith("mcp__"));
+
+    tools = fitted.tools;
+
+    if (mcpDropped.length > 0) {
+      this.emit({
+        type: "notice",
+        text:
+          `Context budget is small: ${mcpDropped.length} MCP tool(s) not offered this turn ` +
+          `(${mcpDropped.slice(0, 3).join(", ")}${mcpDropped.length > 3 ? ", …" : ""}). ` +
+          "Raise num_ctx or FORGE_MAX_CONTEXT_CHARS.",
+      });
+    }
 
     for (
       let iteration = 0;

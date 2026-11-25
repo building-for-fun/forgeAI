@@ -39,7 +39,7 @@ Assessment date: 2026-11-25. Based on a read of the repo (~8.5k lines of TypeScr
 4. **Headless mode** with JSON output, a real test runner (vitest), and CI.
 5. ~~**Hooks and user-defined slash commands.**~~ Done (`src/hooks/`, `.forge/commands`).
 6. ~~**Git write operations** and `gh` integration.~~ Done (`git_commit`, `git_branch`, `git_push`, `gh_view`, `gh_pr_create` in `src/tools/git/`).
-7. **LSP-based diagnostics tool,** so the model sees type errors after edits.
+7. ~~**Diagnostics tool,**~~ Done (`diagnostics` runs tsc, go vet or a Python syntax check and returns `file:line` errors). A full language-server client is still open.
 
 ## Notes
 

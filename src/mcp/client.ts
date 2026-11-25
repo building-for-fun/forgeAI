@@ -34,6 +34,33 @@ function sanitize(part: string): string {
 }
 
 // OpenAI-style tool names allow [a-zA-Z0-9_-] and at most 64 chars.
+/** Shrinks an MCP input schema: tool schemas are paid for on every request. */
+export function compactSchema(schema: unknown, depth = 0): Record<string, unknown> {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
+    return schema as Record<string, unknown>;
+  }
+
+  const out: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(schema as Record<string, unknown>)) {
+    if (key === "$schema" || key === "additionalProperties" || key === "title") continue;
+
+    if (key === "description" && typeof value === "string") {
+      out[key] = value.slice(0, depth === 0 ? 200 : 100);
+    } else if (key === "properties" && value && typeof value === "object") {
+      out[key] = Object.fromEntries(
+        Object.entries(value).map(([name, child]) => [name, compactSchema(child, depth + 1)])
+      );
+    } else if (key === "items") {
+      out[key] = compactSchema(value, depth + 1);
+    } else {
+      out[key] = value;
+    }
+  }
+
+  return out;
+}
+
 export function mcpToolName(server: string, tool: string): string {
   return `mcp__${sanitize(server)}__${sanitize(tool)}`.slice(0, MAX_NAME);
 }
@@ -82,8 +109,8 @@ function toForgeTool(server: string, client: Client, tool: McpTool): ForgeTool {
       function: {
         name,
         description:
-          `[MCP: ${server}] ` + (tool.description ?? tool.name).slice(0, 1_000),
-        parameters: { ...tool.inputSchema, type: "object" },
+          `[MCP: ${server}] ` + (tool.description ?? tool.name).slice(0, 400),
+        parameters: compactSchema({ ...tool.inputSchema, type: "object" }),
       },
     },
 

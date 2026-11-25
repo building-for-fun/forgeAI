@@ -130,6 +130,7 @@ const TOOL_ALIASES: Record<string, string[]> = {
   bash: ["run_command", "bg_start", "bg_output", "bg_stop"],
   webfetch: ["web_fetch"],
   git: ["git_status", "git_diff", "git_log"],
+  diagnostics: ["diagnostics"],
   gh: ["gh_view"],
   "git-write": ["git_commit", "git_branch", "git_push", "gh_pr_create"],
 };
@@ -142,6 +143,7 @@ export const READ_ONLY_AGENT_TOOLS = [
   "git_status",
   "git_diff",
   "git_log",
+  "diagnostics",
 ];
 
 // Subagents never get run_agent (no recursion) or update_todos.
