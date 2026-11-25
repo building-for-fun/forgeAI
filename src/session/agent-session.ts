@@ -456,7 +456,14 @@ export class AgentSession {
 
     // Tool schemas count against the request budget: drop optional groups
     // the prompt doesn't need, then MCP tools, instead of failing the turn.
-    const fitted = fitTools(tools, prompt, Math.floor(limits.maxRequestChars * 0.7));
+    // Keep room for the conversation after the system prompt and tools.
+    const maxTools = Math.floor(limits.maxRequestChars * 0.7);
+    const minTools = Math.floor(limits.maxRequestChars * 0.35);
+    const toolBudget = Math.min(
+      maxTools,
+      Math.max(minTools, limits.maxRequestChars - systemPrompt.length - 7_000)
+    );
+    const fitted = fitTools(tools, prompt, toolBudget);
     const mcpDropped = fitted.dropped.filter((n) => n.startsWith("mcp__"));
 
     tools = fitted.tools;
@@ -479,34 +486,52 @@ export class AgentSession {
       // Small models keep exploring forever. Near the iteration
       // limit, take the tools away and demand a final answer so the
       // work ends with a plan/summary instead of a cut-off.
+      // Exploration re-sends the whole context every step, so plan mode
+      // stops investigating earlier than build mode.
       const wrapUpAt =
         mode === "plan"
-          ? MAX_ITERATIONS - 3
+          ? Math.min(MAX_ITERATIONS - 3, 8)
           : MAX_ITERATIONS - 1;
 
       const wrapUp = iteration >= Math.max(1, wrapUpAt);
-      const iterationTools = wrapUp ? [] : tools;
+      let iterationTools = wrapUp ? [] : tools;
+      let forceFinal = wrapUp;
 
-      const context = selectContext({
+      const finalPrompt = (): Message => ({
+        role: "user",
+        content:
+          mode === "plan"
+            ? "Stop investigating. Write the implementation " +
+              "plan now using what you have learned."
+            : "Stop using tools. Summarize what was done, " +
+              "what remains, and what you verified.",
+      });
+
+      const build = () => selectContext({
         systemPrompt,
         completedTurns: this.turns,
-        activeTurn: wrapUp
-          ? [
-              ...turn,
-              {
-                role: "user",
-                content:
-                  mode === "plan"
-                    ? "Stop investigating. Write the implementation " +
-                      "plan now using what you have learned."
-                    : "Stop using tools. Summarize what was done, " +
-                      "what remains, and what you verified.",
-              },
-            ]
-          : turn,
+        activeTurn: forceFinal ? [...turn, finalPrompt()] : turn,
         tools: iterationTools,
         maxChars: limits.maxRequestChars,
       });
+
+      let context;
+
+      try {
+        context = build();
+      } catch (error) {
+        // Not even the minimum fits with tools: withdraw them and ask for
+        // an answer from what was gathered instead of failing the task.
+        if (iterationTools.length === 0) throw error;
+
+        iterationTools = [];
+        forceFinal = true;
+        this.emit({
+          type: "notice",
+          text: "Context is full; answering from what was gathered so far.",
+        });
+        context = build();
+      }
 
       this.lastContext = context.stats;
 

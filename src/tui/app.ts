@@ -428,7 +428,7 @@ export async function startTUI(): Promise<void> {
     contextMeter.content =
       renderContextMeter(stats) +
       (usage.promptTokens + usage.completionTokens > 0
-        ? `  ·  ${formatTokens(usage.promptTokens + usage.completionTokens)} tok`
+        ? `  ·  ${formatTokens(usage.promptTokens + usage.completionTokens)} tok used`
         : "");
     contextMeter.fg = contextColor(contextPercent(stats), {
       ok: theme.selected,
@@ -1539,6 +1539,13 @@ export async function startTUI(): Promise<void> {
       busy = false;
       abortController = null;
       runningTools.clear();
+
+      // Never leave a stale "Thinking · step N" after the turn has ended.
+      if (!signal.aborted && /^Thinking/.test(String(activity.content))) {
+        activity.content = "Ready";
+      }
+
+      updateContextMeter();
       input.focus();
       void refreshFiles();
     }
