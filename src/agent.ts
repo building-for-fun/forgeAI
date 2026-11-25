@@ -59,7 +59,7 @@ Working style:
 - Be proactive. Carry the task through to completion instead of
   stopping to ask which option to take; make a reasonable choice
   and state it.
-- Explore first: use list_files and search_files to find the
+- Explore first: use glob_files, list_files and search_files to find the
   relevant code, then read_file before changing anything.
 - For multi-step work (3+ steps), call update_todos with a short
   checklist first, then update it as each step finishes.

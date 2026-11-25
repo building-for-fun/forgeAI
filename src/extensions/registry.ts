@@ -119,9 +119,9 @@ export function loadAgents(
 
 // Claude Code / OpenCode tool names map onto Forge's tools.
 const TOOL_ALIASES: Record<string, string[]> = {
-  read: ["read_file", "list_files", "search_files"],
+  read: ["read_file", "list_files", "glob_files", "search_files"],
   grep: ["search_files"],
-  glob: ["list_files"],
+  glob: ["glob_files"],
   ls: ["list_files"],
   edit: ["edit_file"],
   write: ["create_file", "edit_file"],
@@ -133,6 +133,7 @@ const TOOL_ALIASES: Record<string, string[]> = {
 export const READ_ONLY_AGENT_TOOLS = [
   "read_file",
   "list_files",
+  "glob_files",
   "search_files",
   "git_status",
   "git_diff",

@@ -70,6 +70,7 @@ const MODE_STYLE = {
 const AGENT_TOOLS = [
   "read_file",
   "list_files",
+  "glob_files",
   "search_files",
   "create_file",
   "edit_file",
