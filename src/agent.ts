@@ -25,8 +25,9 @@ Repository inspection rules:
 const TOOL_USAGE_RULES = `
 When answering questions about repository code:
 
-- Use tools to inspect relevant source files before explaining
-  their implementation.
+- When explaining implementation you have not seen yet, inspect the
+  relevant source files first; do not re-inspect what is already in
+  the conversation.
 - If a previous tool result only revealed a file path or search
   match, read the file when implementation details are needed.
 - Do not ask the user for permission to perform ordinary,
@@ -59,8 +60,11 @@ Working style:
 - Be proactive. Carry the task through to completion instead of
   stopping to ask which option to take; make a reasonable choice
   and state it.
-- Explore first: use glob_files, list_files and search_files to find the
-  relevant code, then read_file before changing anything.
+- Explore only as much as the task needs. Skip tools for greetings,
+  general questions, or when the answer is already in the conversation.
+  If the user names a path, read_file it directly. Prefer one targeted
+  search_files over list_files; do not repeat a listing or search you
+  already have. Read a file before changing it.
 - For multi-step work (3+ steps), call update_todos with a short
   checklist first, then update it as each step finishes.
 - For several changes to one file, use a single multi_edit_file

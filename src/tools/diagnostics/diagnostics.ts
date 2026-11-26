@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { safeEnv } from "../../security/paths";
 
 const MAX_LINES = 40;
 const TIMEOUT_MS = 120_000;
@@ -12,7 +13,7 @@ function exec(cmd: string, args: string[], cwd: string): Promise<Run> {
     execFile(
       cmd,
       args,
-      { cwd, timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } },
+      { cwd, timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, encoding: "utf8", env: safeEnv({ NO_COLOR: "1" }) },
       (error, stdout, stderr) => {
         const code = (error as NodeJS.ErrnoException | null)?.code;
 

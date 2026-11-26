@@ -1,4 +1,5 @@
 
+import { isSensitivePath } from "../../security/paths";
 import { readdir } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 
@@ -60,7 +61,8 @@ export async function listFilesTool(
 
       if (
         IGNORED.has(entry.name) ||
-        entry.name.startsWith(".env")
+        entry.name.startsWith(".env") ||
+        isSensitivePath(entry.name)
       ) {
         continue;
       }
@@ -90,7 +92,10 @@ export async function listFilesTool(
 
   if (
     parts.some(
-      (part) => IGNORED.has(part) || part.startsWith(".env")
+      (part) =>
+        IGNORED.has(part) ||
+        part.startsWith(".env") ||
+        isSensitivePath(part)
     )
   ) {
     throw new Error("Access to ignored directories is not allowed");

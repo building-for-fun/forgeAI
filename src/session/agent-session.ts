@@ -20,11 +20,15 @@ import type { AgentSessionOptions } from "./events";
 import {
   applyBudget,
   calibrateLimits,
-  hostedBudget,
+  calibrateLoadedContext,
+  contextFromError,
+  budgetFromContext,
+  providerBudget,
   limits,
   LOCAL_DEFAULT_BUDGET,
 } from "./limits";
 import { fitTools } from "./tool-budget";
+import { redact } from "../security/redact";
 
 const MAX_ITERATIONS = limits.maxIterations;
 
@@ -356,7 +360,7 @@ export class AgentSession {
       );
     }
 
-    const input = prompt.trim();
+    const input = redact(prompt.trim());
 
     if (!input) {
       throw new Error("Prompt cannot be empty");
@@ -414,7 +418,11 @@ export class AgentSession {
         applyBudget(LOCAL_DEFAULT_BUDGET);
         await calibrateLimits(target.model, String(target.client.baseURL));
       } else {
-        applyBudget(hostedBudget(target.contextTokens));
+        applyBudget(providerBudget(target.contextTokens));
+        await calibrateLoadedContext(
+          target.model,
+          String(target.client.baseURL)
+        );
       }
     }
 
@@ -515,7 +523,7 @@ export class AgentSession {
         maxChars: limits.maxRequestChars,
       });
 
-      let context;
+      let context: ReturnType<typeof build>;
 
       try {
         context = build();
@@ -568,21 +576,38 @@ export class AgentSession {
         );
 
       let stream;
+      let contextRetried = false;
 
       try {
         stream = await request(images.length > 0);
       } catch (error) {
-        // The model rejected image input: continue with the text alone.
-        if (images.length === 0 || signal?.aborted || !isImageRejection(error)) {
-          throw error;
-        }
+        // The server's real context is smaller than assumed: shrink the
+        // budget to what it reports and retry once.
+        const realCtx = contextFromError(error);
 
-        this.emit({
-          type: "notice",
-          text: `${target.model} does not accept images; continuing without them.`,
-        });
-        images = [];
-        stream = await request(false);
+        if (realCtx && !signal?.aborted && !contextRetried) {
+          contextRetried = true;
+          applyBudget(budgetFromContext(realCtx));
+          this.emit({
+            type: "notice",
+            text: `Model context is ${realCtx} tokens; shrinking the request and retrying.`,
+          });
+          context = build();
+          this.lastContext = context.stats;
+          stream = await request(images.length > 0);
+        } else {
+          // The model rejected image input: continue with the text alone.
+          if (images.length === 0 || signal?.aborted || !isImageRejection(error)) {
+            throw error;
+          }
+
+          this.emit({
+            type: "notice",
+            text: `${target.model} does not accept images; continuing without them.`,
+          });
+          images = [];
+          stream = await request(false);
+        }
       }
 
       let streamed = "";
@@ -777,7 +802,7 @@ export class AgentSession {
           tool_call_id: call.id,
           content: JSON.stringify({
             status: result.status,
-            message: limitToolOutput(result.message),
+            message: limitToolOutput(redact(result.message)),
           }),
         });
 

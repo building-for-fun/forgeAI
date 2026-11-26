@@ -17,7 +17,15 @@ export const limits = {
   maxToolOutputChars: envInt("FORGE_MAX_TOOL_OUTPUT_CHARS", 4_000),
 };
 
-const CHARS_PER_TOKEN = 3;
+// Code and JSON tokenize denser than prose, so assume ~2.5 chars/token;
+// tune with FORGE_CHARS_PER_TOKEN if requests still overflow (lower) or
+// waste context (higher).
+function charsPerToken(): number {
+  const value = Number.parseFloat(process.env.FORGE_CHARS_PER_TOKEN ?? "");
+
+  return Number.isFinite(value) && value >= 1 ? value : 2.5;
+}
+
 const SAFETY = 0.9;
 const MIN_REQUEST_CHARS = 6_000;
 const DEFAULT_OLLAMA_NUM_CTX = 4096;
@@ -30,7 +38,7 @@ export function budgetFromContext(
   const request = Math.max(
     MIN_REQUEST_CHARS,
     Math.floor(
-      Math.max(numCtx - numPredict, 1024) * CHARS_PER_TOKEN * SAFETY
+      Math.max(numCtx - numPredict, 1024) * charsPerToken() * SAFETY
     )
   );
 
@@ -66,10 +74,78 @@ export const LOCAL_DEFAULT_BUDGET: Budget = {
 export function hostedBudget(contextTokens: number): Budget {
   const request = Math.min(
     120_000,
-    Math.floor(contextTokens * CHARS_PER_TOKEN * SAFETY * 0.5)
+    Math.floor(contextTokens * charsPerToken() * SAFETY * 0.5)
   );
 
   return { request, toolOutput: 12_000 };
+}
+
+function forcedNumCtx(): number | undefined {
+  const forced = Number.parseInt(process.env.FORGE_NUM_CTX ?? "", 10);
+
+  return Number.isFinite(forced) && forced > 0 ? forced : undefined;
+}
+
+/** Budget for an OpenAI-compatible provider; FORGE_NUM_CTX wins. */
+export function providerBudget(contextTokens: number): Budget {
+  const forced = forcedNumCtx();
+
+  return forced ? budgetFromContext(forced) : hostedBudget(contextTokens);
+}
+
+/**
+ * Local servers such as LM Studio (and Ollama behind a provider prefix)
+ * advertise the context they actually loaded; hosted defaults would be
+ * far too large for them. Returns true when a budget was applied.
+ */
+export async function calibrateLoadedContext(
+  model: string,
+  baseURL: string
+): Promise<boolean> {
+  if (forcedNumCtx() || !/\/\/(127\.0\.0\.1|localhost|\[::1\])/.test(baseURL)) {
+    return false;
+  }
+
+  const root = baseURL.replace(/\/v1\/?$/, "");
+
+  try {
+    // LM Studio: loaded_context_length is the real n_ctx.
+    const response = await fetch(`${root}/api/v0/models`, {
+      signal: AbortSignal.timeout(3000),
+    });
+
+    if (response.ok) {
+      const body = (await response.json()) as {
+        data?: { id: string; loaded_context_length?: number }[];
+      };
+      const loaded = body.data?.find((m) => m.id === model)
+        ?.loaded_context_length;
+
+      if (loaded) {
+        applyBudget(budgetFromContext(loaded));
+        return true;
+      }
+    }
+  } catch {
+    // Not LM Studio.
+  }
+
+  await calibrateLimits(model, baseURL);
+  return false;
+}
+
+/** Context size reported by an "exceeds the available context" error. */
+export function contextFromError(error: unknown): number | undefined {
+  const text =
+    error instanceof Error ? error.message : String(error ?? "");
+
+  if (!/exceed[s_a-z ]*context/i.test(text)) {
+    return undefined;
+  }
+
+  const match = /n_ctx\W+(\d+)/.exec(text) ?? /context size \((\d+)/.exec(text);
+
+  return match ? Number.parseInt(match[1], 10) : undefined;
 }
 
 const calibrated = new Map<string, Budget | null>();
@@ -95,6 +171,18 @@ export async function calibrateLimits(
       applyBudget(known);
     }
 
+    return;
+  }
+
+  // Explicit context size (tokens): skips detection, e.g. for low-RAM
+  // machines running a model built with a smaller num_ctx.
+  const forced = forcedNumCtx();
+
+  if (forced) {
+    const budget = budgetFromContext(forced);
+
+    calibrated.set(model, budget);
+    applyBudget(budget);
     return;
   }
 

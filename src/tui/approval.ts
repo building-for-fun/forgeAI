@@ -2,7 +2,7 @@ import { theme } from "./theme";
 
 import {
   BoxRenderable,
-  InputRenderable,
+  TextareaRenderable,
   ScrollBoxRenderable,
   TextRenderable,
   type CliRenderer,
@@ -30,11 +30,11 @@ export class TuiApproval {
   private resolvePending: ((decision: ApprovalDecision) => void) | null =
     null;
 
-  private readonly input: InputRenderable;
+  private readonly input: TextareaRenderable;
 
   constructor(
     renderer: CliRenderer,
-    input: InputRenderable
+    input: TextareaRenderable
   ) {
     this.input = input;
 

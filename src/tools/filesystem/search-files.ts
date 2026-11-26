@@ -1,4 +1,5 @@
 
+import { isSensitivePath } from "../../security/paths";
 import { execFile } from "node:child_process";
 import { realpath, stat } from "node:fs/promises";
 import { promisify } from "node:util";
@@ -39,7 +40,8 @@ export async function searchFilesTool(
         part === ".git" ||
         part === "node_modules" ||
         part.startsWith(".env")
-    )
+    ) ||
+    isSensitivePath(parts.join("/"))
   ) {
     throw new Error("Protected path");
   }
@@ -61,6 +63,12 @@ export async function searchFilesTool(
         "5",
         "--glob",
         "!**/.env*",
+        "--glob",
+        "!**/*.{pem,key,p12,pfx,jks,keystore}",
+        "--glob",
+        "!**/{.ssh,.aws,.gnupg,.kube}/**",
+        "--glob",
+        "!**/{id_rsa,id_ed25519,id_ecdsa,id_dsa,.npmrc,.netrc,.pypirc,.pgpass,.git-credentials}",
         "--glob",
         "!**/node_modules/**",
         "--glob",

@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { safeEnv } from "../../security/paths";
 
 const SAFE_TIMEOUT_MS = 60_000;
 const APPROVED_TIMEOUT_MS = 180_000;
@@ -132,7 +133,7 @@ export async function runCommandTool(
         timeout: safe ? SAFE_TIMEOUT_MS : APPROVED_TIMEOUT_MS,
         maxBuffer: 1024 * 1024,
         encoding: "utf8",
-        env: { ...process.env, CI: "1", NO_COLOR: "1" },
+        env: safeEnv({ CI: "1", NO_COLOR: "1" }),
       },
       (error, stdout, stderr) => {
         const output = tail(

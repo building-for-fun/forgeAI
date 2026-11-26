@@ -1,4 +1,5 @@
 import { glob, lstat } from "node:fs/promises";
+import { isSensitivePath } from "../../security/paths";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
 const IGNORED = new Set([
@@ -15,7 +16,7 @@ const IGNORED = new Set([
 const MAX_RESULTS = 200;
 
 function isIgnoredPart(part: string): boolean {
-  return IGNORED.has(part) || part.startsWith(".env");
+  return IGNORED.has(part) || part.startsWith(".env") || isSensitivePath(part);
 }
 
 export async function globFilesTool(

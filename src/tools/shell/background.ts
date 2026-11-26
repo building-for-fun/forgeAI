@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { safeEnv } from "../../security/paths";
 
 const MAX_BUFFER_CHARS = 100_000;
 const MAX_JOBS = 8;
@@ -44,7 +45,7 @@ export function startJob(argv: readonly string[]): Job {
     cwd: process.cwd(),
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, NO_COLOR: "1" },
+    env: safeEnv({ NO_COLOR: "1" }),
   });
 
   const job: Job = {

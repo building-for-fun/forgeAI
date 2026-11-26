@@ -84,3 +84,11 @@ assert.match(readFileSync("ollama/Modelfile", "utf8"), new RegExp(`^FROM ${VISIO
 console.log("clipboard image:", (await readClipboardImage()) ? "yes" : "none");
 
 console.log("All reliability tests passed!");
+
+import { contextFromError as ctxFromErr } from "../session/limits";
+assert.equal(
+  ctxFromErr(new Error('400 {"error":{"message":"request (8200 tokens) exceeds the available context size (8192 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":8200,"n_ctx":8192}}')),
+  8192
+);
+assert.equal(ctxFromErr(new Error("boom")), undefined);
+console.log("context error parsing ok");

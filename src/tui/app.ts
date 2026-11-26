@@ -1,8 +1,7 @@
 
 import {
   BoxRenderable,
-  InputRenderable,
-  InputRenderableEvents,
+  TextareaRenderable,
   TextRenderable,
   createCliRenderer,
 } from "@opentui/core";
@@ -292,9 +291,24 @@ export async function startTUI(): Promise<void> {
     gap: 1,
   });
 
-  const input = new InputRenderable(renderer, {
+  // Multi-line editor: Enter submits; Shift+Enter or Ctrl+J inserts a
+  // newline. It grows with its content up to MAX_INPUT_ROWS.
+  const MAX_INPUT_ROWS = 8;
+
+  const input = new TextareaRenderable(renderer, {
     id: "forge-input",
     width: "100%",
+    minHeight: 1,
+    maxHeight: MAX_INPUT_ROWS,
+    wrapMode: "word",
+    keyBindings: [
+      { name: "return", action: "submit" },
+      { name: "kpenter", action: "submit" },
+      { name: "return", shift: true, action: "newline" },
+      { name: "return", meta: true, action: "newline" },
+      { name: "j", ctrl: true, action: "newline" },
+      { name: "linefeed", action: "newline" },
+    ],
     placeholder: "Ask Forge anything...",
     backgroundColor: theme.panel,
     focusedBackgroundColor: theme.panel,
@@ -307,35 +321,6 @@ export async function startTUI(): Promise<void> {
     fg: theme.accent,
   });
 
-  // Extra lines of a multi-line prompt (Ctrl+J, Shift+Enter or a
-  // trailing backslash) wait here until Enter submits them all.
-  let pendingLines: string[] = [];
-
-  const pendingView = new TextRenderable(renderer, {
-    content: "",
-    fg: theme.muted,
-    width: "100%",
-    wrapMode: "word",
-    visible: false,
-  });
-
-  function renderPending(): void {
-    pendingView.visible = pendingLines.length > 0;
-    pendingView.content = pendingLines.join("\n");
-  }
-
-  function addPendingLine(): void {
-    pendingLines.push(input.value);
-    input.value = "";
-    renderPending();
-  }
-
-  function clearPending(): void {
-    pendingLines = [];
-    renderPending();
-  }
-
-  composerContent.add(pendingView);
   composerContent.add(input);
   composerContent.add(modelInfo);
 
@@ -547,7 +532,7 @@ export async function startTUI(): Promise<void> {
       (selectedIndex + direction + items.length) %
       items.length;
 
-    updateMenu(input.value);
+    updateMenu(input.plainText);
   }
 
   function updateModeUI(): void {
@@ -576,8 +561,13 @@ export async function startTUI(): Promise<void> {
     );
   }
 
+  function writeInput(value: string): void {
+    input.setText(value);
+    input.gotoBufferEnd();
+  }
+
   function setInput(value: string): void {
-    input.value = value;
+    writeInput(value);
     updateMenu(value);
   }
 
@@ -617,8 +607,20 @@ export async function startTUI(): Promise<void> {
     );
   }
 
+  // Keep keyboard focus in the composer after any click or selection.
+  const keepInputFocused = (): void => {
+    if (!input.focused) {
+      input.focus();
+    }
+  };
+
+  renderer.root.onMouseDown = keepInputFocused;
+  renderer.root.onMouseUp = keepInputFocused;
+
   // Copy on mouse release, like Copilot CLI.
   renderer.on("selection", (selection) => {
+    keepInputFocused();
+
     const text = selection?.getSelectedText() ?? "";
 
     if (!text.trim()) {
@@ -720,8 +722,7 @@ export async function startTUI(): Promise<void> {
     menuDismissed = false;
     selectedIndex = 0;
     hideMenu();
-    input.value = "";
-    clearPending();
+    writeInput("");
     input.focus();
   }
 
@@ -1555,29 +1556,13 @@ export async function startTUI(): Promise<void> {
   // Input events
   // ----------------------------------------------
 
-  input.on(
-    InputRenderableEvents.INPUT,
-    (value: string) => {
-      selectedIndex = 0;
-      menuDismissed = false;
-      updateMenu(value);
-    }
-  );
+  input.onContentChange = () => {
+    selectedIndex = 0;
+    menuDismissed = false;
+    updateMenu(input.plainText);
+  };
 
   renderer.keyInput.on("keypress", (key) => {
-    const newline =
-      (key.ctrl && key.name === "j") ||
-      key.name === "linefeed" ||
-      (key.shift && (key.name === "return" || key.name === "enter"));
-
-    if (newline && !busy && !approval.pending) {
-      key.preventDefault();
-      key.stopPropagation();
-      hideMenu();
-      addPendingLine();
-      return;
-    }
-
     if (key.ctrl && key.name === "c") {
       key.preventDefault();
 
@@ -1593,8 +1578,7 @@ export async function startTUI(): Promise<void> {
 
       if (busy || approval.pending) {
         interrupt();
-      } else if (input.value || pendingLines.length) {
-        clearPending();
+      } else if (input.plainText) {
         setInput("");
       } else if (Date.now() - lastCtrlC < 1_500) {
         renderer.destroy();
@@ -1655,10 +1639,13 @@ export async function startTUI(): Promise<void> {
     }
 
     if (!menu.visible || items.length === 0) {
-      if (key.name === "up" || key.name === "down") {
+      if (
+        (key.name === "up" || key.name === "down") &&
+        !input.plainText.includes("\n")
+      ) {
         const recalled =
           key.name === "up"
-            ? history.previous(input.value)
+            ? history.previous(input.plainText)
             : history.next();
 
         if (recalled !== null) {
@@ -1690,9 +1677,9 @@ export async function startTUI(): Promise<void> {
 
       if (item?.value) {
         if (menuMode === "file") {
-          setInput(completeMention(input.value, item.value));
+          setInput(completeMention(input.plainText, item.value));
         } else {
-          input.value = item.value;
+          writeInput(item.value);
           menuDismissed = true;
           hideMenu();
         }
@@ -1709,35 +1696,29 @@ export async function startTUI(): Promise<void> {
     }
   });
 
-  input.on(
-    InputRenderableEvents.ENTER,
-    (value: string) => {
-      const item =
-        menu.visible && items.length > 0
-          ? items[selectedIndex]
-          : undefined;
+  input.onSubmit = () => {
+    const value = input.plainText;
+    const item =
+      menu.visible && items.length > 0
+        ? items[selectedIndex]
+        : undefined;
 
-      if (item && menuMode === "file") {
-        setInput(completeMention(value, item.value));
-        return;
-      }
-
-      if (!item && value.endsWith("\\")) {
-        input.value = value.slice(0, -1);
-        addPendingLine();
-        return;
-      }
-
-      const prompt = item
-        ? item.value
-        : [...pendingLines, value].join("\n");
-
-      menuDismissed = true;
-      hideMenu();
-
-      void submit(prompt);
+    if (item && menuMode === "file") {
+      setInput(completeMention(value, item.value));
+      return;
     }
-  );
+
+    // A trailing backslash continues the prompt on a new line.
+    if (!item && value.endsWith("\\")) {
+      writeInput(value.slice(0, -1) + "\n");
+      return;
+    }
+
+    menuDismissed = true;
+    hideMenu();
+
+    void submit(item ? item.value : value);
+  };
 
   updateContextMeter();
   updateModeUI();

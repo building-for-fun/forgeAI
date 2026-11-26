@@ -1,5 +1,6 @@
 
 import { readFile } from "node:fs/promises";
+import { isSensitivePath } from "../../security/paths";
 import { isAbsolute, relative, resolve } from "node:path";
 
 export async function readFileTool(
@@ -24,12 +25,7 @@ export async function readFileTool(
     throw new Error("Access outside the project is not allowed");
   }
 
-  if (
-    relativePath === ".env" ||
-    relativePath.startsWith(".env.") ||
-    relativePath === ".git" ||
-    relativePath.startsWith(".git/")
-  ) {
+  if (isSensitivePath(relativePath)) {
     throw new Error("Access to sensitive project files is not allowed");
   }
 
