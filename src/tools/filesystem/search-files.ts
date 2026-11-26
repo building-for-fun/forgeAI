@@ -1,4 +1,5 @@
 
+import { missingPathError } from "./hints";
 import { isSensitivePath } from "../../security/paths";
 import { execFile } from "node:child_process";
 import { realpath, stat } from "node:fs/promises";
@@ -21,7 +22,9 @@ export async function searchFilesTool(
 
   const root = await realpath(process.cwd());
   const target = resolve(root, directory);
-  const actual = await realpath(target);
+  const actual = await realpath(target).catch(async (error) => {
+    throw await missingPathError(error, directory);
+  });
   const rel = relative(root, actual);
 
   if (
@@ -90,7 +93,7 @@ export async function searchFilesTool(
       }
     );
 
-    return stdout.slice(0, 12_000) || "No matches found";
+    return stdout.slice(0, 12_000) || "No matches found (fixed-string search, case-sensitive). Try a shorter or different term, a likely identifier, or glob_files to find files by name.";
   } catch (error) {
     const err = error as {
       code?: number | string;
@@ -100,7 +103,7 @@ export async function searchFilesTool(
 
     // Ripgrep exits with code 1 when nothing matches.
     if (err.code === 1) {
-      return "No matches found";
+      return "No matches found (fixed-string search, case-sensitive). Try a shorter or different term, a likely identifier, or glob_files to find files by name.";
     }
 
     throw new Error(`Search failed: ${err.message}`);

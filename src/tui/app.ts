@@ -1076,7 +1076,8 @@ export async function startTUI(): Promise<void> {
 
   async function submit(
     raw: string,
-    display?: string
+    display?: string,
+    onlyTools?: string[]
   ): Promise<void> {
     if (approval.pending) {
       return;
@@ -1321,7 +1322,11 @@ export async function startTUI(): Promise<void> {
         return;
       }
 
-      await submit(initPrompt, "/init");
+      await submit(initPrompt, "/init", [
+        "create_file",
+        "edit_file",
+        "read_file",
+      ]);
       return;
     }
 
@@ -1528,6 +1533,7 @@ export async function startTUI(): Promise<void> {
       await session.send(expanded.prompt, signal, {
         images,
         model: visionModel,
+        onlyTools,
       });
     } catch (error) {
       if (signal.aborted) {

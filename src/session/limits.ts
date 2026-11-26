@@ -155,6 +155,11 @@ export function applyBudget(budget: Budget): void {
     limits.maxRequestChars = budget.request;
   }
 
+  // Bigger windows afford more exploration steps (12 at 8k, up to 30).
+  if (!envSet("FORGE_MAX_ITERATIONS")) {
+    limits.maxIterations = Math.min(30, Math.max(12, Math.round(budget.request / 1500)));
+  }
+
   if (!envSet("FORGE_MAX_TOOL_OUTPUT_CHARS")) {
     limits.maxToolOutputChars = budget.toolOutput;
   }

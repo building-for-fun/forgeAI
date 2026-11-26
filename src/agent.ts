@@ -65,6 +65,10 @@ Working style:
   If the user names a path, read_file it directly. Prefer one targeted
   search_files over list_files; do not repeat a listing or search you
   already have. Read a file before changing it.
+- Issue independent tool calls (several reads or searches) together in
+  one response instead of one per step; iterations are limited.
+- If a tool call errors, read the message and fix the argument; do not
+  retry blindly. search_files is a case-sensitive literal match.
 - For multi-step work (3+ steps), call update_todos with a short
   checklist first, then update it as each step finishes.
 - For several changes to one file, use a single multi_edit_file

@@ -30,8 +30,6 @@ import {
 import { fitTools } from "./tool-budget";
 import { redact } from "../security/redact";
 
-const MAX_ITERATIONS = limits.maxIterations;
-
 export type TokenUsage = {
   promptTokens: number;
   completionTokens: number;
@@ -45,6 +43,8 @@ const emptyUsage = (): TokenUsage => ({
 });
 
 export type SendAttachments = {
+  /** Restrict this turn to these tools (keeps single-purpose prompts small). */
+  onlyTools?: string[];
   images?: ImageInput[];
   // Vision-capable model used for this request when images are attached.
   model?: string;
@@ -459,7 +459,9 @@ export class AgentSession {
       .filter(
         (definition) =>
           definition.type === "function" &&
-          this.isToolAvailable(definition.function.name, mode)
+          this.isToolAvailable(definition.function.name, mode) &&
+          (!attachments?.onlyTools ||
+            attachments.onlyTools.includes(definition.function.name))
       );
 
     // Tool schemas count against the request budget: drop optional groups
@@ -488,7 +490,7 @@ export class AgentSession {
 
     for (
       let iteration = 0;
-      iteration < MAX_ITERATIONS;
+      iteration < limits.maxIterations;
       iteration++
     ) {
       // Small models keep exploring forever. Near the iteration
@@ -498,8 +500,8 @@ export class AgentSession {
       // stops investigating earlier than build mode.
       const wrapUpAt =
         mode === "plan"
-          ? Math.min(MAX_ITERATIONS - 3, 8)
-          : MAX_ITERATIONS - 1;
+          ? Math.min(limits.maxIterations - 3, 8)
+          : limits.maxIterations - 1;
 
       const wrapUp = iteration >= Math.max(1, wrapUpAt);
       let iterationTools = wrapUp ? [] : tools;
@@ -511,8 +513,9 @@ export class AgentSession {
           mode === "plan"
             ? "Stop investigating. Write the implementation " +
               "plan now using what you have learned."
-            : "Stop using tools. Summarize what was done, " +
-              "what remains, and what you verified.",
+            : "Stop using tools. Summarize what was done and what " +
+              "you verified. For anything remaining, give the exact " +
+              "next steps: file, location and the change to make.",
       });
 
       const build = () => selectContext({
@@ -546,7 +549,7 @@ export class AgentSession {
       this.emit({
         type: "iteration.started",
         iteration: iteration + 1,
-        maxIterations: MAX_ITERATIONS,
+        maxIterations: limits.maxIterations,
       });
 
       signal?.throwIfAborted();
@@ -685,7 +688,7 @@ export class AgentSession {
         !assistant.tool_calls.length &&
         !assistant.content.trim() &&
         emptyRetries < 2 &&
-        iteration < MAX_ITERATIONS - 1
+        iteration < limits.maxIterations - 1
       ) {
         emptyRetries++;
         turn.push({

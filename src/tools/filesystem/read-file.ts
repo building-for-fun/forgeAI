@@ -1,5 +1,6 @@
 
 import { readFile } from "node:fs/promises";
+import { missingPathError } from "./hints";
 import { isSensitivePath } from "../../security/paths";
 import { isAbsolute, relative, resolve } from "node:path";
 
@@ -29,7 +30,9 @@ export async function readFileTool(
     throw new Error("Access to sensitive project files is not allowed");
   }
 
-  const content = await readFile(fullPath, "utf8");
+  const content = await readFile(fullPath, "utf8").catch(async (error) => {
+    throw await missingPathError(error, path);
+  });
 
   if (startLine === undefined && endLine === undefined) {
     return content;

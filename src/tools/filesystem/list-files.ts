@@ -1,4 +1,5 @@
 
+import { missingPathError } from "./hints";
 import { isSensitivePath } from "../../security/paths";
 import { readdir } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
@@ -105,15 +106,19 @@ export async function listFilesTool(
   const { lstat } = await import("node:fs/promises");
   let current = root;
 
-  for (const part of parts) {
-    current = resolve(current, part);
+  try {
+    for (const part of parts) {
+      current = resolve(current, part);
 
-    if ((await lstat(current)).isSymbolicLink()) {
-      throw new Error("Symbolic link directories are not allowed");
+      if ((await lstat(current)).isSymbolicLink()) {
+        throw new Error("Symbolic link directories are not allowed");
+      }
     }
-  }
 
-  await walk(target, 0);
+    await walk(target, 0);
+  } catch (error) {
+    throw await missingPathError(error, directory);
+  }
 
   return JSON.stringify({
     directory,
