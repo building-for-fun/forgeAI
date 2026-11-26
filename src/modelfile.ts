@@ -29,12 +29,29 @@ export function tunedTag(base: string): string {
 }
 
 /** The Forge Modelfile template with its FROM line pointed at `base`. */
-export function renderModelfile(template: string, base: string): string {
+export function renderModelfile(
+  template: string,
+  base: string,
+  numCtx?: number
+): string {
   if (!/^FROM\s+\S+/m.test(template)) {
     throw new Error("Modelfile template has no FROM line");
   }
 
-  return template.replace(/^FROM\s+\S+/m, `FROM ${base}`);
+  const rendered = template.replace(/^FROM\s+\S+/m, `FROM ${base}`);
+
+  return numCtx
+    ? rendered.replace(/^PARAMETER num_ctx\s+\d+/m, `PARAMETER num_ctx ${numCtx}`)
+    : rendered;
+}
+
+/** Context size for tuned builds: explicit arg, then FORGE_NUM_CTX, else the template's. */
+export function parseNumCtx(value: string | undefined): number | undefined {
+  const n = Number.parseInt((value ?? "").replace(/k$/i, "000"), 10);
+
+  return Number.isFinite(n) && n >= 1024
+    ? /k$/i.test(value ?? "") ? Math.round(n / 1000) * 1024 : n
+    : undefined;
 }
 
 /** Builds forge-vision from ollama/Modelfile (qwen2.5vl:7b). */
@@ -46,7 +63,8 @@ export async function buildTunedModel(
   base: string,
   onLine?: (line: string) => void,
   template = TEMPLATE,
-  forcedTag?: string
+  forcedTag?: string,
+  numCtx = parseNumCtx(process.env.FORGE_NUM_CTX)
 ): Promise<{ tag: string; ok: boolean; error?: string }> {
   const tag = forcedTag ?? tunedTag(base);
   const dir = await mkdtemp(join(tmpdir(), "forge-modelfile-"));
@@ -55,7 +73,7 @@ export async function buildTunedModel(
   try {
     await writeFile(
       file,
-      renderModelfile(await readFile(template, "utf8"), base)
+      renderModelfile(await readFile(template, "utf8"), base, numCtx)
     );
 
     return await new Promise((resolve) => {
@@ -107,7 +125,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
   const result = vision
     ? await buildVisionModel((line) => console.log(line))
-    : await buildTunedModel(base, (line) => console.log(line));
+    : await buildTunedModel(
+        base,
+        (line) => console.log(line),
+        undefined,
+        undefined,
+        parseNumCtx(process.argv[3]) ?? parseNumCtx(process.env.FORGE_NUM_CTX)
+      );
 
   if (!result.ok) {
     console.error(`Failed: ${result.error}`);

@@ -16,7 +16,7 @@ import {
   resolveModel,
   type ModelChoice,
 } from "../providers";
-import { buildTunedModel } from "../modelfile";
+import { buildTunedModel, parseNumCtx } from "../modelfile";
 import {
   readClipboardImageDetailed,
   loadImageFile,
@@ -933,8 +933,8 @@ export async function startTUI(): Promise<void> {
 
       if (!base) {
         conversation.addNotice(
-          "Usage: /model tune <base-model>\n" +
-            "Builds a Forge-tuned variant (8k context, low temperature, " +
+          "Usage: /model tune <base-model> [context, e.g. 32768 or 32k]\n" +
+            "Builds a Forge-tuned variant (16k context by default, low temperature, " +
             "Forge system prompt) from any Ollama model and switches to it. " +
             "Pulls the base model if needed."
         );
@@ -953,9 +953,15 @@ export async function startTUI(): Promise<void> {
       );
 
       try {
-        const result = await buildTunedModel(base, (line) => {
-          activity.content = `ollama: ${line.slice(0, 80)}`;
-        });
+        const result = await buildTunedModel(
+          base,
+          (line) => {
+            activity.content = `ollama: ${line.slice(0, 80)}`;
+          },
+          undefined,
+          undefined,
+          parseNumCtx(args[2]) ?? parseNumCtx(process.env.FORGE_NUM_CTX)
+        );
 
         if (!result.ok) {
           conversation.addNotice(`Tune failed: ${result.error}`);
@@ -1063,7 +1069,7 @@ export async function startTUI(): Promise<void> {
         (chosen.startsWith("forge-") || providerOf(chosen) !== LOCAL_PROVIDER
           ? ""
           : `\nTip: /model tune ${chosen} builds a Forge-tuned variant ` +
-            "(8k context, tuned for tool use).")
+            "(16k context, tuned for tool use).")
     );
     updateContextMeter();
   }

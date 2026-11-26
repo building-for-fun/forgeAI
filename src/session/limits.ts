@@ -8,7 +8,7 @@ function envSet(name: string): boolean {
   return Number.isFinite(Number.parseInt(process.env[name] ?? "", 10));
 }
 
-// Defaults assume `num_ctx 8192` (see ollama/Modelfile.fast).
+// Defaults assume `num_ctx 8192` (the conservative fallback; ollama/Modelfile.fast now uses 16384).
 // calibrateLimits() replaces the character budgets with values derived
 // from the model's real context size unless an env var is set.
 export const limits = {

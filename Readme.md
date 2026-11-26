@@ -19,7 +19,7 @@ forge                # interactive TUI
 forge "your prompt"  # one-shot
 forge setup          # (re)build the forge-fast Ollama model
 forge setup vision   # build forge-vision (qwen2.5vl:7b, ~6 GB download) for image input
-forge setup llama3.2:3b   # build a tuned variant (forge-llama3.2-3b) from any base model; or /model tune <base> in the TUI
+forge setup llama3.2:3b 32k   # build a tuned variant (forge-llama3.2-3b), optional context (default 16k); or /model tune <base> [ctx] in the TUI. Forge auto-detects the loaded context of Ollama/LM Studio models; FORGE_NUM_CTX overrides
 ```
 
 In the TUI, press Shift+Tab (or use `/plan` and `/build`) to switch between **plan mode** (read-only investigation that produces a plan) and **build mode** (implements the plan, writes need approval).
