@@ -55,7 +55,8 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 
 - [ ] Fallback readline UI so the TUI is not required (removes Node 26 `--experimental-ffi` barrier)
 - [ ] Publish to npm (`npx forge`)
-- [ ] `forge doctor` and auto-update
+- [x] `forge doctor` / `/doctor` (Node, model server, config, sandbox, tools, MCP, project)
+- [ ] Auto-update
 
 ## Already shipped (initial feature set)
 

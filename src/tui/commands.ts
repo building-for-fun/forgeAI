@@ -68,6 +68,10 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: "Undo Forge's most recent file change",
   },
   {
+    name: "/doctor",
+    description: "Check your setup (model, config, sandbox, tools)",
+  },
+  {
     name: "/audit",
     description: "Show the audit log (/audit, /audit denied, /audit <n>)",
   },

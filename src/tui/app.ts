@@ -37,6 +37,7 @@ import {
 import { expandCommand, loadAgents, loadSkills } from "../extensions/registry";
 import { changeLog } from "../session/changes";
 import { projectTrust, resolveProjectRoot } from "../permissions/trust";
+import { formatDoctor, runDoctor } from "../doctor";
 import { formatAudit, readAudit } from "../security/audit-view";
 import type { TodoItem } from "../tools/todo/store";
 import {
@@ -1253,6 +1254,12 @@ export async function startTUI(): Promise<void> {
         conversation.addNotice(changeLog.undo());
       }
       resetComposer();
+      return;
+    }
+
+    if (prompt === "/doctor") {
+      resetComposer();
+      conversation.addNotice("DOCTOR\n\n" + formatDoctor(await runDoctor()));
       return;
     }
 
