@@ -10,6 +10,7 @@ import { shellTools } from "./shell";
 import { todoTools } from "./todo";
 import { webTools } from "./web";
 import { extensionTools } from "./extensions";
+import { repoMapTools } from "./repomap";
 
 export const toolRegistry = new ToolRegistry(
   new PermissionManager(undefined, projectTrust())
@@ -23,6 +24,7 @@ const builtinTools = [
   ...todoTools,
   ...webTools,
   ...extensionTools,
+  ...repoMapTools,
 ];
 
 for (const tool of builtinTools) {

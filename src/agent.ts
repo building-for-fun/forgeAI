@@ -2,6 +2,7 @@
 import { loadInstructions } from "./instructions";
 import { describeExtensions } from "./extensions/registry";
 import { projectTrust } from "./permissions/trust";
+import { renderRepoMap } from "./repomap";
 import { AgentSession } from "./session/agent-session";
 import type { AgentSessionOptions } from "./session/events";
 
@@ -69,6 +70,8 @@ Working style:
   one response instead of one per step; iterations are limited.
 - If a tool call errors, read the message and fix the argument; do not
   retry blindly. search_files is a case-sensitive literal match.
+- To find where something lives, use repo_map (optionally with a
+  query) before list_files or search_files.
 - For multi-step work (3+ steps), call update_todos with a short
   checklist first, then update it as each step finishes.
 - For several changes to one file, use a single multi_edit_file
@@ -89,6 +92,22 @@ Working style:
 - When done, summarize what changed and what you verified.
 `;
 
+const REPO_MAP_CHARS = 2000;
+
+function repoMapSection(): string {
+  try {
+    const map = renderRepoMap(process.cwd(), REPO_MAP_CHARS);
+
+    return map
+      ? "\n\nProject map (top-level symbols of the most-imported files; " +
+          "call repo_map with a query to search it):\n" +
+          map
+      : "";
+  } catch {
+    return "";
+  }
+}
+
 export function createAgentSession(
   options: AgentSessionOptions = {}
 ): AgentSession {
@@ -100,6 +119,7 @@ export function createAgentSession(
       REPOSITORY_INSPECTION_RULES +
       WORKFLOW_RULES +
       describeExtensions() +
+      repoMapSection() +
       loadInstructions(
         process.cwd(),
         undefined,

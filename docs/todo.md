@@ -11,7 +11,9 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [ ] Grow evals to 20+ (add-a-tool, larger multi-file refactors); run each task N times to measure flakiness; baseline per model
 - [ ] Verify loop: also run tests (`npm test`/project test command) when present, not only type checks
 - [ ] Grammar/schema-constrained tool calls (extend `src/session/text-tool-call.ts` fallback)
-- [ ] Repo map: symbol index or ripgrep-based overview so the model gets context without reading whole files
+- [x] Repo map: `src/repomap/` (regex symbol extraction for TS/JS/Python/Go/Rust, import-ranked), ~2k-char map injected into the system prompt plus a `repo_map` tool (query/path)
+- [ ] Graphify interop: read an existing graphify knowledge graph via a query tool, and test the `/graphify` skill against the evals
+- [ ] Repo map: tree-sitter parsing, Python/Go import edges, personalize ranking to files mentioned in the prompt
 
 ## P2 — Headless / SDK / CI
 
