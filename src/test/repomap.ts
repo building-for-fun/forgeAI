@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { extractImports, extractSymbols, renderRepoMap } from "../repomap";
+import { extractImports, extractSymbols, renderRepoMap, repoMapWorthwhile } from "../repomap";
 
 assert.deepEqual(
   extractSymbols(
@@ -38,5 +38,9 @@ assert.ok(focused.startsWith("src/b.ts") && !focused.includes("src/a.ts"));
 
 const tiny = renderRepoMap(dir, 60);
 assert.ok(tiny.includes("more files") || tiny.split("\n").length < 6);
+
+assert.equal(repoMapWorthwhile(dir), false);
+for (let i = 0; i < 12; i++) put(`lib/m${i}.ts`, `export function f${i}() {}\n`);
+assert.equal(repoMapWorthwhile(dir), true);
 
 console.log("repomap: ok");

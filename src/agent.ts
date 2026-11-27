@@ -3,7 +3,7 @@ import { loadInstructions } from "./instructions";
 import { describeExtensions } from "./extensions/registry";
 import { projectTrust } from "./permissions/trust";
 import { graphAvailable } from "./graph";
-import { renderRepoMap } from "./repomap";
+import { renderRepoMap, repoMapWorthwhile } from "./repomap";
 import { AgentSession } from "./session/agent-session";
 import type { AgentSessionOptions } from "./session/events";
 
@@ -97,7 +97,9 @@ const REPO_MAP_CHARS = 2000;
 
 function repoMapSection(): string {
   try {
-    const map = renderRepoMap(process.cwd(), REPO_MAP_CHARS);
+    const map = repoMapWorthwhile(process.cwd())
+      ? renderRepoMap(process.cwd(), REPO_MAP_CHARS)
+      : "";
 
     const graph = graphAvailable()
       ? "\n\nA graphify knowledge graph exists for this project: use " +

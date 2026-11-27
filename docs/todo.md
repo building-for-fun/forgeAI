@@ -7,13 +7,14 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 
 - [x] Eval suite (`npm run eval`, `src/eval/run.ts`) — 6 tasks, pass/fail on resulting files
 - [x] Verify loop: run diagnostics after edits and feed errors back (`src/session/verify.ts`, `FORGE_VERIFY=0` disables)
-- [x] Evals grown to 14 tasks; baseline in `docs/eval-baseline.json` (`npm run eval -- --out file`): forge-fast 13/14, `edit-package-json` is flaky
+- [x] Evals grown to 15 tasks; baseline in `docs/eval-baseline.json` (`npm run eval -- --out file`); `edit-package-json`, `rename-across-files` and `extract-constant` are flaky on forge-fast
 - [ ] Grow evals to 20+ (add-a-tool, larger multi-file refactors); run each task N times to measure flakiness; baseline per model
-- [ ] Verify loop: also run tests (`npm test`/project test command) when present, not only type checks
+- [x] Verify loop also runs the project's tests (`npm test`, `go test`, pytest) after type checks pass; trusted projects only; `FORGE_VERIFY_TESTS=0` disables
 - [ ] Grammar/schema-constrained tool calls (extend `src/session/text-tool-call.ts` fallback)
 - [x] Repo map: `src/repomap/` (regex symbol extraction for TS/JS/Python/Go/Rust, import-ranked), ~2k-char map injected into the system prompt plus a `repo_map` tool (query/path)
 - [x] Graphify interop: read-only `graph_query` tool (`src/graph/`, `src/tools/graph/`) wraps `graphify query|explain|path`; advertised only when `graphify-out/graph.json` and the CLI exist; build with `graphify update .`
 - [ ] Graphify: eval task that needs the graph; an in-Forge `/graph` command to build/update it (needs a write-tool preview); fall back to reading graph.json directly when the CLI is missing
+- [ ] Verify loop for plain JS (no tsconfig): catch ReferenceError/missing imports (e.g. `extract-constant` failures) with a syntax/lint check
 - [ ] Repo map: tree-sitter parsing, Python/Go import edges, personalize ranking to files mentioned in the prompt
 
 ## P2 — Headless / SDK / CI

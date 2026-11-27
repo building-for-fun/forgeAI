@@ -30,10 +30,11 @@ import {
 import { fitTools } from "./tool-budget";
 import { redact } from "../security/redact";
 import { graphAvailable } from "../graph";
+import { repoMapWorthwhile } from "../repomap";
 import {
   EDIT_TOOLS,
   MAX_VERIFY_ROUNDS,
-  verifyEdits,
+  verifyAll,
   verifyEnabled,
 } from "./verify";
 
@@ -469,6 +470,8 @@ export class AgentSession {
         (definition) =>
           definition.type === "function" &&
           this.isToolAvailable(definition.function.name, mode) &&
+          (definition.function.name !== "repo_map" ||
+            repoMapWorthwhile(process.cwd())) &&
           // Only advertised when there is a graph to query.
           (definition.function.name !== "graph_query" ||
             graphAvailable()) &&
@@ -722,16 +725,16 @@ export class AgentSession {
           iteration < limits.maxIterations - 2
         ) {
           editedSinceVerify = false;
-          const problems = await verifyEdits(process.cwd());
+          const problems = await verifyAll(process.cwd());
 
           if (problems) {
             verifyRounds++;
             this.emit({
               type: "notice",
-              text: "Verify: type check found problems, asking the model to fix them.",
+              text: `Verify: ${problems.kind === "tests" ? "tests failed" : "type check found problems"}, asking the model to fix them.`,
             });
             turn.push({ role: "assistant", content: assistant.content });
-            turn.push({ role: "user", content: problems });
+            turn.push({ role: "user", content: problems.message });
             continue;
           }
         }

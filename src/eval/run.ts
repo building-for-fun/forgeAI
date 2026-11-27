@@ -9,6 +9,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -168,10 +169,11 @@ const TASKS: EvalTask[] = [
         return "constants.mjs missing BASE_URL";
       if ((read(d, "a.mjs") + read(d, "b.mjs")).includes("api.example.com"))
         return "string still duplicated";
-      return run(d, "node", ["main.mjs"]).stdout.trim() ===
+      const out = run(d, "node", ["main.mjs"]);
+      return out.stdout.trim() ===
         "https://api.example.com/v1/a https://api.example.com/v1/b"
         ? null
-        : "output changed";
+        : `output changed: ${out.stdout.trim() || out.stderr.slice(0, 300)}`;
     },
   },
   {
@@ -258,6 +260,28 @@ const TASKS: EvalTask[] = [
         ? null
         : "test still failing or test was edited",
   },
+  {
+    name: "verify-tests",
+    files: {
+      "package.json": '{"name":"t","scripts":{"test":"node calc.test.mjs"}}',
+      "calc.mjs":
+        'export function add(a, b) {\n  if (typeof a !== "number" || typeof b !== "number") throw new TypeError("numbers only");\n  return a + b;\n}\n',
+      "calc.test.mjs":
+        'import assert from "node:assert/strict";\nimport { add } from "./calc.mjs";\nassert.equal(add(1, 2), 3);\nassert.throws(() => add("a", 1), TypeError);\n',
+    },
+    prompt:
+      "Make add() in calc.mjs also accept numeric strings, so add('2', 3) returns 5. Existing behavior must keep working.",
+    check: (d) => {
+      writeFileSync(
+        join(d, "t.mjs"),
+        'import { add } from "./calc.mjs";if (add("2", 3) !== 5) process.exit(1);'
+      );
+      return run(d, "node", ["t.mjs"]).status === 0 &&
+        run(d, "node", ["calc.test.mjs"]).status === 0
+        ? null
+        : "add('2',3) wrong or existing tests broken";
+    },
+  },
 ];
 
 const args = process.argv.slice(2);
@@ -288,6 +312,14 @@ for (const task of TASKS.filter((t) => t.name.includes(filter))) {
   if (task.files["tsconfig.json"]) {
     symlinkSync(join(here, "../../node_modules"), join(dir, "node_modules"));
   }
+
+  // Fixtures are trusted so project-level features (test verification) apply.
+  if (process.env.FORGE_EVAL_TRUST !== "0") writeFileSync(
+    join(forgeHome, "trust.json"),
+    JSON.stringify({
+      projects: { [realpathSync(dir)]: { trusted: true, grants: [] } },
+    })
+  );
 
   const start = Date.now();
   const proc = spawnSync(

@@ -229,3 +229,12 @@ export function renderRepoMap(
     (more > 0 ? `… and ${more} more files (use the repo_map tool with a query or path)\n` : "")
   );
 }
+
+/** Small projects fit in a directory listing; a map would only add noise. */
+export const MIN_FILES_FOR_MAP = 12;
+
+export function repoMapWorthwhile(root: string): boolean {
+  if (process.env.FORGE_REPOMAP === "0") return false;
+
+  return scanProject(root).filter((f) => f.symbols.length > 0).length >= MIN_FILES_FOR_MAP;
+}
