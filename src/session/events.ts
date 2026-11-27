@@ -36,6 +36,9 @@ export type AgentSessionOptions = {
   // TUI will explicitly specify read-only tools.
   allowedTools?: readonly string[];
 
+  // Extra instructions appended to the system prompt (SDK/headless).
+  appendSystemPrompt?: string;
+
   // Subagents must not reset the parent's live checklist.
   subagent?: boolean;
 };

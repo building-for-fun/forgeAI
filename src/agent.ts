@@ -129,6 +129,9 @@ export function createAgentSession(
       WORKFLOW_RULES +
       describeExtensions() +
       repoMapSection() +
+      (options.appendSystemPrompt
+        ? `\n\n${options.appendSystemPrompt}`
+        : "") +
       loadInstructions(
         process.cwd(),
         undefined,

@@ -1,0 +1,163 @@
+import { existsSync, statSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { createAgentSession } from "./agent";
+import { limits } from "./session/limits";
+import { startMcp, stopMcp } from "./mcp/client";
+import { projectTrust } from "./permissions/trust";
+import type { TokenUsage } from "./session/agent-session";
+import type { AgentEvent } from "./session/events";
+import { listSessions, newSessionId, saveSession } from "./session/store";
+import { toolRegistry } from "./tools";
+
+export type RunOptions = {
+  prompt: string;
+  /** Auto-approve write operations. Without it, writes are denied. */
+  yes?: boolean;
+  /** Read-only tools only. */
+  plan?: boolean;
+  model?: string;
+  allowedTools?: string[];
+  /** Project directory to run in (restored afterwards). */
+  cwd?: string;
+  /** Cap on tool-loop iterations (overrides FORGE_MAX_ITERATIONS). */
+  maxTurns?: number;
+  appendSystemPrompt?: string;
+  /** Session id to resume, or true for the latest session of this project. */
+  resume?: string | true;
+  /** Save the conversation so it can be resumed. Default true. */
+  persist?: boolean;
+  onEvent?: (event: AgentEvent) => void;
+};
+
+export type RunResult = {
+  result: string;
+  sessionId: string;
+  tools: { name: string; status: string }[];
+  usage: TokenUsage;
+  durationMs: number;
+};
+
+/**
+ * Runs one prompt non-interactively and resolves with the final answer.
+ * Rejects on errors. This is the programmatic entry point (`forge -p` uses it).
+ */
+export async function runForge(options: RunOptions): Promise<RunResult> {
+  const previousCwd = process.cwd();
+  const previousMaxIterations = limits.maxIterations;
+
+  if (options.cwd) {
+    const dir = resolve(options.cwd);
+
+    if (!existsSync(dir) || !statSync(dir).isDirectory()) {
+      throw new Error(`--cwd is not a directory: ${dir}`);
+    }
+
+    process.chdir(dir);
+  }
+
+  try {
+    if (options.maxTurns !== undefined) {
+      if (!Number.isInteger(options.maxTurns) || options.maxTurns < 1) {
+        throw new Error("maxTurns must be a positive integer");
+      }
+
+      limits.maxIterations = options.maxTurns;
+    }
+
+    const root = projectTrust().root;
+    const saved = options.resume
+      ? options.resume === true
+        ? listSessions(root)[0]
+        : listSessions(root).find((s) => s.id === options.resume)
+      : undefined;
+
+    if (options.resume && !saved) {
+      throw new Error(
+        options.resume === true
+          ? "No saved session to continue."
+          : `No saved session "${options.resume}" for this project.`
+      );
+    }
+
+    const tools: RunResult["tools"] = [];
+
+    toolRegistry.setApprovalHandler(async (request) => {
+      if (options.yes) return true;
+
+      console.error(
+        `[Forge] Denied ${request.tool}: pass --yes to allow writes.`
+      );
+      return false;
+    });
+
+    for (const server of await startMcp()) {
+      if (server.state === "failed") {
+        console.error(
+          `[Forge] MCP server "${server.name}" failed: ${server.error}`
+        );
+      }
+    }
+
+    try {
+      const session = createAgentSession({
+        allowedTools: options.allowedTools,
+        appendSystemPrompt: options.appendSystemPrompt,
+        onEvent: (event) => {
+          if (event.type === "tool.completed") {
+            tools.push({ name: event.name, status: event.status });
+          }
+
+          options.onEvent?.(event);
+        },
+      });
+
+      if (saved) session.loadState(saved.turns, saved.plan);
+      if (options.model) session.setModel(options.model);
+      if (options.plan) session.setMode("plan");
+
+      const started = Date.now();
+      const result = await session.send(options.prompt);
+      const sessionId = saved?.id ?? newSessionId();
+
+      if (options.persist !== false) {
+        const turns = session.exportTurns();
+        const first = turns[0]?.find((m) => m.role === "user");
+
+        try {
+          saveSession({
+            id: sessionId,
+            root,
+            title:
+              saved?.title ??
+              (typeof first?.content === "string"
+                ? first.content.replace(/\s+/g, " ").trim().slice(0, 70)
+                : "(untitled)"),
+            updatedAt: new Date().toISOString(),
+            mode: session.getMode(),
+            plan: session.getPlan(),
+            turns,
+          });
+        } catch {
+          // Persistence is best effort.
+        }
+      }
+
+      return {
+        result,
+        sessionId,
+        tools,
+        usage: session.getUsage(),
+        durationMs: Date.now() - started,
+      };
+    } finally {
+      await stopMcp();
+    }
+  } finally {
+    limits.maxIterations = previousMaxIterations;
+    process.chdir(previousCwd);
+  }
+}
+
+export { createAgentSession } from "./agent";
+export type { AgentEvent } from "./session/events";

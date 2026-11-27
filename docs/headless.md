@@ -21,6 +21,11 @@ Without the global `forge` command, use `npx tsx src/index.ts -p "..."`.
 | `--plan` | Read-only tools only; the answer is a plan, nothing is changed. |
 | `--allowed-tools a,b,c` | Restrict which tools the model may use (see `/tools` in the TUI for names). |
 | `--model <name>` | Override `LLM_MODEL` for this run. |
+| `--cwd <dir>` | Run in another project directory. |
+| `--max-turns <n>` | Cap tool-loop iterations (default 12). |
+| `--append-system-prompt <text>` | Add instructions to the system prompt. |
+| `-c`, `--continue` | Continue the latest saved session of this project. |
+| `--resume <id>` | Continue a saved session; the id is `session_id` in the `json` / `stream-json` result. |
 | `-h`, `--help` | Show usage. |
 
 `--opt=value` syntax works too. Model/endpoint config comes from `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` (env, `~/.forge/.env`, or `./.env`).
@@ -80,6 +85,24 @@ forge -p "Update the changelog" --yes || exit 1
 
 # Use a different model
 forge -p "Summarize README.md" --model qwen3:8b
+```
+
+## SDK
+
+Import Forge as a library (consumers need `tsx` or another TS loader):
+
+```ts
+import { runForge } from "forge";
+
+const { result, sessionId, tools, usage } = await runForge({
+  prompt: "Summarize src/index.ts",
+  plan: true,           // read-only
+  maxTurns: 6,
+  // yes: true,         // allow writes
+  // resume: sessionId, // follow-up turn
+  // persist: false,    // don't save the session
+  // onEvent: (e) => {} // stream events
+});
 ```
 
 ## Evals

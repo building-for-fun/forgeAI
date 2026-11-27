@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "main": "src/sdk.ts",
+  "exports": {
+    ".": "./src/sdk.ts"
+  },
   "bin": {
     "forge": "bin/forge.mjs"
   },

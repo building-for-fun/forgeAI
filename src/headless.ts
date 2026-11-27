@@ -1,9 +1,7 @@
 import { readFileSync } from "node:fs";
 
-import { createAgentSession } from "./agent";
-import { startMcp, stopMcp } from "./mcp/client";
+import { runForge } from "./sdk";
 import type { AgentEvent } from "./session/events";
-import { toolRegistry } from "./tools";
 
 export type OutputFormat = "text" | "json" | "stream-json";
 
@@ -14,6 +12,10 @@ export type HeadlessOptions = {
   plan: boolean;
   model?: string;
   allowedTools?: string[];
+  cwd?: string;
+  maxTurns?: number;
+  appendSystemPrompt?: string;
+  resume?: string | true;
   help: boolean;
 };
 
@@ -28,6 +30,11 @@ export const HEADLESS_USAGE =
   "  --plan                        Read-only tools only\n" +
   "  --allowed-tools a,b,c         Restrict the tools the model may use\n" +
   "  --model <name>                Override LLM_MODEL\n" +
+  "  --cwd <dir>                   Run in another project directory\n" +
+  "  --max-turns <n>               Cap tool-loop iterations (default 12)\n" +
+  "  --append-system-prompt <txt>  Add instructions to the system prompt\n" +
+  "  -c, --continue                Continue the latest session of this project\n" +
+  "  --resume <id>                 Continue a saved session (id is in the JSON result)\n" +
   "  -h, --help                    Show this help\n\n" +
   "Exit codes: 0 success, 1 error, 2 bad usage.\n" +
   "Writes are denied unless --yes is given (no TTY to ask).\n";
@@ -87,6 +94,30 @@ export function parseArgs(argv: string[]): HeadlessOptions {
       case "--model":
         options.model = take();
         break;
+      case "--cwd":
+        options.cwd = take();
+        break;
+      case "--append-system-prompt":
+        options.appendSystemPrompt = take();
+        break;
+      case "-c":
+      case "--continue":
+        options.resume ??= true;
+        break;
+      case "--resume":
+        options.resume = take();
+        break;
+      case "--max-turns": {
+        const raw = take();
+        const turns = Number(raw);
+
+        if (!Number.isInteger(turns) || turns < 1) {
+          throw new UsageError(`--max-turns needs a positive integer, got "${raw}"`);
+        }
+
+        options.maxTurns = turns;
+        break;
+      }
       case "--allowed-tools":
         options.allowedTools = take()
           .split(",")
@@ -156,67 +187,43 @@ export async function runHeadless(
     process.stdout.write(JSON.stringify(record) + "\n");
   };
 
-  const tools: { name: string; status: string }[] = [];
   const onEvent = (event: AgentEvent): void => {
-    if (event.type === "tool.completed") {
-      tools.push({ name: event.name, status: event.status });
-    }
+    if (options.output !== "stream-json") return;
 
-    if (options.output === "stream-json") {
-      switch (event.type) {
-        case "message.delta":
-        case "tool.started":
-        case "tool.completed":
-        case "notice":
-          emit(event);
-      }
+    switch (event.type) {
+      case "message.delta":
+      case "tool.started":
+      case "tool.completed":
+      case "notice":
+        emit(event);
     }
   };
 
-  if (options.yes) {
-    toolRegistry.setApprovalHandler(async () => true);
-  } else {
-    // No TTY to ask; fail fast instead of hanging or silently skipping.
-    toolRegistry.setApprovalHandler(async (request) => {
-      console.error(
-        `[Forge] Denied ${request.tool}: pass --yes to allow writes.`
-      );
-      return false;
-    });
-  }
-
-  for (const server of await startMcp()) {
-    if (server.state === "failed") {
-      console.error(
-        `[Forge] MCP server "${server.name}" failed: ${server.error}`
-      );
-    }
-  }
-
-  const started = Date.now();
-
   try {
-    const session = createAgentSession({
-      onEvent,
+    const run = await runForge({
+      prompt,
+      yes: options.yes,
+      plan: options.plan,
+      model: options.model,
       allowedTools: options.allowedTools,
+      cwd: options.cwd,
+      maxTurns: options.maxTurns,
+      appendSystemPrompt: options.appendSystemPrompt,
+      resume: options.resume,
+      onEvent,
     });
-
-    if (options.model) session.setModel(options.model);
-    if (options.plan) session.setMode("plan");
-
-    const result = await session.send(prompt);
-    const usage = session.getUsage();
 
     if (options.output === "text") {
-      process.stdout.write(result + "\n");
+      process.stdout.write(run.result + "\n");
     } else {
       emit({
         type: "result",
         is_error: false,
-        result,
-        tools,
-        usage,
-        duration_ms: Date.now() - started,
+        result: run.result,
+        session_id: run.sessionId,
+        tools: run.tools,
+        usage: run.usage,
+        duration_ms: run.durationMs,
       });
     }
 
@@ -226,19 +233,11 @@ export async function runHeadless(
       error instanceof Error ? error.message : String(error);
 
     if (machine) {
-      emit({
-        type: "result",
-        is_error: true,
-        result: message,
-        tools,
-        duration_ms: Date.now() - started,
-      });
+      emit({ type: "result", is_error: true, result: message });
     } else {
       console.error(`[Forge] Fatal error: ${message}`);
     }
 
     return 1;
-  } finally {
-    await stopMcp();
   }
 }

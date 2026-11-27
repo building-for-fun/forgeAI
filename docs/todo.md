@@ -21,10 +21,10 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 
 - [x] `forge -p` with `--output-format text|json|stream-json`, `--yes`, `--plan`, `--allowed-tools`, `--model` (`docs/headless.md`)
 - [x] Offline test runner (`npm test`) and GitHub Actions CI (typecheck + tests)
-- [ ] Migrate `src/test/*.ts` to vitest; tag live-LLM tests and skip by default
-- [ ] Headless: `--max-turns`, `--system-prompt`, `--resume <session>`, `--cwd`
-- [ ] Programmatic SDK export (import Forge as a library)
-- [ ] Fix stale docs (`dev:tui` mentions in `.github/copilot-instructions.md`)
+- [ ] Migrate `src/test/*.ts` to vitest (deferred: the standalone scripts + `npm test` runner already skip live-LLM tests)
+- [x] Headless: `--max-turns`, `--append-system-prompt`, `--resume <id>`, `-c`, `--cwd`
+- [x] Programmatic SDK export (`src/sdk.ts`, `runForge`)
+- [x] Fix stale docs (`dev:tui` mentions in `.github/copilot-instructions.md`)
 
 ## P3 — Safety
 

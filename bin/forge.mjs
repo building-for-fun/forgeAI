@@ -68,8 +68,7 @@ if (args[0] === "--help" || args[0] === "-h") {
   run("src/manage.ts", [], args);
 } else if (
   args.length === 0 ||
-  args[0] === "--continue" ||
-  args[0] === "-c"
+  (args.length === 1 && (args[0] === "--continue" || args[0] === "-c"))
 ) {
   const resume = args.length > 0 ? ["--continue"] : [];
   if (hasFFI) {

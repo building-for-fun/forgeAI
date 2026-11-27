@@ -5,7 +5,7 @@ Forge is a local agentic coding assistant (TypeScript, ESM, Node per `.nvmrc`) t
 ## Commands
 
 - `./install.sh` – installs deps and globally links the `forge` command (`bin/forge.mjs`, which runs the TS sources via tsx; TUI needs Node 26 `--experimental-ffi` and `forge` exits with a message without it).
-- `npm start` / `npm run dev:tui` – the TUI (`node --experimental-ffi --import tsx src/tui/app.ts`); one-shot prompts: `npx tsx src/index.ts "prompt"`.
+- `npm start` – the TUI (`node --experimental-ffi --import tsx src/tui/app.ts`); one-shot prompts: `npx tsx src/index.ts "prompt"`.
 - `npm run typecheck` – `tsc --noEmit` (the only lint/build step).
 - `npm run model:build:vision` – builds `forge-vision` from `ollama/Modelfile` (qwen2.5vl:7b); preferred by `resolveVisionModel`.
 - `npm run model:build` – builds the `forge-fast` Ollama model from `ollama/Modelfile.fast`; `npm run model:build -- <base>` (or `forge setup <base>`, `/model tune <base>`) renders that template with another `FROM` via `src/modelfile.ts` and builds `forge-<base>`.
