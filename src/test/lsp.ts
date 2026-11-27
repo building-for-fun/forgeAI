@@ -31,6 +31,9 @@ process.stdin.on("data", (c) => {
       "textDocument/hover": { contents: { kind: "markdown", value: "const foo: number" } },
       "textDocument/documentSymbol": [{ name: "Foo", kind: 5, range: { start: { line: 0, character: 0 }, end: { line: 9, character: 0 } },
         children: [{ name: "bar", kind: 6, range: { start: { line: 1, character: 2 }, end: { line: 3, character: 3 } } }] }],
+      "textDocument/rename": { changes: { [uri]: [
+        { range: { start: { line: 0, character: 13 }, end: { line: 0, character: 16 } }, newText: m.params.newName },
+        { range: { start: { line: 1, character: 2 }, end: { line: 1, character: 5 } }, newText: m.params.newName }] } },
       "workspace/symbol": [{ name: "Foo", kind: 5, location: { uri, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } } } }],
     }[m.method];
     send({ jsonrpc: "2.0", id: m.id, result: r ?? null });
@@ -68,6 +71,16 @@ assert.match(await lspQuery({ action: "symbols", path: "a.py" }), /not installed
 // Tool wrapper returns failures as results, not throws.
 const bad = await lsp.run({ action: "hover", path: "a.ts" });
 assert.equal(bad.status, "error");
+
+// Rename: preview diff, then apply on approval.
+const { prepareLspRename } = await import("../lsp/rename");
+const { readFileSync } = await import("node:fs");
+const plan = await prepareLspRename({ path: "a.ts", line: 1, character: 14, newName: "Baz" });
+assert.match(plan.preview, /-export class Foo/);
+assert.match(plan.preview, /\+export class Baz/);
+assert.equal(readFileSync(join(dir, "a.ts"), "utf8"), "export class Foo {\n  bar() {}\n}\n");
+assert.equal((await plan.apply()).status, "success");
+assert.equal(readFileSync(join(dir, "a.ts"), "utf8"), "export class Baz {\n  Baz() {}\n}\n");
 
 await stopLspServers();
 console.log("lsp ok");

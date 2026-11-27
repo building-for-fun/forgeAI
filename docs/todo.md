@@ -50,7 +50,8 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 
 - [x] Parallel read-only subagents (`run_agents`, `FORGE_MAX_PARALLEL`, default 3; writers stay sequential via `run_agent`)
 - [x] LSP client (read-only `lsp` tool: definition, references, hover, symbols, workspace symbols; auto-detected servers, sandboxed)
-- [ ] LSP rename as an approved write tool; push diagnostics from the server
+- [x] LSP rename as an approved write tool (`lsp_rename`)
+- [ ] Push diagnostics from the language server
 - [ ] Background tasks that run alongside a user prompt
 - [ ] Plugin/marketplace format bundling skills, agents, commands, hooks, MCP servers
 

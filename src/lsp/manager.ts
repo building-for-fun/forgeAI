@@ -168,3 +168,34 @@ export async function lspQuery(input: {
 
   return hoverText(await client.request("textDocument/hover", { textDocument, position }));
 }
+
+export type WorkspaceEdit = {
+  changes?: Record<string, { range: Range; newText: string }[]>;
+  documentChanges?: ({ textDocument?: { uri: string }; edits?: { range: Range; newText: string }[]; kind?: string })[];
+};
+
+// Asks the server for the edits of a symbol rename; nothing is written here.
+export async function lspRenameEdit(input: {
+  path: string;
+  line: number;
+  character: number;
+  newName: string;
+}): Promise<WorkspaceEdit | null> {
+  const spec = serverFor(input.path);
+
+  if (!spec) throw new Error(`No language server is configured for ${input.path}.`);
+  if (!serverInstalled(spec)) {
+    throw new Error(`Language server '${spec.argv[0]}' is not installed. Install it with: ${spec.install}`);
+  }
+
+  const client = await clientFor(spec.id, spec.argv);
+  const { full } = projectPath(input.path);
+  const text = await readFile(full, "utf8");
+  const uri = client.openDocument(full, spec.languageId(full.slice(full.lastIndexOf(".")).toLowerCase()), text);
+
+  return client.request<WorkspaceEdit | null>("textDocument/rename", {
+    textDocument: { uri },
+    position: { line: input.line - 1, character: input.character - 1 },
+    newName: input.newName,
+  });
+}
