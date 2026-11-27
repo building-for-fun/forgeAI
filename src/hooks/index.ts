@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { forgeHome, projectTrust } from "../permissions/trust";
+import { safeEnv } from "../security/paths";
+import { sandboxed } from "../security/sandbox";
 
 export type HookEvent = "PreToolUse" | "PostToolUse" | "UserPromptSubmit";
 
@@ -11,6 +13,8 @@ export type Hook = {
   command: string;
   timeout: number;
   source: string;
+  // Run inside the OS sandbox (default); set "sandbox": false to opt out.
+  sandbox: boolean;
 };
 
 export type HookOutcome = {
@@ -40,6 +44,7 @@ function readHooks(path: string, source: string, event: HookEvent): Hook[] {
         timeout:
           typeof h.timeout === "number" && h.timeout > 0 ? Math.min(h.timeout, 120) : DEFAULT_TIMEOUT_S,
         source,
+        sandbox: h.sandbox !== false,
       }));
   } catch (error) {
     console.warn(`[Forge] Hooks: cannot read ${path}: ${String(error)}`);
@@ -80,10 +85,25 @@ function matches(hook: Hook, tool: string | undefined): boolean {
 
 function execute(hook: Hook, payload: unknown): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
-    const child = spawn("sh", ["-c", hook.command], {
-      cwd: projectTrust().root,
+    const root = projectTrust().root;
+    let argv = ["sh", "-c", hook.command];
+
+    try {
+      if (hook.sandbox) argv = sandboxed(argv, root);
+    } catch (error) {
+      // Sandbox required but unavailable: block rather than run unconfined.
+      resolve({
+        code: 2,
+        stdout: "",
+        stderr: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+
+    const child = spawn(argv[0], argv.slice(1), {
+      cwd: root,
       stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env, FORGE_PROJECT_DIR: projectTrust().root },
+      env: safeEnv({ FORGE_PROJECT_DIR: root }),
     });
 
     let stdout = "";

@@ -10,6 +10,8 @@ export type McpServerConfig =
       args: string[];
       env: Record<string, string>;
       cwd?: string;
+      // Run the server inside the OS sandbox (default true).
+      sandbox: boolean;
     }
   | {
       kind: "http";
@@ -51,6 +53,7 @@ function parseServer(raw: unknown): McpServerConfig | null {
         : [],
       env: stringRecord(entry.env),
       cwd: typeof entry.cwd === "string" ? entry.cwd : undefined,
+      sandbox: entry.sandbox !== false,
     };
   }
 

@@ -44,6 +44,9 @@ try {
 
   assert.equal(demo?.state, "connected");
   assert.deepEqual(demo?.tools.sort(), ["mcp__demo__boom", "mcp__demo__echo"]);
+  // Servers run in the OS sandbox when one exists.
+  const { sandboxBackend, sandboxMode } = await import("../security/sandbox");
+  assert.equal(demo?.sandboxed, Boolean(sandboxBackend()) && sandboxMode() !== "off");
   assert.equal(statuses.find((s) => s.name === "broken")?.state, "failed");
   assert.ok(!statuses.some((s) => s.name === "bad name!"));
 

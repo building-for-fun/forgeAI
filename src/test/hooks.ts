@@ -66,6 +66,31 @@ assert.equal((await runHooks("UserPromptSubmit", { prompt: "fine" })).output, "c
 writeFileSync(join(home, "hooks.json"), JSON.stringify({ hooks: { PreToolUse: [{ command: "exit 1" }] } }));
 assert.equal((await runHooks("PreToolUse", { tool: "x" })).blocked, undefined);
 
+// Hooks run in the OS sandbox: they cannot write outside the project.
+const { sandboxBackend, sandboxMode } = await import("../security/sandbox");
+const { homedir } = await import("node:os");
+const { existsSync, rmSync } = await import("node:fs");
+
+if (sandboxBackend() && sandboxMode() !== "off") {
+  const escape = join(homedir(), `.forge-hook-escape-${process.pid}`);
+  const hook = (extra: object) =>
+    JSON.stringify({ hooks: { PreToolUse: [{ command: `touch ${escape}`, ...extra }] } });
+
+  writeFileSync(join(home, "hooks.json"), hook({}));
+  await runHooks("PreToolUse", { tool: "x" });
+  assert.equal(existsSync(escape), false, "sandboxed hook wrote outside the project");
+
+  writeFileSync(join(home, "hooks.json"), hook({ sandbox: false }));
+  await runHooks("PreToolUse", { tool: "x" });
+  assert.equal(existsSync(escape), true, "sandbox:false hook should run unconfined");
+  rmSync(escape, { force: true });
+}
+
+// Hooks never see credential-like environment variables.
+process.env.MY_SECRET_TOKEN = "s3cret";
+writeFileSync(join(home, "hooks.json"), JSON.stringify({ hooks: { UserPromptSubmit: [{ command: "echo \"[$MY_SECRET_TOKEN]\"" }] } }));
+assert.equal((await runHooks("UserPromptSubmit", { prompt: "x" })).output, "[]");
+
 // Custom slash commands.
 mkdirSync(join(home, "commands"));
 writeFileSync(join(home, "commands", "review.md"), "---\ndescription: Review code\n---\nReview $1 focusing on $2.");

@@ -30,7 +30,8 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 
 - [x] Allow/ask/deny rules in settings, e.g. `Bash(npm test:*)`, `Edit(src/**)` + built-in guardrails (`docs/safety.md`)
 - [x] OS-level sandbox: macOS `sandbox-exec` and Linux bubblewrap (commands, background jobs, tests, diagnostics); `FORGE_SANDBOX_REQUIRED=1` fails closed
-- [ ] Windows sandbox; sandbox hooks and MCP servers
+- [x] Hooks and stdio MCP servers run in the sandbox (per-entry `"sandbox": false` opts out)
+- [ ] Windows sandbox
 - [x] Audit log of write-class calls (`~/.forge/audit/*.jsonl`)
 - [x] `/audit` TUI command and `forge audit` viewer
 - [x] `forge rules` (list/add/rm/check) and `/rules`

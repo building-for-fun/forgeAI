@@ -1,4 +1,5 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { sandboxed } from "../security/sandbox";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
@@ -16,6 +17,7 @@ export type McpServerStatus = {
   state: "connected" | "failed";
   tools: string[];
   error?: string;
+  sandboxed?: boolean;
 };
 
 type McpTool = {
@@ -155,11 +157,22 @@ async function connect(entry: McpServerEntry): Promise<McpServerStatus> {
 
   try {
     const { config } = entry;
+    // A third-party server gets the same confinement as run_command.
+    const [command, ...args] =
+      config.kind === "stdio" && config.sandbox
+        ? sandboxed([config.command, ...config.args], config.cwd ?? process.cwd())
+        : config.kind === "stdio"
+          ? [config.command, ...config.args]
+          : [];
+
+    status.sandboxed =
+      config.kind === "stdio" && config.sandbox && command !== config.command;
+
     const transport =
       config.kind === "stdio"
         ? new StdioClientTransport({
-            command: config.command,
-            args: config.args,
+            command,
+            args,
             env: config.env,
             cwd: config.cwd,
             // Inherited stderr would corrupt the TUI.

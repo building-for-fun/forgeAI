@@ -1202,7 +1202,7 @@ export async function startTUI(): Promise<void> {
             ? servers
                 .map((s) =>
                   s.state === "connected"
-                    ? `  ${s.name} - ${s.tools.length} tools  [${s.source}]`
+                    ? `  ${s.name} - ${s.tools.length} tools  [${s.source}]${s.sandboxed ? " [sandboxed]" : ""}`
                     : `  ${s.name} - failed: ${s.error}  [${s.source}]`
                 )
                 .join("\n")

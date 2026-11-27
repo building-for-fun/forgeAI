@@ -76,7 +76,16 @@ The backend is probed once by actually running it, so an installed-but-unusable 
 | `FORGE_SANDBOX=0` | disabled |
 | `FORGE_SANDBOX_REQUIRED=1` | **fail closed**: refuse to run commands when no working sandbox exists (otherwise Forge warns once and runs unconfined) |
 
-Not sandboxed: hooks (your own configured commands), MCP servers, and git tools. Tool access to files is separately confined to the project directory, and secret-like environment variables are stripped from child processes (`FORGE_ALLOW_ENV` keeps some).
+Hooks and stdio MCP servers run in the same sandbox by default (same mode, same `FORGE_SANDBOX_REQUIRED` behavior: if a sandbox is required but missing, a hook blocks the action and an MCP server fails to start). They also no longer see secret-like environment variables. A server or hook that needs to write elsewhere or read credentials can opt out per entry:
+
+```json
+{ "mcpServers": { "notes": { "command": "my-server", "sandbox": false } } }
+{ "hooks": { "PostToolUse": [{ "command": "notify.sh", "sandbox": false }] } }
+```
+
+`/mcp` marks sandboxed servers. Remote (HTTP) MCP servers run elsewhere, so there is nothing to sandbox.
+
+Not sandboxed: git tools. Tool access to files is separately confined to the project directory, and secret-like environment variables are stripped from child processes (`FORGE_ALLOW_ENV` keeps some).
 
 ## Audit log
 
