@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { safeEnv } from "../../security/paths";
+import { sandboxed } from "../../security/sandbox";
 
 const SAFE_TIMEOUT_MS = 60_000;
 const APPROVED_TIMEOUT_MS = 180_000;
@@ -122,7 +123,7 @@ export async function runCommandTool(
   argv: readonly string[],
   safe: boolean
 ): Promise<{ ok: boolean; message: string }> {
-  const [program, ...args] = argv;
+  const [program, ...args] = sandboxed(argv);
 
   return new Promise((resolve) => {
     execFile(

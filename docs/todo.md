@@ -28,9 +28,11 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 
 ## P3 — Safety
 
-- [ ] Allow/deny rule syntax in settings, e.g. `Bash(npm test:*)`, `Edit(src/**)`
-- [ ] OS-level sandbox for shell commands (macOS `sandbox-exec`, Linux bubblewrap)
-- [ ] Per-session audit log of commands run and files changed
+- [x] Allow/ask/deny rules in settings, e.g. `Bash(npm test:*)`, `Edit(src/**)` + built-in guardrails (`docs/safety.md`)
+- [x] OS-level sandbox for shell commands on macOS (`sandbox-exec`)
+- [ ] Linux (bubblewrap) sandbox
+- [x] Audit log of write-class calls (`~/.forge/audit/*.jsonl`)
+- [ ] `/rules` and `/audit` TUI commands; `forge audit` viewer
 
 ## P4 — UX parity
 

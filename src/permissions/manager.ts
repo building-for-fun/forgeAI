@@ -2,6 +2,7 @@
 import { terminal } from "../cli/terminal";
 import type { ForgeTool } from "../tools/types";
 import type { ProjectTrust } from "./trust";
+import { evaluateRules, subjectOf, type RuleMatch } from "./rules";
 
 export type ApprovalRequest = {
   tool: string;
@@ -13,6 +14,27 @@ export type ApprovalRequest = {
 
 // "always" approves and remembers the grant for this session.
 export type ApprovalDecision = boolean | "always";
+
+// How a call was decided; recorded in the audit log.
+export type AuthVia =
+  | "read"
+  | "rule-allow"
+  | "rule-deny"
+  | "policy-deny"
+  | "auto"
+  | "yolo"
+  | "grant"
+  | "user"
+  | "user-always"
+  | "user-deny"
+  | "no-preview";
+
+export type AuthResult = {
+  allowed: boolean;
+  via: AuthVia;
+  // Rule that decided (or forced a prompt for) the call.
+  rule?: string;
+};
 
 export type ApprovalHandler = (
   request: ApprovalRequest
@@ -85,60 +107,95 @@ export class PermissionManager {
     this.approve = handler;
   }
 
+  // Deny rules apply to every tool, even read-only ones and under /yolo.
+  evaluate(tool: ForgeTool, args: unknown): RuleMatch | null {
+    const cwd = process.cwd();
+    const subject = subjectOf(tool.name, args, cwd);
+
+    return evaluateRules(
+      subject,
+      cwd,
+      this.trust?.root ?? cwd,
+      this.isTrusted()
+    );
+  }
+
   async authorize(
-  tool: ForgeTool,
-  args: unknown,
-  preparedPreview?: string
-): Promise<boolean> {
-  switch (tool.access) {
-    case "read":
-      return true;
+    tool: ForgeTool,
+    args: unknown,
+    preparedPreview?: string
+  ): Promise<boolean> {
+    return (await this.authorizeDetailed(tool, args, preparedPreview)).allowed;
+  }
 
-    case "execute":
-      console.log(
-        `[Forge] Execution denied by policy: ${tool.name}`
-      );
-      return false;
-
-    case "write": {
-      if (
-        this.isTrusted() &&
-        (this.yolo || tool.autoApprove?.(args))
-      ) {
-        return true;
-      }
-
-      const grantKey =
-        tool.permissionKey?.(args) ?? tool.name;
-
-      if (this.hasGrant(grantKey)) {
-        return true;
-      }
-
-      const preview =
-        preparedPreview ?? tool.preview?.(args);
-
-      if (!preview?.trim()) {
-        console.log(
-          `[Forge] Missing write preview: ${tool.name}`
-        );
-        return false;
-      }
-
-      const decision = await this.approve({
-        tool: tool.name,
-        preview,
-      });
-
-      if (decision === "always") {
-        this.addGrant(grantKey);
-      }
-
-      return decision !== false;
+  async authorizeDetailed(
+    tool: ForgeTool,
+    args: unknown,
+    preparedPreview?: string
+  ): Promise<AuthResult> {
+    if (tool.access === "execute") {
+      console.log(`[Forge] Execution denied by policy: ${tool.name}`);
+      return { allowed: false, via: "policy-deny" };
     }
 
-    default:
-      return false;
+    const match = this.evaluate(tool, args);
+
+    if (match?.decision === "deny") {
+      console.log(`[Forge] ${tool.name}: denied by rule (${match.rule})`);
+      return { allowed: false, via: "rule-deny", rule: match.rule };
+    }
+
+    if (tool.access === "read") {
+      return { allowed: true, via: "read" };
+    }
+
+    if (tool.access !== "write") {
+      return { allowed: false, via: "policy-deny" };
+    }
+
+    const mustAsk = match?.decision === "ask";
+    const ruleAllowed = match?.decision === "allow";
+
+    if (!mustAsk) {
+      if (ruleAllowed) {
+        return { allowed: true, via: "rule-allow", rule: match?.rule };
+      }
+
+      if (this.isTrusted()) {
+        if (this.yolo) return { allowed: true, via: "yolo" };
+        if (tool.autoApprove?.(args)) return { allowed: true, via: "auto" };
+      }
+
+      const key = tool.permissionKey?.(args) ?? tool.name;
+
+      if (this.hasGrant(key)) return { allowed: true, via: "grant" };
+    }
+
+    const preview = preparedPreview ?? tool.preview?.(args);
+
+    if (!preview?.trim()) {
+      console.log(`[Forge] Missing write preview: ${tool.name}`);
+      return { allowed: false, via: "no-preview" };
+    }
+
+    const decision = await this.approve({
+      tool: tool.name,
+      preview: mustAsk ? `[${match?.rule}]\n\n${preview}` : preview,
+    });
+
+    if (decision === "always" && !mustAsk) {
+      this.addGrant(tool.permissionKey?.(args) ?? tool.name);
+    }
+
+    return {
+      allowed: decision !== false,
+      via:
+        decision === false
+          ? "user-deny"
+          : decision === "always" && !mustAsk
+            ? "user-always"
+            : "user",
+      rule: mustAsk ? match?.rule : undefined,
+    };
   }
-}
 }

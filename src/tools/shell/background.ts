@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { safeEnv } from "../../security/paths";
+import { sandboxed } from "../../security/sandbox";
 
 const MAX_BUFFER_CHARS = 100_000;
 const MAX_JOBS = 8;
@@ -38,7 +39,7 @@ export function startJob(argv: readonly string[]): Job {
     throw new Error(`Too many background processes (max ${MAX_JOBS}); stop one first`);
   }
 
-  const [program, ...args] = argv;
+  const [program, ...args] = sandboxed(argv);
 
   // A new process group lets us stop the whole tree (npm -> node).
   const child = spawn(program, args, {

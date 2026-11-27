@@ -3,6 +3,8 @@ import type OpenAI from "openai";
 
 import { runHooks } from "../hooks";
 import { changeLog } from "../session/changes";
+import { audit } from "../security/audit";
+import { subjectOf } from "../permissions/rules";
 import {
   PermissionManager,
   type ApprovalHandler,
@@ -166,22 +168,32 @@ export class ToolRegistry {
       //
       // Prepared write tools provide their diff preview.
       // Legacy write tools use tool.preview(args).
-      const allowed = await this.permissions.authorize(
+      const auth = await this.permissions.authorizeDetailed(
         tool,
         args,
         prepared?.preview
       );
+      const subject = subjectOf(name, args, process.cwd());
+      const target = subject.argv ? subject.target : subject.target || name;
 
-      if (!allowed) {
+      if (!auth.allowed) {
         console.log(`[Forge] ${name}: rejected`);
 
+        if (tool.access === "write") {
+          audit({ tool: name, target, decision: "denied", via: auth.via, rule: auth.rule });
+        }
+
         return rejected(
-          `Permission denied for tool: ${name}`
+          auth.via === "rule-deny"
+            ? `Blocked by permission rule (${auth.rule}). Do not retry this; ` +
+                "choose a different approach or ask the user."
+            : `Permission denied for tool: ${name}`
         );
       }
 
       // 5. Execute only after authorization.
       console.log(`[Forge] Executing: ${name}`);
+      const startedAt = Date.now();
 
       const affected = tool.affectedPath?.(args);
       const snapshot = affected ? changeLog.begin(affected) : null;
@@ -195,6 +207,18 @@ export class ToolRegistry {
       }
 
       console.log(`[Forge] ${name}: ${result.status}`);
+
+      if (tool.access === "write") {
+        audit({
+          tool: name,
+          target,
+          decision: "allowed",
+          via: auth.via,
+          rule: auth.rule,
+          status: result.status,
+          durationMs: Date.now() - startedAt,
+        });
+      }
 
       // PostToolUse hooks (formatters, linters) can add feedback.
       const after = await runHooks("PostToolUse", {
