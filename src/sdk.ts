@@ -83,7 +83,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
     const tools: RunResult["tools"] = [];
 
     toolRegistry.setApprovalHandler(async (request) => {
-      if (options.yes) return true;
+      if (options.yes) return "yolo";
 
       console.error(
         `[Forge] Denied ${request.tool}: pass --yes to allow writes.`

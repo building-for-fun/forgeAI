@@ -95,7 +95,7 @@ Every write-class call (commands, edits, commits, pushes, ...) is appended to `~
 {"ts":"2026-11-28T…","cwd":"/proj","tool":"run_command","target":"npm run build","decision":"allowed","via":"user","status":"success","durationMs":4210}
 ```
 
-`via` is one of `rule-allow`, `rule-deny`, `policy-deny`, `auto`, `yolo`, `grant`, `user`, `user-always`, `user-deny`. Targets are redacted for secrets and clipped to 400 chars. Disable with `FORGE_AUDIT=0`.
+`via` is one of `rule-allow`, `rule-deny`, `policy-deny`, `auto`, `yolo` (/yolo or headless `--yes`), `grant`, `user`, `user-always`, `user-deny`. Targets are redacted for secrets and clipped to 400 chars. Disable with `FORGE_AUDIT=0`.
 
 View it with `forge audit` (this project, last 50), or in the TUI with `/audit`, `/audit denied`, `/audit <n>`:
 

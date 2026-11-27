@@ -16,7 +16,9 @@ export type ApprovalRequest = {
 
 // "always" approves and remembers the grant for this session.
 // { edit } rejects this call and proposes a replacement for review.
-export type ApprovalDecision = boolean | "always" | { edit: string };
+// "yolo" approves like a blanket --yes flag: nothing is remembered and the
+// audit log records it as yolo rather than a personal decision.
+export type ApprovalDecision = boolean | "always" | "yolo" | { edit: string };
 
 // How a call was decided; recorded in the audit log.
 export type AuthVia =
@@ -203,6 +205,8 @@ export class PermissionManager {
       via:
         decision === false
           ? "user-deny"
+          : decision === "yolo"
+            ? "yolo"
           : decision === "always" && !mustAsk
             ? "user-always"
             : "user",

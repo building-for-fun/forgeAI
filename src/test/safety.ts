@@ -148,4 +148,19 @@ assert.equal(readAudit({ limit: 1 }).length, 1);
 assert.match(formatAudit(deniedOnly), /DENIED .*run_command: sudo ls/);
 assert.throws(() => parseSince("soon"), /Invalid duration/);
 
+// A blanket "yolo" approval (headless --yes) is labelled as such and
+// never creates a remembered grant.
+let yoloPrompts = 0;
+const yoloManager = new PermissionManager(async () => {
+  yoloPrompts++;
+  return "yolo";
+});
+const yoloTool = createFile;
+const yoloArgs = { path: "yolo.txt", content: "x" };
+const yoloAuth = await yoloManager.authorizeDetailed(yoloTool, yoloArgs, "preview");
+assert.equal(yoloAuth.allowed, true);
+assert.equal(yoloAuth.via, "yolo");
+await yoloManager.authorizeDetailed(yoloTool, yoloArgs, "preview");
+assert.equal(yoloPrompts, 2);
+
 console.log("safety: ok");
