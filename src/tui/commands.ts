@@ -64,6 +64,10 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: "Show changes Forge made to files this session",
   },
   {
+    name: "/rewind",
+    description: "Go back to before an earlier prompt (/rewind, /rewind <n> [code|chat|both])",
+  },
+  {
     name: "/undo",
     description: "Undo Forge's most recent file change",
   },

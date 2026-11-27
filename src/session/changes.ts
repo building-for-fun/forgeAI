@@ -50,6 +50,37 @@ export class ChangeLog {
     }
   }
 
+  /** Position to rewind to with undoTo(). */
+  mark(): number {
+    return this.changes.length;
+  }
+
+  filesSince(mark: number): string[] {
+    return [...new Set(this.changes.slice(mark).map((c) => c.path))];
+  }
+
+  /** Revert every change after `mark`, newest first; stops at a conflict. */
+  undoTo(mark: number): string {
+    const target = Math.max(0, Math.min(mark, this.changes.length));
+    const files = this.filesSince(target);
+    let reverted = 0;
+
+    while (this.changes.length > target) {
+      const before = this.changes.length;
+      const message = this.undo();
+
+      if (this.changes.length === before) {
+        return `Reverted ${reverted} change(s), then stopped. ${message}`;
+      }
+
+      reverted++;
+    }
+
+    return reverted
+      ? `Restored ${files.length} file(s): ${files.join(", ")}`
+      : "No file changes to restore.";
+  }
+
   get count(): number {
     return this.changes.length;
   }

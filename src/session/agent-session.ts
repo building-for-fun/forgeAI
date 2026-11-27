@@ -307,6 +307,16 @@ export class AgentSession {
     return this.turns.map((t) => [...t]);
   }
 
+  /** Drop every turn from `index` on (used by /rewind). */
+  truncateTurns(index: number): void {
+    if (this.busy) {
+      throw new Error("Cannot rewind an active session");
+    }
+
+    this.turns.length = Math.max(0, Math.min(index, this.turns.length));
+    this.lastContext = null;
+  }
+
   loadState(turns: Message[][], plan: string | null): void {
     if (this.busy) {
       throw new Error("Cannot load into an active session");

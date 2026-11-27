@@ -36,6 +36,7 @@ import {
 } from "../session/store";
 import { expandCommand, loadAgents, loadSkills } from "../extensions/registry";
 import { changeLog } from "../session/changes";
+import { checkpoints, type RewindScope } from "../session/checkpoints";
 import { projectTrust, resolveProjectRoot } from "../permissions/trust";
 import { checkCall, describeRules } from "../permissions/rules-cli";
 import { formatDoctor, runDoctor } from "../doctor";
@@ -677,11 +678,23 @@ export async function startTUI(): Promise<void> {
     sessionId = saved.id;
     sessionTitle = saved.title;
     lastResponse = "";
+    checkpoints.clear();
+    renderTurns(saved.turns);
+
+    conversation.addNotice(
+      `Resumed session "${saved.title}" (${saved.turns.length} turn(s)).`
+    );
+    updateContextMeter();
+    activity.content = "Session resumed";
+  }
+
+  function renderTurns(turns: readonly (readonly { role: string; content?: unknown }[])[]): void {
+    lastResponse = "";
     conversation.clear();
     runningTools.clear();
-    header.visible = false;
+    header.visible = turns.length === 0;
 
-    for (const turn of saved.turns) {
+    for (const turn of turns) {
       const user = turn.find((m) => m.role === "user");
       const answer = [...turn]
         .reverse()
@@ -695,18 +708,73 @@ export async function startTUI(): Promise<void> {
         lastResponse = answer.content;
       }
     }
+  }
 
-    conversation.addNotice(
-      `Resumed session "${saved.title}" (${saved.turns.length} turn(s)).`
-    );
-    updateContextMeter();
-    activity.content = "Session resumed";
+  function rewindCommand(args: string[]): void {
+    const items = checkpoints.list();
+
+    if (busy) {
+      conversation.addNotice("Wait for the current task to finish.");
+      return;
+    }
+
+    if (args.length === 0) {
+      conversation.addNotice(
+        items.length === 0
+          ? "No checkpoints yet. Send a prompt first."
+          : "CHECKPOINTS (state before each prompt)\n\n" +
+              items
+                .map((c, i) => {
+                  const files = checkpoints.filesSince(i + 1, changeLog).length;
+                  return `${String(i + 1).padStart(2)}. ${c.prompt}${files ? `   [${files} file(s) changed since]` : ""}`;
+                })
+                .join("\n") +
+              "\n\nRewind: /rewind <n> [code|chat|both]   (default both)\n" +
+              "code = restore files, chat = forget the conversation after that prompt.\n" +
+              "Files changed by run_command are not tracked; use git for those."
+      );
+      return;
+    }
+
+    const n = Number(args[0]);
+    const scope = (args[1] ?? "both") as RewindScope;
+    const cp = checkpoints.get(n);
+
+    if (!Number.isInteger(n) || !cp) {
+      conversation.addNotice(`No checkpoint ${args[0]}. Use /rewind to list them.`);
+      return;
+    }
+
+    if (!["code", "chat", "both"].includes(scope)) {
+      conversation.addNotice("Scope must be code, chat or both.");
+      return;
+    }
+
+    const notes: string[] = [];
+
+    if (scope !== "chat") notes.push(changeLog.undoTo(cp.mark));
+
+    if (scope !== "code") {
+      if (cp.turnIndex === null) {
+        notes.push("Conversation cannot be rewound past a /compact; use /rewind " + n + " code.");
+      } else {
+        session.truncateTurns(cp.turnIndex);
+        renderTurns(session.exportTurns());
+        checkpoints.dropFrom(n);
+        persistSession();
+        updateContextMeter();
+        notes.push(`Conversation rewound to before: "${cp.prompt}"`);
+      }
+    }
+
+    conversation.addNotice(`Rewound to checkpoint ${n}.\n${notes.join("\n")}`);
   }
 
   function clearConversation(): void {
     sessionId = newSessionId();
     sessionTitle = "";
     session.clear();
+    checkpoints.clear();
     lastResponse = "";
     conversation.clear();
     runningTools.clear();
@@ -1191,6 +1259,7 @@ export async function startTUI(): Promise<void> {
 
     if (prompt === "/compact") {
       const result = busy ? null : session.compact();
+      if (result) checkpoints.detachConversation();
       conversation.addNotice(
         busy
           ? "Wait for the current task to finish."
@@ -1272,6 +1341,12 @@ export async function startTUI(): Promise<void> {
         conversation.addNotice(error instanceof Error ? error.message : String(error));
       }
 
+      return;
+    }
+
+    if (prompt === "/rewind" || prompt.startsWith("/rewind ")) {
+      resetComposer();
+      rewindCommand(prompt.slice(7).trim().split(/\s+/).filter(Boolean));
       return;
     }
 
@@ -1525,6 +1600,7 @@ export async function startTUI(): Promise<void> {
     header.visible = false;
 
     history.push(display ?? prompt);
+    checkpoints.record(display ?? prompt, session.getTurnCount(), changeLog.mark());
     busy = true;
     abortController = new AbortController();
     const { signal } = abortController;

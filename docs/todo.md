@@ -39,7 +39,7 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 
 - [ ] Inline diff in approval prompt; edit a proposed command before approving
 - [ ] `@file` fuzzy picker improvements; `!` shell passthrough
-- [ ] `/rewind` to a checkpoint (beyond `/undo`)
+- [x] `/rewind [n] [code|chat|both]`: per-prompt checkpoints restoring files and/or conversation
 - [ ] Prompt history search, vim keybindings
 - [ ] Status line: model, tokens, cost, git branch
 - [ ] `web_search` tool (only `web_fetch` exists)
