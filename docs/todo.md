@@ -46,7 +46,7 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 
 ## P5 — Agent capabilities
 
-- [ ] Parallel subagents (currently sequential)
+- [x] Parallel read-only subagents (`run_agents`, `FORGE_MAX_PARALLEL`, default 3; writers stay sequential via `run_agent`)
 - [ ] Full LSP client: go-to-definition, find-references, rename
 - [ ] Background tasks that run alongside a user prompt
 - [ ] Plugin/marketplace format bundling skills, agents, commands, hooks, MCP servers

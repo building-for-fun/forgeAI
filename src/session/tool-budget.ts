@@ -14,7 +14,7 @@ const OPTIONAL_GROUPS: { names: RegExp; wanted: RegExp }[] = [
     wanted: /\b(server|watch|watcher|background|dev|serve|long[- ]running|logs?)\b/i,
   },
   {
-    names: /^(run_agent|use_skill|web_fetch)$/,
+    names: /^(run_agents?|use_skill|web_fetch)$/,
     wanted: /\b(agent|sub-?agent|skills?|https?|url|docs?|documentation|web|fetch)\b/i,
   },
 ];

@@ -103,6 +103,7 @@ const AGENT_TOOLS = [
   "update_todos",
   "use_skill",
   "run_agent",
+  "run_agents",
   "run_command",
   "bg_start",
   "bg_output",

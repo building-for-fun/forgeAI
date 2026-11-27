@@ -147,7 +147,7 @@ export const READ_ONLY_AGENT_TOOLS = [
 ];
 
 // Subagents never get run_agent (no recursion) or update_todos.
-const BLOCKED = new Set(["run_agent", "update_todos", "use_skill"]);
+const BLOCKED = new Set(["run_agent", "run_agents", "update_todos", "use_skill"]);
 
 export function resolveAgentTools(requested: string[], known: string[]): string[] {
   if (requested.length === 0) {
@@ -169,7 +169,9 @@ export function resolveAgentTools(requested: string[], known: string[]): string[
 export function describeExtensions(): string {
   const skills = loadSkills().slice(0, 10);
   const agents = loadAgents().slice(0, 10);
-  let text = "";
+  let text =
+    "\nTo research several independent parts of the codebase at once, call " +
+    "run_agents (read-only, parallel).\n";
 
   if (skills.length) {
     text +=
@@ -180,7 +182,7 @@ export function describeExtensions(): string {
 
   if (agents.length) {
     text +=
-      "\nCustom agents (delegate a self-contained task with run_agent):\n" +
+      "\nCustom agents (delegate a self-contained task with run_agent; use run_agents to research several things in parallel):\n" +
       agents.map((a) => `- ${a.name}: ${a.description.slice(0, 100)}`).join("\n") +
       "\n";
   }

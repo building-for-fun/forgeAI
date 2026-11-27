@@ -1,12 +1,8 @@
 import { z } from "zod";
 
-import {
-  loadAgents,
-  resolveAgentTools,
-} from "../../extensions/registry";
+import { loadAgents } from "../../extensions/registry";
 import { defineTool, failure, success } from "../types";
-
-const MAX_RESULT_CHARS = 3_000;
+import { runSubagent } from "./subagent";
 
 export const runAgent = defineTool({
   name: "run_agent",
@@ -41,35 +37,10 @@ export const runAgent = defineTool({
       );
     }
 
-    // Imported lazily: the agent module depends on the tool registry.
-    const { toolRegistry } = await import("../index");
-    const { AgentSession } = await import("../../session/agent-session");
-
-    const allowed = resolveAgentTools(
-      definition.tools,
-      toolRegistry.getNames()
-    );
-
-    const session = new AgentSession(
-      `You are the "${definition.name}" agent working in this repository.\n` +
-        "Complete the task, then reply with a concise final answer.\n\n" +
-        definition.prompt,
-      { allowedTools: allowed, subagent: true }
-    );
-
-    if (definition.model) {
-      session.setModel(definition.model);
-    }
-
     console.log(`[Forge] Running agent: ${definition.name}`);
 
     try {
-      const answer = await session.send(task);
-      return success(
-        answer.length > MAX_RESULT_CHARS
-          ? `${answer.slice(0, MAX_RESULT_CHARS)}\n[truncated]`
-          : answer
-      );
+      return success(await runSubagent(definition, task));
     } catch (error) {
       return failure(
         `Agent failed: ${error instanceof Error ? error.message : String(error)}`
