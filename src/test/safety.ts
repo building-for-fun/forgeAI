@@ -6,6 +6,7 @@ import { join } from "node:path";
 const home = mkdtempSync(join(tmpdir(), "forge-safety-home-"));
 const proj = mkdtempSync(join(tmpdir(), "forge-safety-proj-"));
 process.env.FORGE_HOME = home;
+process.env.FORGE_AUDIT = "1";
 process.chdir(proj);
 
 const { evaluateRules, ruleMatches, subjectOf } = await import("../permissions/rules");

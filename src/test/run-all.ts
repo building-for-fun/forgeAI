@@ -22,7 +22,7 @@ for (const file of files) {
   const r = spawnSync(
     process.execPath,
     ["--import", "tsx", join(dir, file)],
-    { encoding: "utf8", env: { ...process.env, FORGE_HOME: join(dir, ".nohome") } }
+    { encoding: "utf8", env: { ...process.env, FORGE_HOME: join(dir, ".nohome"), FORGE_AUDIT: "0" } }
   );
   const ok = r.status === 0;
   console.log(`${ok ? "PASS" : "FAIL"} ${file}`);
