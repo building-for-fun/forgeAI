@@ -10,6 +10,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -103,6 +104,23 @@ const TASKS: EvalTask[] = [
         ? null
         : "tsc still fails",
   },
+  {
+    name: "verify-breaking-change",
+    files: {
+      "tsconfig.json":
+        '{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}',
+      "fmt.ts": "export function fmt(n: number): string {\n  return String(n);\n}\n",
+      "main.ts":
+        'import { fmt } from "./fmt";\nexport const out = fmt(5);\n',
+    },
+    prompt:
+      "Add a required second parameter `unit: string` to fmt in fmt.ts so it returns e.g. '5 kg'. Keep the project type-checking.",
+    check: (d) =>
+      run(d, join(here, "../../node_modules/.bin/tsc"), ["-p", "."])
+        .status === 0
+        ? null
+        : "tsc fails (caller not updated)",
+  },
 ];
 
 const args = process.argv.slice(2);
@@ -127,6 +145,10 @@ for (const task of TASKS.filter((t) => t.name.includes(filter))) {
   for (const [file, content] of Object.entries(task.files)) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), content);
+  }
+
+  if (task.files["tsconfig.json"]) {
+    symlinkSync(join(here, "../../node_modules"), join(dir, "node_modules"));
   }
 
   const start = Date.now();

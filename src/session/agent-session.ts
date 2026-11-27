@@ -29,6 +29,12 @@ import {
 } from "./limits";
 import { fitTools } from "./tool-budget";
 import { redact } from "../security/redact";
+import {
+  EDIT_TOOLS,
+  MAX_VERIFY_ROUNDS,
+  verifyEdits,
+  verifyEnabled,
+} from "./verify";
 
 export type TokenUsage = {
   promptTokens: number;
@@ -427,6 +433,8 @@ export class AgentSession {
     }
 
     let emptyRetries = 0;
+    let editedSinceVerify = false;
+    let verifyRounds = 0;
     const seenCalls = new Set<string>();
     const fileReads = new Map<string, number>();
 
@@ -701,6 +709,29 @@ export class AgentSession {
       }
 
       if (!assistant.tool_calls?.length) {
+        // Check edited code before accepting the final answer.
+        if (
+          mode === "build" &&
+          editedSinceVerify &&
+          verifyEnabled() &&
+          verifyRounds < MAX_VERIFY_ROUNDS &&
+          iteration < limits.maxIterations - 2
+        ) {
+          editedSinceVerify = false;
+          const problems = await verifyEdits(process.cwd());
+
+          if (problems) {
+            verifyRounds++;
+            this.emit({
+              type: "notice",
+              text: "Verify: type check found problems, asking the model to fix them.",
+            });
+            turn.push({ role: "assistant", content: assistant.content });
+            turn.push({ role: "user", content: problems });
+            continue;
+          }
+        }
+
         const answer =
           assistant.content?.trim() ||
           "The model returned an empty response.";
@@ -795,6 +826,10 @@ export class AgentSession {
           name,
           status: result.status,
         });
+
+        if (EDIT_TOOLS.has(name) && result.status === "success") {
+          editedSinceVerify = true;
+        }
 
         if (name === "update_todos" && result.status === "success") {
           this.emit({ type: "todos.updated", todos: getTodos() });

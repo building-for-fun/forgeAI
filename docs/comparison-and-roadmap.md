@@ -41,6 +41,8 @@ Assessment date: 2026-11-25. Based on a read of the repo (~8.5k lines of TypeScr
 6. ~~**Git write operations** and `gh` integration.~~ Done (`git_commit`, `git_branch`, `git_push`, `gh_view`, `gh_pr_create` in `src/tools/git/`).
 7. ~~**Diagnostics tool,**~~ Done (`diagnostics` runs tsc, go vet or a Python syntax check and returns `file:line` errors). A full language-server client is still open.
 
+- **Verify loop:** done. In build mode, after `create_file`/`edit_file`/`multi_edit_file`, Forge runs `diagnostics` before accepting the final answer and feeds errors back (max 2 rounds; `src/session/verify.ts`). Disable with `FORGE_VERIFY=0`.
+
 ## Notes
 
 - New tools follow the repo convention: `<name>.ts` for logic and `<name>.tool.ts` for the `defineTool` wrapper. Add each to its `index.ts` array and to `AGENT_TOOLS` in `src/tui/app.ts`.
