@@ -20,6 +20,8 @@
   "scripts": {
     "start": "node --experimental-ffi --import tsx src/tui/app.ts",
     "typecheck": "tsc --noEmit",
+    "test": "tsx src/test/run-all.ts",
+    "eval": "tsx src/eval/run.ts",
     "model:build": "tsx src/modelfile.ts",
     "model:build:vision": "tsx src/modelfile.ts vision",
     "model:inspect": "ollama show --modelfile forge-fast",

@@ -15,6 +15,8 @@ const HELP = `Forge - local agentic coding assistant
 Usage:
   forge                 Start the interactive TUI (Node 26+)
   forge "your prompt"   One-shot prompt (prints the answer and exits)
+  forge -p "prompt" --output-format json [--yes] [--plan] [--allowed-tools a,b]
+                        Headless mode for scripts/CI (see: forge -p --help)
   forge setup vision    Build the image model (forge-vision from qwen2.5vl:7b)
   forge setup [base]    Build a tuned Ollama model from a base (default qwen3:4b-instruct -> forge-fast)
   forge skill add <src> Install skills from GitHub/git/local (see: forge skill)

@@ -1,0 +1,87 @@
+# Headless mode
+
+Run Forge non-interactively for scripts, CI and automation. No TUI, no Node 26 needed (Node 22+ works).
+
+```bash
+forge -p "your prompt" [options]
+forge "your prompt"             # same, text output
+echo "your prompt" | forge -p   # prompt from stdin
+git diff | forge -p "review this diff"   # stdin is appended to the prompt
+```
+
+Without the global `forge` command, use `npx tsx src/index.ts -p "..."`.
+
+## Options
+
+| Option | Description |
+|---|---|
+| `-p`, `--print` | Headless mode. Optional; a bare prompt also runs headless. |
+| `--output-format <fmt>` | `text` (default), `json`, or `stream-json`. |
+| `--yes`, `--yolo` | Auto-approve write operations (file edits, git commits, etc.). |
+| `--plan` | Read-only tools only; the answer is a plan, nothing is changed. |
+| `--allowed-tools a,b,c` | Restrict which tools the model may use (see `/tools` in the TUI for names). |
+| `--model <name>` | Override `LLM_MODEL` for this run. |
+| `-h`, `--help` | Show usage. |
+
+`--opt=value` syntax works too. Model/endpoint config comes from `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` (env, `~/.forge/.env`, or `./.env`).
+
+## Permissions
+
+There is no terminal to ask, so **writes are denied unless you pass `--yes`**. Denied operations are reported on stderr and the model is told they were rejected. `execute`-class tools remain denied by policy either way.
+
+Use `--yes` only in directories you trust, ideally a throwaway checkout or CI workspace. For safe analysis, combine `--plan` or `--allowed-tools read_file,search_files,glob_files`.
+
+## Output formats
+
+**text** — only the final answer on stdout; progress and logs go to stderr/are omitted.
+
+**json** — one JSON object on stdout; logs go to stderr:
+
+```json
+{"type":"result","is_error":false,"result":"The name is forge.",
+ "tools":[{"name":"read_file","status":"success"}],
+ "usage":{"promptTokens":7153,"completionTokens":128,"lastPrompt":7153},
+ "duration_ms":16123}
+```
+
+On failure `is_error` is `true` and `result` holds the error message.
+
+**stream-json** — newline-delimited JSON events as they happen, ending with the same `result` record:
+
+```
+{"type":"tool.started","name":"read_file"}
+{"type":"tool.completed","name":"read_file","status":"success"}
+{"type":"message.delta","text":"The name "}
+{"type":"result","is_error":false,"result":"..."}
+```
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | Runtime error (LLM unreachable, tool loop failure, etc.) |
+| 2 | Bad usage (empty prompt, unknown option, invalid format) |
+
+## Examples
+
+```bash
+# Ask a question about the repo
+forge -p "Where is the permission check implemented?"
+
+# Fix something unattended, then read the JSON result
+forge -p "Fix the failing type errors" --yes --output-format json | jq -r .result
+
+# Read-only review in CI
+git diff origin/main | forge -p "Review for bugs" --plan
+
+# Fail a CI step if Forge errors
+forge -p "Update the changelog" --yes || exit 1
+
+# Use a different model
+forge -p "Summarize README.md" --model qwen3:8b
+```
+
+## Evals
+
+`npm run eval` runs a small suite through headless mode against fixture projects and reports pass/fail (needs a live LLM). Filter with `npm run eval -- --filter rename`, or add `--json` for machine-readable output. Tasks live in `src/eval/run.ts`.

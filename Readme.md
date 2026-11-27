@@ -17,6 +17,7 @@ Then run `forge` in any project:
 ```sh
 forge                # interactive TUI
 forge "your prompt"  # one-shot
+forge -p "your prompt" --output-format json --yes   # headless for scripts/CI, see docs/headless.md
 forge setup          # (re)build the forge-fast Ollama model
 forge setup vision   # build forge-vision (qwen2.5vl:7b, ~6 GB download) for image input
 forge setup llama3.2:3b 32k   # build a tuned variant (forge-llama3.2-3b), optional context (default 16k); or /model tune <base> [ctx] in the TUI. Forge auto-detects the loaded context of Ollama/LM Studio models; FORGE_NUM_CTX overrides

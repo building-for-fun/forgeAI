@@ -36,7 +36,7 @@ Assessment date: 2026-11-25. Based on a read of the repo (~8.5k lines of TypeScr
 1. ~~**MCP client support.**~~ Done (`src/mcp/`, `/mcp`). Highest capability gain for the least work.
 2. **More tools:** ~~`glob`~~, ~~`multi_edit`~~ (done), background-shell tool (all done).
 3. ~~**Multi-provider and model picker,**~~ Done (`src/providers.ts`, `forge provider`, `/model` picker).
-4. **Headless mode** with JSON output, a real test runner (vitest), and CI.
+4. ~~**Headless mode** with JSON output, a test runner and CI.~~ Done: `forge -p "..." --output-format json|stream-json [--yes] [--plan] [--allowed-tools a,b]` (`src/headless.ts`), `npm test` (offline scripts via `src/test/run-all.ts`), `.github/workflows/ci.yml`, and `npm run eval` (`src/eval/run.ts`, live-LLM pass/fail tasks). Still open: migrating to vitest.
 5. ~~**Hooks and user-defined slash commands.**~~ Done (`src/hooks/`, `.forge/commands`).
 6. ~~**Git write operations** and `gh` integration.~~ Done (`git_commit`, `git_branch`, `git_push`, `gh_view`, `gh_pr_create` in `src/tools/git/`).
 7. ~~**Diagnostics tool,**~~ Done (`diagnostics` runs tsc, go vet or a Python syntax check and returns `file:line` errors). A full language-server client is still open.

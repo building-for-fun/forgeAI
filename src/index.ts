@@ -1,53 +1,51 @@
-
-import { runAgent } from "./agent";
 import { terminal } from "./cli/terminal";
-import { startMcp, stopMcp } from "./mcp/client";
+import {
+  HEADLESS_USAGE,
+  parseArgs,
+  runHeadless,
+  UsageError,
+} from "./headless";
 
-const USAGE =
-  "Usage:\n" +
-  '  forge "your prompt"   One-shot prompt\n' +
-  "  forge                 Interactive TUI (Node 26+)\n";
-
-async function main(): Promise<void> {
+async function main(): Promise<number> {
   const args = process.argv.slice(2);
 
-  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
-    console.log(USAGE);
-    return;
+  if (args.length === 0 && process.stdin.isTTY) {
+    console.log(
+      HEADLESS_USAGE +
+        "\nStart the interactive TUI with `forge` (or `npm start`)."
+    );
+    return 0;
   }
 
-  if (args.length === 0) {
-    console.log(USAGE + "\nStart the interactive TUI with `forge` (or `npm start`).");
-    return;
-  }
+  let options;
 
-  console.log("Forge is starting...\n");
-
-  for (const server of await startMcp()) {
-    if (server.state === "failed") {
-      console.warn(`[Forge] MCP server "${server.name}" failed: ${server.error}`);
+  try {
+    options = parseArgs(args);
+  } catch (error) {
+    if (error instanceof UsageError) {
+      console.error(`${error.message}\n\n${HEADLESS_USAGE}`);
+      return 2;
     }
+
+    throw error;
   }
 
-  const prompt = args.join(" ").trim();
-
-  if (!prompt) {
-    console.error("Please provide a non-empty prompt.");
-    process.exitCode = 1;
-    return;
+  if (options.help) {
+    console.log(HEADLESS_USAGE);
+    return 0;
   }
 
-  const response = await runAgent(prompt);
-
-  console.log(`\nForge:\n${response}`);
+  return runHeadless(options);
 }
 
 main()
+  .then((code) => {
+    process.exitCode = code;
+  })
   .catch((error) => {
     console.error("[Forge] Fatal error:", error);
     process.exitCode = 1;
   })
   .finally(() => {
     terminal.close();
-    void stopMcp();
   });
