@@ -40,7 +40,7 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 ## P4 — UX parity
 
 - [x] Colored diff in the approval prompt; press `E` to edit a proposed command (re-checked against rules/hooks and shown again before it runs)
-- [ ] `@file` fuzzy picker improvements; `!` shell passthrough
+- [x] `@file` picker ranks recently changed files first; `!cmd` shell passthrough (sandboxed, deny rules + audit apply, output shared with the model)
 - [x] `/rewind [n] [code|chat|both]`: per-prompt checkpoints restoring files and/or conversation
 - [ ] Prompt history search, vim keybindings
 - [x] Status line: model and mode, context and tokens, git branch with changed-file count, trust/YOLO/sandbox badges (cost skipped: local models are free)

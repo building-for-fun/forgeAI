@@ -21,6 +21,7 @@ import {
 } from "../session/store";
 import { checkEnvironment } from "../setup";
 import { toolRegistry } from "../tools";
+import { runUserShell, shellContext } from "../shell-passthrough";
 import { expandMentions, listProjectFiles } from "../tui/files";
 
 const color = (code: number) => (text: string): string =>
@@ -62,7 +63,7 @@ export const REPL_HELP = [
   "  /status            Model, mode, trust, sandbox and token use",
   "  /exit              Quit (Ctrl+D also works)",
   "",
-  "Tips: end a line with \\ to continue on the next line; @path attaches a file;",
+  "Tips: end a line with \\ to continue on the next line; @path attaches a file;\n  !cmd runs a command yourself (the model sees the output next turn);",
   "Ctrl+C interrupts a running turn. Setup checks: forge doctor",
 ].join("\n");
 
@@ -298,6 +299,8 @@ export async function runRepl(): Promise<number> {
     .then((list) => (files = new Set(list)))
     .catch(() => undefined);
 
+  const shellContexts: string[] = [];
+
   const runPrompt = async (prompt: string): Promise<void> => {
     abort = new AbortController();
     sessionTitle ||= prompt.replace(/\s+/g, " ").slice(0, 70);
@@ -311,7 +314,9 @@ export async function runRepl(): Promise<number> {
         );
       }
 
-      await session.send(expanded.prompt, abort.signal);
+      const notes = shellContexts.splice(0).join("\n\n");
+
+      await session.send(notes ? `${notes}\n\n${expanded.prompt}` : expanded.prompt, abort.signal);
     } catch (error) {
       console.log(
         abort.signal.aborted
@@ -445,6 +450,13 @@ export async function runRepl(): Promise<number> {
 
     if (text.startsWith("/")) {
       if (!(await command(text))) break;
+      continue;
+    }
+
+    if (text.startsWith("!")) {
+      const run = await runUserShell(text.slice(1));
+      console.log(run.ok ? run.output : red(run.output));
+      shellContexts.push(shellContext(run));
       continue;
     }
 

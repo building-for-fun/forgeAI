@@ -54,6 +54,7 @@ import {
   expandMentions,
   findFiles,
   listProjectFiles,
+  recentFiles,
 } from "./files";
 import { copyNative, lastCodeBlock } from "./clipboard";
 import { buildInitPrompt } from "../init";
@@ -67,6 +68,7 @@ import {
 } from "./context-meter";
 
 import { AGENT_TOOLS } from "../agent-tools";
+import { runUserShell, shellContext } from "../shell-passthrough";
 import { toolRegistry } from "../tools";
 import { sandboxStatus } from "../security/sandbox";
 import { formatLocation, formatSafety, gitInfo, shortPath } from "./status";
@@ -116,17 +118,21 @@ export async function startTUI(): Promise<void> {
   const history = new PromptHistory();
   let projectFiles: string[] = [];
   let fileSet = new Set<string>();
+  let recentList: string[] = [];
+  // Output of `!cmd` runs, shown to the model with the next prompt.
+  const shellContexts: string[] = [];
   let abortController: AbortController | null = null;
   let lastCtrlC = 0;
   let lastResponse = "";
 
   const IDLE_HINT =
-    "Ready  ·  / commands  ·  @ files  ·  ⇧Tab plan/build  ·  ↑↓ history";
+    "Ready  ·  / commands  ·  @ files  ·  ! shell  ·  ⇧Tab plan/build  ·  ↑↓ history";
 
   async function refreshFiles(): Promise<void> {
     try {
       projectFiles = await listProjectFiles();
       fileSet = new Set(projectFiles);
+      recentList = await recentFiles();
     } catch {
       // File tagging is optional; keep the previous list.
     }
@@ -473,7 +479,7 @@ export async function startTUI(): Promise<void> {
     if (mention) {
       menuMode = "file";
 
-      return findFiles(mention.query, projectFiles, MENU_ROWS).map(
+      return findFiles(mention.query, projectFiles, MENU_ROWS, recentList).map(
         (path) => ({
           label: path,
           description: "",
@@ -891,6 +897,7 @@ export async function startTUI(): Promise<void> {
         }
         updateContextMeter();
         void updateStatus();
+        void refreshFiles();
         activity.content = "Ready";
         break;
       }
@@ -1585,6 +1592,21 @@ export async function startTUI(): Promise<void> {
       return;
     }
 
+    // `!cmd` runs a command directly; the model sees its output next turn.
+    if (prompt.startsWith("!") && !display) {
+      resetComposer();
+      header.visible = false;
+      history.push(prompt);
+      conversation.addUser(prompt);
+      activity.content = `Running ${prompt.slice(1).trim()}...`;
+      const run = await runUserShell(prompt.slice(1));
+      conversation.addNotice(`${run.ok ? "" : "FAILED  "}$ ${run.command}\n${run.output}`);
+      shellContexts.push(shellContext(run));
+      activity.content = IDLE_HINT;
+      void updateStatus();
+      return;
+    }
+
     // Custom commands (.forge/commands/<name>.md) expand into a prompt.
     const expanded = display ? null : expandCommand(prompt);
 
@@ -1655,7 +1677,9 @@ export async function startTUI(): Promise<void> {
         }
       }
 
-      await session.send(expanded.prompt, signal, {
+      const shellNotes = shellContexts.splice(0).join("\n\n");
+
+      await session.send(shellNotes ? `${shellNotes}\n\n${expanded.prompt}` : expanded.prompt, signal, {
         images,
         model: visionModel,
         onlyTools,

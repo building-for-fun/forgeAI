@@ -23,6 +23,11 @@ assert.equal(findFiles("app", files)[0], "src/tui/app.ts");
 assert.equal(findFiles("zzq", files).length, 0);
 assert.equal(findFiles("pack", files)[0], "package.json");
 
+// Recently changed files come first when nothing is typed, and break ties.
+assert.deepEqual(findFiles("", files, 2, ["package.json", "gone.ts"]), ["package.json", "src/tui/app.ts"]);
+assert.equal(findFiles("a", files, 1)[0] !== "package.json", true);
+assert.equal(findFiles("a", files, 1, ["package.json"])[0], "package.json");
+
 assert.deepEqual(activeMention("look at @src/ag"), {
   query: "src/ag",
   start: 8,
@@ -92,5 +97,9 @@ assert.equal(
   "two\nlines"
 );
 assert.equal(lastCodeBlock("no code"), null);
+
+const { recentFiles } = await import("../tui/files");
+const recent = await recentFiles();
+assert.ok(Array.isArray(recent) && !recent.some((f) => f.startsWith(".env")));
 
 console.log("All TUI file/history tests passed!");

@@ -127,13 +127,52 @@ export function fuzzyScore(
   return score - path.length * 0.01;
 }
 
+/** Files changed in the working tree, then touched by recent commits. */
+export async function recentFiles(root = process.cwd()): Promise<string[]> {
+  const run = async (args: string[]): Promise<string[]> => {
+    try {
+      const { stdout } = await execFileAsync("git", args, {
+        cwd: root,
+        maxBuffer: 4 * 1024 * 1024,
+      });
+      return stdout.split("\n").filter(Boolean);
+    } catch {
+      return [];
+    }
+  };
+
+  const status = (await run(["status", "--porcelain", "-uall"]))
+    .map((line) => line.slice(3).replace(/^.* -> /, ""));
+  const logged = await run(["log", "-n", "15", "--name-only", "--pretty=format:"]);
+
+  return [...new Set([...status, ...logged])].filter((f) => !isProtectedPath(f));
+}
+
 export function findFiles(
   query: string,
   files: readonly string[],
-  limit = 8
+  limit = 8,
+  recent: readonly string[] = []
 ): string[] {
+  const rank = new Map(recent.map((file, i) => [file, i]));
+  const boost = (file: string): number => {
+    const i = rank.get(file);
+    return i === undefined ? 0 : Math.max(1, 8 - i * 0.1);
+  };
+
+  if (!query) {
+    // Nothing typed yet: what you were just working on comes first.
+    const known = new Set(files);
+    const first = recent.filter((file) => known.has(file));
+    const rest = files.filter((file) => !rank.has(file));
+    return [...first, ...rest].slice(0, limit);
+  }
+
   return files
-    .map((file) => ({ file, score: fuzzyScore(query, file) }))
+    .map((file) => {
+      const score = fuzzyScore(query, file);
+      return { file, score: score === null ? null : score + boost(file) };
+    })
     .filter(
       (entry): entry is { file: string; score: number } =>
         entry.score !== null
