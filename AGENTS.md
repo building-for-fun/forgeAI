@@ -18,7 +18,7 @@
 ## Conventions & gotchas
 
 - ESM, `strict` TS, extensionless relative imports (`moduleResolution: "Bundler"`).
-- Adding a tool = four touches: logic in `<name>.ts`, `defineTool` wrapper in `<name>.tool.ts`, register in `src/tools/index.ts`, **and** add the name to `AGENT_TOOLS` in `src/tui/app.ts` — otherwise the TUI never offers it.
+- Adding a tool = four touches: logic in `<name>.ts`, `defineTool` wrapper in `<name>.tool.ts`, register in `src/tools/index.ts`, **and** add the name to `AGENT_TOOLS` in `src/agent-tools.ts` — otherwise the TUI never offers it.
 - Tool schemas are `z.strictObject` with `.describe()` on every field (they become the LLM's JSON schema).
 - Write tools must return `prepare()` → `{ preview, apply }` (the registry rejects them otherwise); `prepare()` must not mutate — all mutation happens in `apply()`.
 - Return results with the `success()` / `rejected()` / `failure()` helpers; errors are returned as `ToolResult`, never thrown.

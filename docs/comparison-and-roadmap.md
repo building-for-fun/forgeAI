@@ -45,5 +45,5 @@ Assessment date: 2026-11-25. Based on a read of the repo (~8.5k lines of TypeScr
 
 ## Notes
 
-- New tools follow the repo convention: `<name>.ts` for logic and `<name>.tool.ts` for the `defineTool` wrapper. Add each to its `index.ts` array and to `AGENT_TOOLS` in `src/tui/app.ts`.
+- New tools follow the repo convention: `<name>.ts` for logic and `<name>.tool.ts` for the `defineTool` wrapper. Add each to its `index.ts` array and to `AGENT_TOOLS` in `src/agent-tools.ts`.
 - Context limits are in `src/session/limits.ts`. Raise their defaults when adding hosted providers.

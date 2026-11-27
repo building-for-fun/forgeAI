@@ -66,6 +66,7 @@ import {
   formatTokens,
 } from "./context-meter";
 
+import { AGENT_TOOLS } from "../agent-tools";
 import { toolRegistry } from "../tools";
 import { sandboxStatus } from "../security/sandbox";
 import { formatLocation, formatSafety, gitInfo, shortPath } from "./status";
@@ -81,36 +82,6 @@ const MODE_STYLE = {
     color: theme.accent,
   },
 } as const;
-
-const AGENT_TOOLS = [
-  "read_file",
-  "list_files",
-  "glob_files",
-  "search_files",
-  "create_file",
-  "edit_file",
-  "multi_edit_file",
-  "git_status",
-  "git_diff",
-  "git_log",
-  "diagnostics",
-  "repo_map",
-  "graph_query",
-  "git_commit",
-  "git_branch",
-  "git_push",
-  "gh_view",
-  "gh_pr_create",
-  "web_fetch",
-  "update_todos",
-  "use_skill",
-  "run_agent",
-  "run_agents",
-  "run_command",
-  "bg_start",
-  "bg_output",
-  "bg_stop",
-] as const;
 
 export async function startTUI(): Promise<void> {
   const renderer = await createCliRenderer({

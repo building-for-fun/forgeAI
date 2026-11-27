@@ -13,7 +13,8 @@ const hasFFI = process.allowedNodeEnvironmentFlags.has(
 const HELP = `Forge - local agentic coding assistant
 
 Usage:
-  forge                 Start the interactive TUI (Node 26+)
+  forge                 Start the interactive TUI (Node 26+; plain readline UI otherwise)
+  forge --repl          Force the plain readline UI (or set FORGE_UI=repl)
   forge "your prompt"   One-shot prompt (prints the answer and exits)
   forge -p "prompt" --output-format json [--yes] [--plan] [--allowed-tools a,b]
                         Headless mode for scripts/CI (see: forge -p --help)
@@ -71,18 +72,14 @@ if (args[0] === "--help" || args[0] === "-h") {
 } else if (["skill", "skills", "mcp", "provider", "providers", "audit", "doctor", "rules"].includes(args[0])) {
   run("src/manage.ts", [], args);
 } else if (
-  args.length === 0 ||
-  (args.length === 1 && (args[0] === "--continue" || args[0] === "-c"))
+  args.every((a) => ["--continue", "-c", "--repl"].includes(a))
 ) {
-  const resume = args.length > 0 ? ["--continue"] : [];
-  if (hasFFI) {
+  const resume = args.some((a) => a === "--continue" || a === "-c") ? ["--continue"] : [];
+  if (args.includes("--repl")) process.env.FORGE_UI = "repl";
+  if (hasFFI && process.env.FORGE_UI !== "repl") {
     run("src/tui/app.ts", ["--experimental-ffi"], resume);
   } else {
-    console.error(
-      `Forge's TUI needs Node 26+ (found ${process.version}). ` +
-        "Install Node 26 (see .nvmrc), or use: forge \"your prompt\""
-    );
-    process.exitCode = 1;
+    run("src/cli/repl.ts", [], resume);
   }
 } else {
   run("src/index.ts", [], args);
