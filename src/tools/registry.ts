@@ -92,6 +92,13 @@ export class ToolRegistry {
     );
   }
 
+  // Prepared operations must not modify anything; they only build a preview.
+  private prepareCall(tool: ForgeTool, args: unknown) {
+    return tool.access === "write" && tool.prepare
+      ? tool.prepare(args)
+      : Promise.resolve(null);
+  }
+
   /**
    * Return all registered tool names.
    */
@@ -159,20 +166,47 @@ export class ToolRegistry {
       // Prepared operations must not modify files.
       // They should only inspect state, capture snapshots,
       // and generate an accurate preview.
-      const prepared =
-        tool.access === "write" && tool.prepare
-          ? await tool.prepare(args)
-          : null;
+      let prepared = await this.prepareCall(tool, args);
 
-      // 4. Enforce permissions.
-      //
-      // Prepared write tools provide their diff preview.
-      // Legacy write tools use tool.preview(args).
-      const auth = await this.permissions.authorizeDetailed(
+      let auth = await this.permissions.authorizeDetailed(
         tool,
         args,
         prepared?.preview
       );
+
+      // The user may rewrite the proposed call; the new version is
+      // re-validated, re-checked against the rules and shown again.
+      for (let edits = 0; auth.edited !== undefined && edits < 3; edits++) {
+        const next = tool.editable?.withText(args, auth.edited);
+        const invalid = tool.validate(next);
+
+        if (invalid) {
+          return rejected(
+            `The edited call is invalid: ${invalid.message}. Nothing ran.`
+          );
+        }
+
+        args = next;
+        console.log(`[Forge] ${name}: edited by user`);
+
+        const recheck = await runHooks("PreToolUse", { tool: name, args });
+
+        if (recheck.blocked) {
+          return rejected(`Blocked by hook: ${recheck.blocked}`);
+        }
+
+        prepared = await this.prepareCall(tool, args);
+        auth = await this.permissions.authorizeDetailed(
+          tool,
+          args,
+          prepared?.preview
+        );
+      }
+
+      if (auth.edited !== undefined) {
+        return rejected("Too many edits; nothing ran.");
+      }
+
       const subject = subjectOf(name, args, process.cwd());
       const target = subject.argv ? subject.target : subject.target || name;
 

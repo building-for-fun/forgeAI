@@ -37,7 +37,7 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 
 ## P4 — UX parity
 
-- [ ] Inline diff in approval prompt; edit a proposed command before approving
+- [x] Colored diff in the approval prompt; press `E` to edit a proposed command (re-checked against rules/hooks and shown again before it runs)
 - [ ] `@file` fuzzy picker improvements; `!` shell passthrough
 - [x] `/rewind [n] [code|chat|both]`: per-prompt checkpoints restoring files and/or conversation
 - [ ] Prompt history search, vim keybindings

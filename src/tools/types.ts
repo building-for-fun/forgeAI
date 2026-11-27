@@ -51,6 +51,11 @@ type ToolConfig<T extends z.ZodObject<z.ZodRawShape>> = {
   affectedPath?: (args: z.output<T>) => string | undefined;
   // Scope of an "always allow" grant. Defaults to the tool name.
   permissionKey?: (args: z.output<T>) => string;
+  // Lets the user edit the proposed call (a command) before approving.
+  editable?: {
+    text: (args: z.output<T>) => string;
+    withText: (args: z.output<T>, text: string) => z.input<T>;
+  };
 };
 
 export function defineTool<
@@ -133,6 +138,14 @@ export function defineTool<
         }
       : undefined,
 
+    editable: config.editable
+      ? {
+          text: (input) => config.editable!.text(config.schema.parse(input)),
+          withText: (input, text) =>
+            config.editable!.withText(config.schema.parse(input), text),
+        }
+      : undefined,
+
     permissionKey: config.permissionKey
       ? (input) => {
           const result = parse(input);
@@ -187,4 +200,8 @@ export interface ForgeTool {
   autoApprove?: (input: unknown) => boolean;
   permissionKey?: (input: unknown) => string;
   affectedPath?: (input: unknown) => string | undefined;
+  editable?: {
+    text: (input: unknown) => string;
+    withText: (input: unknown, text: string) => unknown;
+  };
 }

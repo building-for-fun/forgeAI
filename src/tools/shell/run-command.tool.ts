@@ -28,6 +28,11 @@ export const runCommand = defineTool({
   // "Always" applies to that exact command, never all commands.
   permissionKey: ({ command }) => `run_command: ${command.trim()}`,
 
+  editable: {
+    text: ({ command }) => command,
+    withText: (_args, text) => ({ command: text.trim() }),
+  },
+
   autoApprove({ command }) {
     try {
       return isSafeCommand(parseCommand(command));

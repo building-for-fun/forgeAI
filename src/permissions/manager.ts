@@ -10,10 +10,13 @@ export type ApprovalRequest = {
   // Optional overrides for non-tool prompts such as project trust.
   heading?: string;
   hint?: string;
+  // Text the user may edit before approving (for example a command).
+  editable?: string;
 };
 
 // "always" approves and remembers the grant for this session.
-export type ApprovalDecision = boolean | "always";
+// { edit } rejects this call and proposes a replacement for review.
+export type ApprovalDecision = boolean | "always" | { edit: string };
 
 // How a call was decided; recorded in the audit log.
 export type AuthVia =
@@ -27,6 +30,7 @@ export type AuthVia =
   | "user"
   | "user-always"
   | "user-deny"
+  | "user-edit"
   | "no-preview";
 
 export type AuthResult = {
@@ -34,6 +38,8 @@ export type AuthResult = {
   via: AuthVia;
   // Rule that decided (or forced a prompt for) the call.
   rule?: string;
+  // Replacement text the user typed instead of approving as proposed.
+  edited?: string;
 };
 
 export type ApprovalHandler = (
@@ -181,7 +187,12 @@ export class PermissionManager {
     const decision = await this.approve({
       tool: tool.name,
       preview: mustAsk ? `[${match?.rule}]\n\n${preview}` : preview,
+      editable: tool.editable?.text(args),
     });
+
+    if (typeof decision === "object") {
+      return { allowed: false, via: "user-edit", edited: decision.edit };
+    }
 
     if (decision === "always" && !mustAsk) {
       this.addGrant(tool.permissionKey?.(args) ?? tool.name);

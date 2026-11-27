@@ -17,14 +17,28 @@ import type {
 const DEFAULT_HINT =
   "[Y] Allow once    [A] Always allow in this project    [N] Reject    [Esc] Reject";
 
+const EDIT_HINT = "[Enter] Review edited command    [Esc] Back";
+
 const colors = { ...theme, warning: theme.warning };
+
+export function lineColor(line: string): string {
+  if (line.startsWith("+++") || line.startsWith("---")) return colors.muted;
+  if (line.startsWith("@@")) return colors.highlight;
+  if (line.startsWith("+")) return colors.success;
+  if (line.startsWith("-")) return colors.error;
+  return colors.foreground;
+}
 
 export class TuiApproval {
   readonly panel: BoxRenderable;
   readonly approve: ApprovalHandler;
 
   private readonly heading: TextRenderable;
-  private readonly preview: TextRenderable;
+  private readonly preview: BoxRenderable;
+  private readonly editor: TextareaRenderable;
+  private readonly renderer: CliRenderer;
+  private editable: string | undefined;
+  private editing = false;
   private readonly instructions: TextRenderable;
 
   private resolvePending: ((decision: ApprovalDecision) => void) | null =
@@ -37,6 +51,7 @@ export class TuiApproval {
     input: TextareaRenderable
   ) {
     this.input = input;
+    this.renderer = renderer;
 
     this.panel = new BoxRenderable(renderer, {
       id: "forge-approval-panel",
@@ -64,11 +79,9 @@ export class TuiApproval {
       backgroundColor: colors.background,
     });
 
-    this.preview = new TextRenderable(renderer, {
-      content: "",
+    this.preview = new BoxRenderable(renderer, {
       width: "100%",
-      fg: colors.foreground,
-      wrapMode: "word",
+      flexDirection: "column",
     });
 
     previewScroll.add(this.preview);
@@ -84,8 +97,27 @@ export class TuiApproval {
       fg: colors.muted,
     });
 
+    this.editor = new TextareaRenderable(renderer, {
+      id: "forge-approval-editor",
+      width: "100%",
+      minHeight: 1,
+      maxHeight: 6,
+      wrapMode: "word",
+      keyBindings: [
+        { name: "return", action: "submit" },
+        { name: "kpenter", action: "submit" },
+      ],
+      backgroundColor: colors.background,
+      focusedBackgroundColor: colors.background,
+      textColor: colors.foreground,
+      cursorColor: colors.accent,
+    });
+    this.editor.visible = false;
+    this.editor.onSubmit = () => this.submitEdit();
+
     this.panel.add(this.heading);
     this.panel.add(previewScroll);
+    this.panel.add(this.editor);
     this.panel.add(this.instructions);
     this.panel.add(warning);
 
@@ -100,12 +132,25 @@ export class TuiApproval {
 
       // Prevent the normal input and command picker
       // from processing approval keystrokes.
+      const name = key.name.toLowerCase();
+
+      // While editing, the textarea owns the keyboard except Esc.
+      if (this.editing) {
+        if (name === "escape" || name === "esc") {
+          key.preventDefault();
+          key.stopPropagation();
+          this.stopEditing();
+        }
+
+        return;
+      }
+
       key.preventDefault();
       key.stopPropagation();
 
-      const name = key.name.toLowerCase();
-
-      if (name === "y") {
+      if (name === "e" && this.editable !== undefined) {
+        this.startEditing();
+      } else if (name === "y") {
         this.finish(true);
       } else if (name === "a") {
         this.finish("always");
@@ -133,12 +178,16 @@ export class TuiApproval {
 
     this.heading.content =
       request.heading ?? `Permission required: ${request.tool}`;
-    this.instructions.content = request.hint ?? DEFAULT_HINT;
+    this.editable = request.editable;
+    this.instructions.content =
+      request.hint ??
+      (this.editable !== undefined
+        ? DEFAULT_HINT.replace("[N]", "[E] Edit    [N]")
+        : DEFAULT_HINT);
 
     // Never truncate the change being approved.
     // The scrollbox keeps the entire preview available.
-    this.preview.content =
-      request.preview || "(No preview provided)";
+    this.setPreview(request.preview || "(No preview provided)");
 
     this.panel.visible = true;
     this.input.blur();
@@ -158,11 +207,63 @@ export class TuiApproval {
     this.resolvePending = null;
     this.panel.visible = false;
     this.heading.content = "";
-    this.preview.content = "";
+    this.setPreview("");
+    this.editing = false;
+    this.editor.visible = false;
+    this.editable = undefined;
 
     this.input.focus();
 
     resolve(approved);
+  }
+
+  // One text line per row so added/removed diff lines can be colored.
+  private setPreview(text: string): void {
+    for (const child of [...this.preview.getChildren()]) {
+      this.preview.remove(child);
+      child.destroyRecursively();
+    }
+
+    if (!text) return;
+
+    for (const line of text.split("\n")) {
+      this.preview.add(
+        new TextRenderable(this.renderer, {
+          content: line || " ",
+          width: "100%",
+          fg: lineColor(line),
+          wrapMode: "word",
+        })
+      );
+    }
+  }
+
+  private startEditing(): void {
+    this.editing = true;
+    this.editor.setText(this.editable ?? "");
+    this.editor.visible = true;
+    this.instructions.content = EDIT_HINT;
+    this.editor.focus();
+    this.editor.gotoBufferEnd();
+  }
+
+  private stopEditing(): void {
+    this.editing = false;
+    this.editor.visible = false;
+    this.editor.blur();
+    this.instructions.content = DEFAULT_HINT.replace("[N]", "[E] Edit    [N]");
+  }
+
+  private submitEdit(): void {
+    const text = this.editor.plainText.trim();
+
+    if (!this.editing || !text) {
+      return;
+    }
+
+    this.editing = false;
+    this.editor.blur();
+    this.finish({ edit: text });
   }
 
   cancel(): void {

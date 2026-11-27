@@ -3,7 +3,7 @@
 Forge treats the model as untrusted. Four layers apply to every tool call, in this order:
 
 1. **Rules**: deny / ask / allow patterns (built-in plus yours).
-2. **Approval**: writes need a yes unless a rule, trust, `/yolo` or an "always" grant allows them.
+2. **Approval**: writes need a yes unless a rule, trust, `/yolo` or an "always" grant allows them. The prompt shows a colored diff for edits. For commands, press `E` to change the command; the edited version is checked against deny rules and hooks and shown again before it runs.
 3. **Sandbox**: shell commands run in an OS sandbox (macOS).
 4. **Audit log**: every write-class call is recorded.
 
