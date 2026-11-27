@@ -1,0 +1,60 @@
+# Forge TODO (priority order)
+
+Goal: reach parity with Claude Code / Copilot CLI. Source of the analysis: `docs/comparison-and-roadmap.md`.
+Legend: `[x]` done, `[ ]` open. Update this file as work lands.
+
+## P1 — Reliability with small models (biggest gap)
+
+- [x] Eval suite (`npm run eval`, `src/eval/run.ts`) — 6 tasks, pass/fail on resulting files
+- [x] Verify loop: run diagnostics after edits and feed errors back (`src/session/verify.ts`, `FORGE_VERIFY=0` disables)
+- [ ] Grow evals to 20+ tasks (multi-file, refactor, add-a-tool, bug-from-stack-trace); record a baseline score per model
+- [ ] Verify loop: also run tests (`npm test`/project test command) when present, not only type checks
+- [ ] Grammar/schema-constrained tool calls (extend `src/session/text-tool-call.ts` fallback)
+- [ ] Repo map: symbol index or ripgrep-based overview so the model gets context without reading whole files
+
+## P2 — Headless / SDK / CI
+
+- [x] `forge -p` with `--output-format text|json|stream-json`, `--yes`, `--plan`, `--allowed-tools`, `--model` (`docs/headless.md`)
+- [x] Offline test runner (`npm test`) and GitHub Actions CI (typecheck + tests)
+- [ ] Migrate `src/test/*.ts` to vitest; tag live-LLM tests and skip by default
+- [ ] Headless: `--max-turns`, `--system-prompt`, `--resume <session>`, `--cwd`
+- [ ] Programmatic SDK export (import Forge as a library)
+- [ ] Fix stale docs (`dev:tui` mentions in `.github/copilot-instructions.md`)
+
+## P3 — Safety
+
+- [ ] Allow/deny rule syntax in settings, e.g. `Bash(npm test:*)`, `Edit(src/**)`
+- [ ] OS-level sandbox for shell commands (macOS `sandbox-exec`, Linux bubblewrap)
+- [ ] Per-session audit log of commands run and files changed
+
+## P4 — UX parity
+
+- [ ] Inline diff in approval prompt; edit a proposed command before approving
+- [ ] `@file` fuzzy picker improvements; `!` shell passthrough
+- [ ] `/rewind` to a checkpoint (beyond `/undo`)
+- [ ] Prompt history search, vim keybindings
+- [ ] Status line: model, tokens, cost, git branch
+- [ ] `web_search` tool (only `web_fetch` exists)
+
+## P5 — Agent capabilities
+
+- [ ] Parallel subagents (currently sequential)
+- [ ] Full LSP client: go-to-definition, find-references, rename
+- [ ] Background tasks that run alongside a user prompt
+- [ ] Plugin/marketplace format bundling skills, agents, commands, hooks, MCP servers
+
+## P6 — Distribution
+
+- [ ] Fallback readline UI so the TUI is not required (removes Node 26 `--experimental-ffi` barrier)
+- [ ] Publish to npm (`npx forge`)
+- [ ] `forge doctor` and auto-update
+
+## Already shipped (initial feature set)
+
+- [x] Plan/build modes, permission + trust model, `/diff`, `/undo`
+- [x] Session persistence (`/sessions`, `/resume`, `--continue`), `/compact`
+- [x] Skills and custom subagents; AGENTS.md/CLAUDE.md instructions and `/init`
+- [x] TUI: streaming, live todo checklist, themes; image input; SSRF-guarded `web_fetch`
+- [x] MCP client, hooks, user slash commands, multi-provider + model picker
+- [x] `glob_files`, `multi_edit_file`, background shells, diagnostics tool
+- [x] Git write ops (`git_commit`, `git_branch`, `git_push`) and `gh` integration
