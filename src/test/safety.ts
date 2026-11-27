@@ -135,4 +135,17 @@ if (sandboxBackend()) {
   assert.equal(code, "ENOENT");
 }
 
+// Audit viewer.
+const { readAudit, formatAudit, parseSince } = await import("../security/audit-view");
+const all = readAudit({ root: cwd });
+assert.ok(all.length >= 3);
+const deniedOnly = readAudit({ root: cwd, deniedOnly: true });
+assert.ok(deniedOnly.length >= 2 && deniedOnly.every((e) => e.decision === "denied"));
+assert.equal(readAudit({ root: "/nonexistent" }).length, 0);
+assert.equal(readAudit({ tool: "create_file" }).every((e) => e.tool === "create_file"), true);
+assert.equal(readAudit({ sinceMs: parseSince("1h") }).length, all.length);
+assert.equal(readAudit({ limit: 1 }).length, 1);
+assert.match(formatAudit(deniedOnly), /DENIED .*run_command: sudo ls/);
+assert.throws(() => parseSince("soon"), /Invalid duration/);
+
 console.log("safety: ok");

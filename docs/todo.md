@@ -32,7 +32,8 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [x] OS-level sandbox: macOS `sandbox-exec` and Linux bubblewrap (commands, background jobs, tests, diagnostics); `FORGE_SANDBOX_REQUIRED=1` fails closed
 - [ ] Windows sandbox; sandbox hooks and MCP servers
 - [x] Audit log of write-class calls (`~/.forge/audit/*.jsonl`)
-- [ ] `/rules` and `/audit` TUI commands; `forge audit` viewer
+- [x] `/audit` TUI command and `forge audit` viewer
+- [ ] `/rules` command to list effective rules
 
 ## P4 — UX parity
 

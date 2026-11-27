@@ -76,6 +76,16 @@ Every write-class call (commands, edits, commits, pushes, ...) is appended to `~
 
 `via` is one of `rule-allow`, `rule-deny`, `policy-deny`, `auto`, `yolo`, `grant`, `user`, `user-always`, `user-deny`. Targets are redacted for secrets and clipped to 400 chars. Disable with `FORGE_AUDIT=0`.
 
+View it with `forge audit` (this project, last 50), or in the TUI with `/audit`, `/audit denied`, `/audit <n>`:
+
+```bash
+forge audit --denied --since 7d     # what was blocked this week
+forge audit --tool run_command -n 100
+forge audit --all --json            # every project, machine-readable
+```
+
+Or query the raw files:
+
 ```bash
 jq -c 'select(.decision=="denied")' ~/.forge/audit/*.jsonl
 ```

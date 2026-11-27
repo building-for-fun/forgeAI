@@ -36,7 +36,8 @@ import {
 } from "../session/store";
 import { expandCommand, loadAgents, loadSkills } from "../extensions/registry";
 import { changeLog } from "../session/changes";
-import { projectTrust } from "../permissions/trust";
+import { projectTrust, resolveProjectRoot } from "../permissions/trust";
+import { formatAudit, readAudit } from "../security/audit-view";
 import type { TodoItem } from "../tools/todo/store";
 import {
   ConversationView,
@@ -1251,6 +1252,18 @@ export async function startTUI(): Promise<void> {
       } else {
         conversation.addNotice(changeLog.undo());
       }
+      resetComposer();
+      return;
+    }
+
+    if (prompt === "/audit" || prompt.startsWith("/audit ")) {
+      const arg = prompt.slice(6).trim();
+      const entries = readAudit({
+        root: resolveProjectRoot(),
+        deniedOnly: arg === "denied",
+        limit: /^\d+$/.test(arg) ? Number(arg) : 20,
+      });
+      conversation.addNotice("AUDIT LOG\n\n" + formatAudit(entries));
       resetComposer();
       return;
     }
