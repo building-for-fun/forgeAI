@@ -5,7 +5,7 @@ import { toolRegistry } from "../tools";
 async function main() {
   const names = toolRegistry.getNames();
 
-  assert.equal(names.length, 28);
+  assert.equal(names.length, 29);
   assert.ok(names.includes("repo_map"));
   assert.ok(names.includes("glob_files"));
   assert.ok(names.includes("multi_edit_file"));

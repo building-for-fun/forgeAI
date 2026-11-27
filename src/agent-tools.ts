@@ -12,6 +12,7 @@ export const AGENT_TOOLS = [
   "git_diff",
   "git_log",
   "diagnostics",
+  "lsp",
   "repo_map",
   "graph_query",
   "git_commit",

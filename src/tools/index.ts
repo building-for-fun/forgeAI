@@ -6,6 +6,7 @@ import { ToolRegistry } from "./registry";
 import { filesystemTools } from "./filesystem";
 import { gitTools } from "./git";
 import { diagnosticsTools } from "./diagnostics";
+import { lspTools } from "./lsp";
 import { shellTools } from "./shell";
 import { todoTools } from "./todo";
 import { webTools } from "./web";
@@ -21,6 +22,7 @@ const builtinTools = [
   ...filesystemTools,
   ...gitTools,
   ...diagnosticsTools,
+  ...lspTools,
   ...shellTools,
   ...todoTools,
   ...webTools,
