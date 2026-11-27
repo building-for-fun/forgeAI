@@ -23,7 +23,7 @@ forge setup vision   # build forge-vision (qwen2.5vl:7b, ~6 GB download) for ima
 forge setup llama3.2:3b 32k   # build a tuned variant (forge-llama3.2-3b), optional context (default 16k); or /model tune <base> [ctx] in the TUI. Forge auto-detects the loaded context of Ollama/LM Studio models; FORGE_NUM_CTX overrides
 ```
 
-**Safety:** writes need approval, shell commands run in an OS sandbox (macOS), you can define allow/ask/deny rules, and every write-class call is audit-logged. See [docs/safety.md](docs/safety.md).
+**Safety:** writes need approval, shell commands run in an OS sandbox (macOS, Linux), you can define allow/ask/deny rules, and every write-class call is audit-logged. See [docs/safety.md](docs/safety.md).
 
 In the TUI, press Shift+Tab (or use `/plan` and `/build`) to switch between **plan mode** (read-only investigation that produces a plan) and **build mode** (implements the plan, writes need approval).
 

@@ -1,8 +1,8 @@
-import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { projectTrust } from "../permissions/trust";
 import { safeEnv } from "../security/paths";
+import { execFileSandboxed } from "../security/sandbox";
 import { runDiagnostics } from "../tools/diagnostics/diagnostics";
 
 const TEST_TIMEOUT_MS = 120_000;
@@ -94,9 +94,8 @@ export function verifyTests(root: string): Promise<string | null> {
   if (!command) return Promise.resolve(null);
 
   return new Promise((resolve) => {
-    execFile(
-      command.cmd,
-      command.args,
+    execFileSandboxed(
+      [command.cmd, ...command.args],
       { cwd: root, timeout: TEST_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, encoding: "utf8", env: safeEnv({ CI: "1", NO_COLOR: "1" }) },
       (error, stdout, stderr) => {
         const code = (error as NodeJS.ErrnoException | null)?.code;

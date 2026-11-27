@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { realpathSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,7 +14,7 @@ const { PermissionManager } = await import("../permissions/manager");
 const { ToolRegistry } = await import("../tools/registry");
 const { runCommand } = await import("../tools/shell/run-command.tool");
 const { createFile } = await import("../tools/filesystem/create-file.tool");
-const { sandboxProfile } = await import("../security/sandbox");
+const { sandboxProfile, bwrapArgs, sandboxBackend, sandboxed, execFileSandboxed } = await import("../security/sandbox");
 
 const cwd = process.cwd();
 const bash = (command: string) => subjectOf("run_command", { command }, cwd);
@@ -110,5 +110,29 @@ assert.match(profile, /\(deny file-write\*\)/);
 assert.match(profile, /\(deny network\*\)/);
 assert.match(profile, /\.ssh/);
 assert.doesNotMatch(sandboxProfile(cwd, "on", "git"), /\.ssh/);
+
+// bubblewrap arguments: read-only root, writable project, hidden credentials.
+const bw = bwrapArgs(cwd, "strict", "node", () => true);
+assert.deepEqual(bw.slice(0, 3), ["--ro-bind", "/", "/"]);
+assert.ok(bw.some((a, i) => a === "--bind" && bw[i + 1] === realpathSync(cwd)));
+assert.ok(bw.includes("--unshare-net") && bw.includes("--die-with-parent"));
+assert.ok(bw.some((a, i) => a === "--tmpfs" && bw[i + 1].endsWith("/.ssh")));
+assert.ok(!bwrapArgs(cwd, "on", "git", () => true).some((a) => a.endsWith("/.ssh")));
+assert.ok(!bwrapArgs(cwd, "on", "node", () => true).includes("--unshare-net"));
+
+// Wrapping, opt-out and fail-closed behaviour.
+process.env.FORGE_SANDBOX = "0";
+assert.deepEqual(sandboxed(["ls"]), ["ls"]);
+delete process.env.FORGE_SANDBOX;
+
+if (sandboxBackend()) {
+  assert.notDeepEqual(sandboxed(["ls"]), ["ls"]);
+
+  // A missing program still reads as ENOENT through the wrapper.
+  const code = await new Promise((resolve) =>
+    execFileSandboxed(["forge-no-such-program"], { cwd, encoding: "utf8" }, (e) => resolve(e?.code))
+  );
+  assert.equal(code, "ENOENT");
+}
 
 console.log("safety: ok");

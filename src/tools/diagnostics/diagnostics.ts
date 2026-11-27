@@ -1,7 +1,7 @@
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { safeEnv } from "../../security/paths";
+import { execFileSandboxed } from "../../security/sandbox";
 
 const MAX_LINES = 40;
 const TIMEOUT_MS = 120_000;
@@ -10,9 +10,8 @@ type Run = { ok: boolean; output: string; missing?: boolean };
 
 function exec(cmd: string, args: string[], cwd: string): Promise<Run> {
   return new Promise((resolve) => {
-    execFile(
-      cmd,
-      args,
+    execFileSandboxed(
+      [cmd, ...args],
       { cwd, timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, encoding: "utf8", env: safeEnv({ NO_COLOR: "1" }) },
       (error, stdout, stderr) => {
         const code = (error as NodeJS.ErrnoException | null)?.code;

@@ -42,20 +42,29 @@ Project rules can always *tighten* (deny/ask). `allow` rules from a project are 
 
 A denied call returns "Blocked by permission rule" to the model so it picks another approach.
 
-## Sandbox (macOS)
+## Sandbox (macOS and Linux)
 
-Commands from `run_command` and `bg_start` run under `sandbox-exec`:
+Everything Forge runs that can execute project code goes through the sandbox: `run_command`, `bg_start`, the automatic test run, and `diagnostics` (tsc, go vet, ...).
 
-- file writes only inside the project, temp dirs, and `~/.npm` / `~/.cache` / `~/Library/Caches`
-- reads of `~/.ssh` (except for `git`/`ssh`), `~/.aws`, `~/.gnupg`, `~/.kube`, `~/.docker`, `~/.config/gh|gcloud`, `~/.azure` are blocked
+- file writes only inside the project, temp dirs, `~/.npm` and `~/.cache` (+ `~/Library/Caches` on macOS)
+- credential directories are hidden: `~/.aws`, `~/.gnupg`, `~/.kube`, `~/.docker`, `~/.config/gh|gcloud`, `~/.azure`, and `~/.ssh` (except for `git`/`ssh`, which need it to push)
 
-| `FORGE_SANDBOX` | Effect |
+| Platform | Backend |
 |---|---|
-| unset / `on` | write + credential confinement |
-| `strict` | also blocks all network access |
-| `0` / `off` | disabled |
+| macOS | `sandbox-exec` (Seatbelt), built in |
+| Linux | [bubblewrap](https://github.com/containers/bubblewrap): `apt install bubblewrap` / `dnf install bubblewrap`; needs unprivileged user namespaces |
+| Windows | none (run Forge in WSL2 or a container) |
 
-On other platforms commands run unsandboxed (no Linux/Windows sandbox yet). The model's tools are separately confined to the project directory, and secret-like environment variables are stripped from child processes (`FORGE_ALLOW_ENV` keeps some).
+The backend is probed once by actually running it, so an installed-but-unusable `bwrap` (e.g. in a locked-down container) is detected rather than breaking every command.
+
+| Variable | Effect |
+|---|---|
+| `FORGE_SANDBOX` unset / `on` | write + credential confinement |
+| `FORGE_SANDBOX=strict` | also blocks all network access (needs `CAP_NET_ADMIN` for bwrap in containers; if unavailable Forge warns and uses `on`) |
+| `FORGE_SANDBOX=0` | disabled |
+| `FORGE_SANDBOX_REQUIRED=1` | **fail closed**: refuse to run commands when no working sandbox exists (otherwise Forge warns once and runs unconfined) |
+
+Not sandboxed: hooks (your own configured commands), MCP servers, and git tools. Tool access to files is separately confined to the project directory, and secret-like environment variables are stripped from child processes (`FORGE_ALLOW_ENV` keeps some).
 
 ## Audit log
 
