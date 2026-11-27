@@ -4,7 +4,7 @@ Local agentic coding assistant (Ollama by default).
 
 ## Install
 
-Requires Node 22+ (Node 26+ for the TUI, see `.nvmrc`) and [Ollama](https://ollama.com).
+Requires Node 22+ (Node 26+ for the full-screen TUI, see `.nvmrc`; on older Node `forge` starts a plain readline chat UI with the same tools, approvals and `/commands`) and [Ollama](https://ollama.com).
 
 ```sh
 git clone https://github.com/akshitbatra/forgeAI.git && cd forgeAI
@@ -15,7 +15,8 @@ ollama pull qwen3:4b-instruct
 Then run `forge` in any project:
 
 ```sh
-forge                # interactive TUI
+forge                # interactive TUI (readline UI on Node < 26)
+forge --repl         # force the plain readline UI (or FORGE_UI=repl); /help lists its commands
 forge "your prompt"  # one-shot
 forge -p "your prompt" --output-format json --yes   # headless for scripts/CI, see docs/headless.md
 forge doctor         # check Node, model server, config, sandbox, tools (exit 1 on problems)
