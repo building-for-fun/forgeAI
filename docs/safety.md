@@ -35,6 +35,18 @@ Precedence: **deny > ask > allow**. A deny rule wins even under `/yolo`; an ask 
 
 Project rules can always *tighten* (deny/ask). `allow` rules from a project are ignored until you trust the project, so a cloned repo cannot grant itself permissions.
 
+### Managing rules
+
+```bash
+forge rules                                   # list built-in, user and project rules
+forge rules add deny "Edit(migrations/**)"    # saved to ~/.forge/settings.json
+forge rules add ask "Bash(git push:*)" --project   # saved to <project>/.forge/settings.json
+forge rules rm "Edit(migrations/**)"
+forge rules check bash "git push origin main" # what would happen? (bash|edit|read|web)
+```
+
+In the TUI: `/rules` lists them, `/rules check bash git push` explains a call.
+
 ### Built-in rules
 
 - **Always denied:** `sudo`/`su`/`doas`, `mkfs`/`shutdown`/`reboot`, recursive `rm`/`chmod`/`chown` on `/`, `~`, `*`, `.`/`..` or anything outside the project, edits outside the project, edits to `.git/`.

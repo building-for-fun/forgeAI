@@ -19,6 +19,7 @@ forge                # interactive TUI
 forge "your prompt"  # one-shot
 forge -p "your prompt" --output-format json --yes   # headless for scripts/CI, see docs/headless.md
 forge doctor         # check Node, model server, config, sandbox, tools (exit 1 on problems)
+forge rules          # list/add/remove/check allow-ask-deny permission rules
 forge audit          # what Forge ran/changed (docs/safety.md)
 forge setup          # (re)build the forge-fast Ollama model
 forge setup vision   # build forge-vision (qwen2.5vl:7b, ~6 GB download) for image input

@@ -37,6 +37,7 @@ import {
 import { expandCommand, loadAgents, loadSkills } from "../extensions/registry";
 import { changeLog } from "../session/changes";
 import { projectTrust, resolveProjectRoot } from "../permissions/trust";
+import { checkCall, describeRules } from "../permissions/rules-cli";
 import { formatDoctor, runDoctor } from "../doctor";
 import { formatAudit, readAudit } from "../security/audit-view";
 import type { TodoItem } from "../tools/todo/store";
@@ -1254,6 +1255,23 @@ export async function startTUI(): Promise<void> {
         conversation.addNotice(changeLog.undo());
       }
       resetComposer();
+      return;
+    }
+
+    if (prompt === "/rules" || prompt.startsWith("/rules ")) {
+      const words = prompt.slice(6).trim().split(/\s+/).filter(Boolean);
+      resetComposer();
+
+      try {
+        conversation.addNotice(
+          words[0] === "check"
+            ? checkCall(words[1] ?? "", words.slice(2).join(" "))
+            : "RULES\n\n" + describeRules() + "\n\nChange with: forge rules add|rm|check (see docs/safety.md)"
+        );
+      } catch (error) {
+        conversation.addNotice(error instanceof Error ? error.message : String(error));
+      }
+
       return;
     }
 

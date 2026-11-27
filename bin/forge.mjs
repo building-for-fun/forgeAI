@@ -22,6 +22,7 @@ Usage:
   forge skill add <src> Install skills from GitHub/git/local (see: forge skill)
   forge mcp add <name>  Configure an MCP server (see: forge mcp)
   forge provider add    Add a hosted model provider (see: forge provider)
+  forge rules [add|rm|check]  Manage allow/ask/deny permission rules
   forge doctor [--json] Check Node, model server, config, sandbox and tools
   forge audit [--denied] [--since 7d] [--all]
                         Show what Forge ran/changed (see: docs/safety.md)
@@ -67,7 +68,7 @@ if (args[0] === "--help" || args[0] === "-h") {
   console.log(pkg.version);
 } else if (args[0] === "setup") {
   run("src/modelfile.ts", [], args.slice(1));
-} else if (["skill", "skills", "mcp", "provider", "providers", "audit", "doctor"].includes(args[0])) {
+} else if (["skill", "skills", "mcp", "provider", "providers", "audit", "doctor", "rules"].includes(args[0])) {
   run("src/manage.ts", [], args);
 } else if (
   args.length === 0 ||

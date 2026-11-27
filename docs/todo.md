@@ -33,7 +33,7 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [ ] Windows sandbox; sandbox hooks and MCP servers
 - [x] Audit log of write-class calls (`~/.forge/audit/*.jsonl`)
 - [x] `/audit` TUI command and `forge audit` viewer
-- [ ] `/rules` command to list effective rules
+- [x] `forge rules` (list/add/rm/check) and `/rules`
 
 ## P4 — UX parity
 
