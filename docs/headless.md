@@ -84,4 +84,4 @@ forge -p "Summarize README.md" --model qwen3:8b
 
 ## Evals
 
-`npm run eval` runs a small suite through headless mode against fixture projects and reports pass/fail (needs a live LLM). Filter with `npm run eval -- --filter rename`, or add `--json` for machine-readable output. Tasks live in `src/eval/run.ts`.
+`npm run eval` runs a small suite through headless mode against fixture projects and reports pass/fail (needs a live LLM). Filter with `npm run eval -- --filter rename`, add `--json` for machine-readable output, or `--out results.json` to save results (a baseline is in `docs/eval-baseline.json`). Tasks live in `src/eval/run.ts`.

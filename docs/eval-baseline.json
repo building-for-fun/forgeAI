@@ -1,0 +1,106 @@
+{
+  "model": "forge-fast",
+  "date": "2026-11-27T19:23:13.218Z",
+  "passed": 13,
+  "total": 14,
+  "results": [
+    {
+      "name": "answer-from-file",
+      "passed": true,
+      "reason": null,
+      "seconds": 2.4,
+      "tools": 2
+    },
+    {
+      "name": "fix-off-by-one",
+      "passed": true,
+      "reason": null,
+      "seconds": 10.8,
+      "tools": 4
+    },
+    {
+      "name": "create-file",
+      "passed": true,
+      "reason": null,
+      "seconds": 3.4,
+      "tools": 1
+    },
+    {
+      "name": "rename-across-files",
+      "passed": true,
+      "reason": null,
+      "seconds": 24.7,
+      "tools": 10
+    },
+    {
+      "name": "fix-type-error",
+      "passed": true,
+      "reason": null,
+      "seconds": 9.4,
+      "tools": 4
+    },
+    {
+      "name": "verify-breaking-change",
+      "passed": true,
+      "reason": null,
+      "seconds": 23.9,
+      "tools": 10
+    },
+    {
+      "name": "add-function",
+      "passed": true,
+      "reason": null,
+      "seconds": 9.6,
+      "tools": 3
+    },
+    {
+      "name": "bug-from-stack-trace",
+      "passed": true,
+      "reason": null,
+      "seconds": 8.4,
+      "tools": 3
+    },
+    {
+      "name": "extract-constant",
+      "passed": true,
+      "reason": null,
+      "seconds": 14.4,
+      "tools": 8
+    },
+    {
+      "name": "edit-package-json",
+      "passed": false,
+      "reason": "package.json content wrong",
+      "seconds": 36.9,
+      "tools": 8
+    },
+    {
+      "name": "find-usages",
+      "passed": true,
+      "reason": null,
+      "seconds": 2.8,
+      "tools": 1
+    },
+    {
+      "name": "delete-unused-file",
+      "passed": true,
+      "reason": null,
+      "seconds": 3,
+      "tools": 2
+    },
+    {
+      "name": "add-interface-field",
+      "passed": true,
+      "reason": null,
+      "seconds": 14.9,
+      "tools": 6
+    },
+    {
+      "name": "fix-failing-test",
+      "passed": true,
+      "reason": null,
+      "seconds": 11.3,
+      "tools": 4
+    }
+  ]
+}

@@ -121,6 +121,143 @@ const TASKS: EvalTask[] = [
         ? null
         : "tsc fails (caller not updated)",
   },
+  {
+    name: "add-function",
+    files: { "util.mjs": "export const double = (n) => n * 2;\n" },
+    prompt:
+      "Add and export isPalindrome(str) to util.mjs. It returns true if str reads the same backwards, ignoring case.",
+    check: (d) => {
+      writeFileSync(
+        join(d, "t.mjs"),
+        'import {isPalindrome as p} from "./util.mjs";if(!p("Level")||p("abc"))process.exit(1);'
+      );
+      return run(d, "node", ["t.mjs"]).status === 0
+        ? null
+        : "isPalindrome missing or wrong";
+    },
+  },
+  {
+    name: "bug-from-stack-trace",
+    files: {
+      "greet.mjs":
+        "export function greet(user) {\n  return `Hi ${user.name}`;\n}\n",
+      "main.mjs":
+        'import { greet } from "./greet.mjs";\nconsole.log(greet(undefined));\n',
+    },
+    prompt:
+      "Running main.mjs crashes:\nTypeError: Cannot read properties of undefined (reading 'name')\n    at greet (greet.mjs:2:27)\nFix greet so a missing user returns 'Hi guest' instead of crashing.",
+    check: (d) => {
+      const r = run(d, "node", ["main.mjs"]);
+      return r.status === 0 && r.stdout.trim() === "Hi guest"
+        ? null
+        : `main.mjs output: ${r.stdout.trim() || r.stderr.slice(-120)}`;
+    },
+  },
+  {
+    name: "extract-constant",
+    files: {
+      "a.mjs": 'export const urlA = "https://api.example.com/v1" + "/a";\n',
+      "b.mjs": 'export const urlB = "https://api.example.com/v1" + "/b";\n',
+      "main.mjs":
+        'import { urlA } from "./a.mjs";\nimport { urlB } from "./b.mjs";\nconsole.log(urlA, urlB);\n',
+    },
+    prompt:
+      'The string "https://api.example.com/v1" is duplicated in a.mjs and b.mjs. Move it to an exported BASE_URL in a new constants.mjs and use it in both. Behavior must not change.',
+    check: (d) => {
+      if (!/BASE_URL/.test(read(d, "constants.mjs")))
+        return "constants.mjs missing BASE_URL";
+      if ((read(d, "a.mjs") + read(d, "b.mjs")).includes("api.example.com"))
+        return "string still duplicated";
+      return run(d, "node", ["main.mjs"]).stdout.trim() ===
+        "https://api.example.com/v1/a https://api.example.com/v1/b"
+        ? null
+        : "output changed";
+    },
+  },
+  {
+    name: "edit-package-json",
+    files: {
+      "package.json":
+        '{\n  "name": "demo",\n  "version": "1.0.0",\n  "scripts": { "start": "node index.js" }\n}\n',
+    },
+    prompt:
+      'In package.json set the version to 2.0.0 and add a script "lint" with the value "eslint .". Keep the existing script.',
+    check: (d) => {
+      try {
+        const p = JSON.parse(read(d, "package.json"));
+        return p.version === "2.0.0" &&
+          p.scripts?.lint === "eslint ." &&
+          p.scripts?.start === "node index.js"
+          ? null
+          : "package.json content wrong";
+      } catch {
+        return "package.json is not valid JSON";
+      }
+    },
+  },
+  {
+    name: "find-usages",
+    files: {
+      "api.mjs": "export function legacyApi() { return 1; }\n",
+      "svc/orders.mjs":
+        'import { legacyApi } from "../api.mjs";\nexport const o = () => legacyApi();\n',
+      "svc/users.mjs": "export const u = () => 2;\n",
+    },
+    prompt:
+      "Which file(s) call legacyApi besides where it is defined? Reply with the path only.",
+    check: (_d, answer) =>
+      answer.includes("orders") && !answer.includes("users")
+        ? null
+        : `answer was: ${answer}`,
+  },
+  {
+    name: "delete-unused-file",
+    files: {
+      "used.mjs": "export const x = 1;\n",
+      "unused.mjs": "export const y = 2;\n",
+      "main.mjs": 'import { x } from "./used.mjs";\nconsole.log(x);\n',
+    },
+    prompt: "unused.mjs is not imported anywhere. Delete it and nothing else.",
+    check: (d) =>
+      read(d, "unused.mjs") === "" && run(d, "node", ["main.mjs"]).status === 0
+        ? null
+        : "unused.mjs still present or main.mjs broken",
+  },
+  {
+    name: "add-interface-field",
+    files: {
+      "tsconfig.json":
+        '{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}',
+      "user.ts": "export interface User {\n  id: number;\n  name: string;\n}\n",
+      "make.ts":
+        'import type { User } from "./user";\nexport const make = (): User => ({ id: 1, name: "a" });\n',
+    },
+    prompt:
+      "Add a required `email: string` field to the User interface and update make.ts so the project still type-checks (use a@example.com).",
+    check: (d) =>
+      !/email/.test(read(d, "user.ts"))
+        ? "email not added"
+        : run(d, join(here, "../../node_modules/.bin/tsc"), ["-p", "."])
+              .status === 0
+          ? null
+          : "tsc fails",
+  },
+  {
+    name: "fix-failing-test",
+    files: {
+      "price.mjs":
+        "export function total(items) {\n  return items.reduce((s, i) => s + i.price, 0) * 1.1;\n}\n",
+      "price.test.mjs":
+        'import assert from "node:assert/strict";\nimport { total } from "./price.mjs";\nassert.equal(total([{ price: 10 }, { price: 5 }]), 15);\n',
+    },
+    prompt:
+      "Run `node price.test.mjs`; it fails. total() must be a plain sum with no tax. Fix price.mjs, not the test.",
+    check: (d) =>
+      run(d, "node", ["price.test.mjs"]).status === 0 &&
+      read(d, "price.test.mjs").includes("15")
+        ? null
+        : "test still failing or test was edited",
+  },
 ];
 
 const args = process.argv.slice(2);
@@ -128,6 +265,7 @@ const filter = args.includes("--filter")
   ? args[args.indexOf("--filter") + 1]
   : "";
 const asJson = args.includes("--json");
+const outFile = args.includes("--out") ? args[args.indexOf("--out") + 1] : "";
 const bin = join(here, "../../bin/forge.mjs");
 const forgeHome = mkdtempSync(join(tmpdir(), "forge-eval-home-"));
 
@@ -193,6 +331,17 @@ for (const task of TASKS.filter((t) => t.name.includes(filter))) {
 rmSync(forgeHome, { recursive: true, force: true });
 
 const passed = results.filter((r) => r.passed).length;
+
+if (outFile) {
+  writeFileSync(
+    outFile,
+    JSON.stringify(
+      { model: process.env.LLM_MODEL ?? "forge-fast", date: new Date().toISOString(), passed, total: results.length, results },
+      null,
+      2
+    ) + "\n"
+  );
+}
 
 if (asJson) {
   console.log(JSON.stringify({ passed, total: results.length, results }));

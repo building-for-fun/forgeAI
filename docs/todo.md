@@ -7,7 +7,8 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 
 - [x] Eval suite (`npm run eval`, `src/eval/run.ts`) — 6 tasks, pass/fail on resulting files
 - [x] Verify loop: run diagnostics after edits and feed errors back (`src/session/verify.ts`, `FORGE_VERIFY=0` disables)
-- [ ] Grow evals to 20+ tasks (multi-file, refactor, add-a-tool, bug-from-stack-trace); record a baseline score per model
+- [x] Evals grown to 14 tasks; baseline in `docs/eval-baseline.json` (`npm run eval -- --out file`): forge-fast 13/14, `edit-package-json` is flaky
+- [ ] Grow evals to 20+ (add-a-tool, larger multi-file refactors); run each task N times to measure flakiness; baseline per model
 - [ ] Verify loop: also run tests (`npm test`/project test command) when present, not only type checks
 - [ ] Grammar/schema-constrained tool calls (extend `src/session/text-tool-call.ts` fallback)
 - [ ] Repo map: symbol index or ripgrep-based overview so the model gets context without reading whole files
