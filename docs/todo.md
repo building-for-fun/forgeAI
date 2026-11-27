@@ -12,7 +12,8 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [ ] Verify loop: also run tests (`npm test`/project test command) when present, not only type checks
 - [ ] Grammar/schema-constrained tool calls (extend `src/session/text-tool-call.ts` fallback)
 - [x] Repo map: `src/repomap/` (regex symbol extraction for TS/JS/Python/Go/Rust, import-ranked), ~2k-char map injected into the system prompt plus a `repo_map` tool (query/path)
-- [ ] Graphify interop: read an existing graphify knowledge graph via a query tool, and test the `/graphify` skill against the evals
+- [x] Graphify interop: read-only `graph_query` tool (`src/graph/`, `src/tools/graph/`) wraps `graphify query|explain|path`; advertised only when `graphify-out/graph.json` and the CLI exist; build with `graphify update .`
+- [ ] Graphify: eval task that needs the graph; an in-Forge `/graph` command to build/update it (needs a write-tool preview); fall back to reading graph.json directly when the CLI is missing
 - [ ] Repo map: tree-sitter parsing, Python/Go import edges, personalize ranking to files mentioned in the prompt
 
 ## P2 — Headless / SDK / CI

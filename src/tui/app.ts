@@ -89,6 +89,7 @@ const AGENT_TOOLS = [
   "git_log",
   "diagnostics",
   "repo_map",
+  "graph_query",
   "git_commit",
   "git_branch",
   "git_push",

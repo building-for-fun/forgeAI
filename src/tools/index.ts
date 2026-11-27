@@ -11,6 +11,7 @@ import { todoTools } from "./todo";
 import { webTools } from "./web";
 import { extensionTools } from "./extensions";
 import { repoMapTools } from "./repomap";
+import { graphTools } from "./graph";
 
 export const toolRegistry = new ToolRegistry(
   new PermissionManager(undefined, projectTrust())
@@ -25,6 +26,7 @@ const builtinTools = [
   ...webTools,
   ...extensionTools,
   ...repoMapTools,
+  ...graphTools,
 ];
 
 for (const tool of builtinTools) {

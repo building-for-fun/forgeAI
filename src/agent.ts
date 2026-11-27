@@ -2,6 +2,7 @@
 import { loadInstructions } from "./instructions";
 import { describeExtensions } from "./extensions/registry";
 import { projectTrust } from "./permissions/trust";
+import { graphAvailable } from "./graph";
 import { renderRepoMap } from "./repomap";
 import { AgentSession } from "./session/agent-session";
 import type { AgentSessionOptions } from "./session/events";
@@ -98,11 +99,17 @@ function repoMapSection(): string {
   try {
     const map = renderRepoMap(process.cwd(), REPO_MAP_CHARS);
 
-    return map
+    const graph = graphAvailable()
+      ? "\n\nA graphify knowledge graph exists for this project: use " +
+        "graph_query for how things connect (callers, dependencies, " +
+        "paths between concepts)."
+      : "";
+
+    return graph + (map
       ? "\n\nProject map (top-level symbols of the most-imported files; " +
           "call repo_map with a query to search it):\n" +
           map
-      : "";
+      : "");
   } catch {
     return "";
   }

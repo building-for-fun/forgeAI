@@ -85,3 +85,7 @@ forge -p "Summarize README.md" --model qwen3:8b
 ## Evals
 
 `npm run eval` runs a small suite through headless mode against fixture projects and reports pass/fail (needs a live LLM). Filter with `npm run eval -- --filter rename`, add `--json` for machine-readable output, or `--out results.json` to save results (a baseline is in `docs/eval-baseline.json`). Tasks live in `src/eval/run.ts`.
+
+## Knowledge graph (graphify)
+
+If the [graphify](https://github.com/Graphify-Labs/graphify) CLI is installed and `graphify-out/graph.json` exists in the project, Forge adds a read-only `graph_query` tool (`query`, `explain`, `path`) so the model can answer "how does X connect to Y" with file and line citations. Build or refresh the graph with `graphify update .` (code only, no LLM needed). Without a graph the tool is not offered.

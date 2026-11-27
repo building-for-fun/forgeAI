@@ -29,6 +29,7 @@ import {
 } from "./limits";
 import { fitTools } from "./tool-budget";
 import { redact } from "../security/redact";
+import { graphAvailable } from "../graph";
 import {
   EDIT_TOOLS,
   MAX_VERIFY_ROUNDS,
@@ -468,6 +469,9 @@ export class AgentSession {
         (definition) =>
           definition.type === "function" &&
           this.isToolAvailable(definition.function.name, mode) &&
+          // Only advertised when there is a graph to query.
+          (definition.function.name !== "graph_query" ||
+            graphAvailable()) &&
           (!attachments?.onlyTools ||
             attachments.onlyTools.includes(definition.function.name))
       );
