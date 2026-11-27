@@ -67,6 +67,8 @@ import {
 } from "./context-meter";
 
 import { toolRegistry } from "../tools";
+import { sandboxStatus } from "../security/sandbox";
+import { formatLocation, formatSafety, gitInfo, shortPath } from "./status";
 import { TuiApproval } from "./approval";
 import { checkEnvironment } from "../setup";
 import { THEMES, theme, themeName } from "./theme";
@@ -372,12 +374,12 @@ export async function startTUI(): Promise<void> {
     flexShrink: 0,
   });
 
-  footer.add(
-    new TextRenderable(renderer, {
-      content: process.cwd(),
-      fg: theme.muted,
-    })
-  );
+  const location = new TextRenderable(renderer, {
+    content: shortPath(process.cwd()),
+    fg: theme.muted,
+  });
+
+  footer.add(location);
 
   const contextMeter = new TextRenderable(renderer, {
     content: "",
@@ -386,12 +388,22 @@ export async function startTUI(): Promise<void> {
 
   footer.add(contextMeter);
 
-  footer.add(
-    new TextRenderable(renderer, {
-      content: "Forge v0.1.0",
-      fg: theme.muted,
-    })
-  );
+  const safetyBadge = new TextRenderable(renderer, {
+    content: "",
+    fg: theme.muted,
+  });
+
+  footer.add(safetyBadge);
+
+  // The version is the first thing dropped on narrow terminals.
+  if (renderer.width >= 100) {
+    footer.add(
+      new TextRenderable(renderer, {
+        content: "Forge v0.1.0",
+        fg: theme.muted,
+      })
+    );
+  }
 
   // ----------------------------------------------
   // Assemble
@@ -411,6 +423,26 @@ export async function startTUI(): Promise<void> {
   // ----------------------------------------------
   // Command picker behavior
   // ----------------------------------------------
+
+  let sandboxOn: boolean | undefined;
+
+  function updateSafetyBadge(): void {
+    // The sandbox probe runs a process once, so it is done lazily.
+    sandboxOn ??= !/^(off|unavailable)/.test(sandboxStatus());
+
+    safetyBadge.content = formatSafety({
+      trusted: trust.isTrusted(),
+      yolo: toolRegistry.isYolo(),
+      sandbox: sandboxOn,
+    });
+    safetyBadge.fg =
+      toolRegistry.isYolo() || !trust.isTrusted() ? theme.warning : theme.muted;
+  }
+
+  async function updateStatus(): Promise<void> {
+    updateSafetyBadge();
+    location.content = formatLocation(process.cwd(), await gitInfo(process.cwd()));
+  }
 
   function updateContextMeter(): void {
     const stats = session.getStats();
@@ -754,6 +786,7 @@ export async function startTUI(): Promise<void> {
     const notes: string[] = [];
 
     if (scope !== "chat") notes.push(changeLog.undoTo(cp.mark));
+    void updateStatus();
 
     if (scope !== "code") {
       if (cp.turnIndex === null) {
@@ -886,6 +919,7 @@ export async function startTUI(): Promise<void> {
           );
         }
         updateContextMeter();
+        void updateStatus();
         activity.content = "Ready";
         break;
       }
@@ -930,6 +964,7 @@ export async function startTUI(): Promise<void> {
 
     if (decision !== false) {
       trust.trust();
+      void updateStatus();
       conversation.addNotice(`Trusted: ${trust.root}`);
     } else {
       conversation.addNotice(
@@ -1323,6 +1358,7 @@ export async function startTUI(): Promise<void> {
         conversation.addNotice("Wait for the current task to finish.");
       } else {
         conversation.addNotice(changeLog.undo());
+        void updateStatus();
       }
       resetComposer();
       return;
@@ -1385,6 +1421,7 @@ export async function startTUI(): Promise<void> {
       }
       const on = !toolRegistry.isYolo();
       toolRegistry.setYolo(on);
+      void updateStatus();
       conversation.addNotice(
         on
           ? "YOLO on: edits and commands run WITHOUT approval " +
@@ -1851,6 +1888,7 @@ export async function startTUI(): Promise<void> {
 
   updateContextMeter();
   updateModeUI();
+  setTimeout(() => void updateStatus(), 0);
   input.focus();
 
   if (process.argv.includes("--continue")) {

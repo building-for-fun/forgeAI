@@ -41,7 +41,7 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [ ] `@file` fuzzy picker improvements; `!` shell passthrough
 - [x] `/rewind [n] [code|chat|both]`: per-prompt checkpoints restoring files and/or conversation
 - [ ] Prompt history search, vim keybindings
-- [ ] Status line: model, tokens, cost, git branch
+- [x] Status line: model and mode, context and tokens, git branch with changed-file count, trust/YOLO/sandbox badges (cost skipped: local models are free)
 - [ ] `web_search` tool (only `web_fetch` exists)
 
 ## P5 — Agent capabilities
