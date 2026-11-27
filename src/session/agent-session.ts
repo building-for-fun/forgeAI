@@ -126,6 +126,14 @@ function limitToolOutput(message: string): string {
 }
 
 const MAX_READS_PER_FILE = 3;
+const MAX_EMPTY_SEARCHES = 3;
+const SEARCH_TOOLS = new Set(["search_files", "glob_files"]);
+
+// Reworded searches that keep finding nothing mean the thing does not exist yet.
+const EMPTY_SEARCH_NUDGE =
+  `\n[${MAX_EMPTY_SEARCHES} searches in a row found nothing. The code you are looking ` +
+  "for probably does not exist yet. Stop searching: build on what you already " +
+  "read (or use repo_map/lsp) and start implementing, or give your final answer.]";
 
 // Small models re-issue the same call hoping for a different result.
 function detectLoop(
@@ -449,6 +457,7 @@ export class AgentSession {
     let verifyRounds = 0;
     const seenCalls = new Set<string>();
     const fileReads = new Map<string, number>();
+    let emptySearches = 0;
 
     if (!this.options.subagent) {
       clearTodos();
@@ -852,12 +861,21 @@ export class AgentSession {
           this.emit({ type: "todos.updated", todos: getTodos() });
         }
 
+        let toolMessage = limitToolOutput(redact(result.message));
+
+        if (SEARCH_TOOLS.has(name)) {
+          emptySearches = /^No matches|"files":\[\]/.test(result.message) ? emptySearches + 1 : 0;
+          if (emptySearches >= MAX_EMPTY_SEARCHES) toolMessage += EMPTY_SEARCH_NUDGE;
+        } else if (!loopMessage) {
+          emptySearches = 0;
+        }
+
         turn.push({
           role: "tool",
           tool_call_id: call.id,
           content: JSON.stringify({
             status: result.status,
-            message: limitToolOutput(redact(result.message)),
+            message: toolMessage,
           }),
         });
 
