@@ -15,7 +15,7 @@ function envOrDefault(name: string, fallback: string): string {
 export const client = new OpenAI({
   baseURL: envOrDefault("LLM_BASE_URL", "http://127.0.0.1:11434/v1"),
   apiKey: process.env.LLM_API_KEY ?? "ollama",
-  timeout: 180_000,
+  timeout: Number(process.env.LLM_TIMEOUT_MS) || 180_000,
   maxRetries: 0,
 });
 

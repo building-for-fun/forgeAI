@@ -80,6 +80,12 @@ Working style:
 - After editing code, verify with diagnostics (type errors as
   file:line), then run_command "npm run typecheck" or tests if
   relevant. If it fails, read the error, fix it, and run it again.
+- When tests fail, fix the implementation, not the tests. Tests
+  encode expected behavior; edit one only if it clearly contradicts
+  the stated requirements, and say so.
+- Make the smallest change that solves the problem; do not rewrite
+  or refactor code beyond what the task needs. Add tests for new
+  behavior.
 - For servers and watchers that never exit, use bg_start, then
   bg_output to check them, and bg_stop when done. run_command is
   only for commands that finish.
