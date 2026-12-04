@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { suggestContext } from "./hardware";
 
 const TEMPLATE = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -67,6 +68,21 @@ export async function buildTunedModel(
   numCtx = parseNumCtx(process.env.FORGE_NUM_CTX)
 ): Promise<{ tag: string; ok: boolean; error?: string }> {
   const tag = forcedTag ?? tunedTag(base);
+
+  // No explicit size: fit the context to this machine's memory if the base model is already local.
+  if (!numCtx && process.env.FORGE_AUTO_CTX !== "0") {
+    const root = (process.env.LLM_BASE_URL ?? "http://127.0.0.1:11434/v1").replace(
+      /\/v1\/?$/,
+      ""
+    );
+    const fit = await suggestContext(base, root);
+
+    if (fit) {
+      numCtx = fit.numCtx;
+      onLine?.(`Context ${numCtx} tokens fits ${fit.description}`);
+    }
+  }
+
   const dir = await mkdtemp(join(tmpdir(), "forge-modelfile-"));
   const file = join(dir, "Modelfile");
 

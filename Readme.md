@@ -24,7 +24,7 @@ forge rules          # list/add/remove/check allow-ask-deny permission rules
 forge audit          # what Forge ran/changed (docs/safety.md)
 forge setup          # (re)build the forge-fast Ollama model
 forge setup vision   # build forge-vision (qwen2.5vl:7b, ~6 GB download) for image input
-forge setup llama3.2:3b 32k   # build a tuned variant (forge-llama3.2-3b), optional context (default 16k); or /model tune <base> [ctx] in the TUI. Forge auto-detects the loaded context of Ollama/LM Studio models; FORGE_NUM_CTX overrides
+forge setup llama3.2:3b 32k   # build a tuned variant (forge-llama3.2-3b), optional context (default: auto-fit to this machine's memory — Apple Silicon unified memory, NVIDIA free VRAM, or CPU RAM — capped at 32k; set FORGE_AUTO_CTX=0 for the template's 16k); or /model tune <base> [ctx] in the TUI. Forge auto-detects the loaded context of Ollama/LM Studio models; FORGE_NUM_CTX overrides
 ```
 
 **Safety:** writes need approval, shell commands run in an OS sandbox (macOS, Linux), you can define allow/ask/deny rules, and every write-class call is audit-logged. See [docs/safety.md](docs/safety.md).
