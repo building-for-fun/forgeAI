@@ -19,7 +19,25 @@ const SAFE_GIT_SUBCOMMANDS = new Set([
   "diff",
   "log",
   "show",
+  "blame",
+  "ls-files",
+  "rev-parse",
+  "rev-list",
+  "describe",
+  "shortlog",
 ]);
+
+// `git branch` only lists with these flags; anything else can create or delete.
+const SAFE_GIT_BRANCH_FLAGS = new Set([
+  "-a",
+  "-r",
+  "-v",
+  "-vv",
+  "--list",
+  "--show-current",
+]);
+
+const VERSION_PROGRAMS = new Set(["node", "npm", "git", "npx", "tsc"]);
 
 /**
  * Split a command line into argv without invoking a shell.
@@ -98,6 +116,10 @@ export function isSafeCommand(argv: readonly string[]): boolean {
   }
 
   if (program === "git") {
+    if (first === "branch") {
+      return argv.slice(2).every((arg) => SAFE_GIT_BRANCH_FLAGS.has(arg));
+    }
+
     return (
       SAFE_GIT_SUBCOMMANDS.has(first ?? "") &&
       !argv.some(
@@ -105,9 +127,15 @@ export function isSafeCommand(argv: readonly string[]): boolean {
           arg === "--output" ||
           arg.startsWith("--output=") ||
           arg === "--ext-diff" ||
-          arg === "--textconv"
+          arg === "--textconv" ||
+          arg === "-O" ||
+          arg.startsWith("--open-files-in-pager")
       )
     );
+  }
+
+  if (VERSION_PROGRAMS.has(program ?? "")) {
+    return argv.length === 2 && (first === "--version" || first === "-v");
   }
 
   return false;
