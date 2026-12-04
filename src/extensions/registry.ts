@@ -149,7 +149,7 @@ export const READ_ONLY_AGENT_TOOLS = [
 ];
 
 // Subagents never get run_agent (no recursion) or update_todos.
-const BLOCKED = new Set(["run_agent", "run_agents", "update_todos", "use_skill"]);
+const BLOCKED = new Set(["run_agent", "run_agents", "run_writers", "update_todos", "use_skill"]);
 
 export function resolveAgentTools(requested: string[], known: string[]): string[] {
   if (requested.length === 0) {
@@ -173,7 +173,8 @@ export function describeExtensions(): string {
   const agents = loadAgents().slice(0, 10);
   let text =
     "\nTo research several independent parts of the codebase at once, call " +
-    "run_agents (read-only, parallel).\n";
+    "run_agents (read-only, parallel). To make independent edits in parallel " +
+    "(different files, clean git tree), call run_writers.\n";
 
   if (skills.length) {
     text +=

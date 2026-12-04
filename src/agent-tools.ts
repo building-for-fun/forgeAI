@@ -26,6 +26,7 @@ export const AGENT_TOOLS = [
   "use_skill",
   "run_agent",
   "run_agents",
+  "run_writers",
   "run_command",
   "bg_start",
   "bg_output",
