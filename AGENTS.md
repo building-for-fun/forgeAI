@@ -4,7 +4,7 @@
 
 - `npm run typecheck` — type check (no linter).
 - `npm test` — all offline tests; `npx tsx src/test/<name>.ts` runs one (node:assert, exit 1 on failure). `agent-session`, `test-ollama`, `test-stream`, `benchmark` need live Ollama.
-- `npm start` — TUI; needs Node 26+ (`--experimental-ffi`). One-shot: `npx tsx src/index.ts "prompt"`.
+- `npm start` — runs `bin/forge.mjs`: full-screen TUI on Node 26+ (`--experimental-ffi`), plain readline UI on older Node. One-shot: `npx tsx src/index.ts "prompt"`.
 - `npm run model:build[:vision]` — build Ollama models (Ollama must run).
 
 ## Layout

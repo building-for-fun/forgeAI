@@ -5,7 +5,7 @@ Forge is a local agentic coding assistant (TypeScript, ESM, Node per `.nvmrc`). 
 ## Commands
 
 - `./install.sh` — install deps and link the `forge` command (`bin/forge.mjs`, runs TS via tsx).
-- `npm start` — TUI (needs Node 26 `--experimental-ffi`). One-shot: `npx tsx src/index.ts "prompt"`.
+- `npm start` — runs `bin/forge.mjs`: TUI on Node 26+ (`--experimental-ffi`), readline UI on older Node. One-shot: `npx tsx src/index.ts "prompt"`.
 - `npm run typecheck` — `tsc --noEmit`; the only lint/build step.
 - `npm test` — runs all offline tests in `src/test/` (`npm test -- <substr>` filters). Run one: `npx tsx src/test/tool-permissions.ts`. `test-ollama`, `test-stream`, `benchmark`, `agent-session` need a live LLM.
 - `npm run eval` — `src/eval/run.ts` (baseline `docs/eval-baseline.json`; live LLM).
