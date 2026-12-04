@@ -6,6 +6,7 @@ import type { ImageInput } from "../images";
 import { extractTextToolCall } from "./text-tool-call";
 import { loadSettings } from "../settings";
 import { toolRegistry } from "../tools";
+import type { ToolResult } from "../tools/types";
 import { runHooks } from "../hooks";
 
 import {
@@ -794,7 +795,45 @@ export class AgentSession {
 
       let rejectedResult: string | null = null;
 
-      for (const call of assistant.tool_calls) {
+      // Leading read-only calls cannot affect each other, so start them
+      // together. Results are still consumed in order below; the first
+      // non-read-only call (and everything after it) runs sequentially so
+      // reads never see state from before an edit.
+      const prefetched = new Map<
+        number,
+        { loopMessage: string | null; result: Promise<ToolResult> }
+      >();
+
+      for (const [index, call] of assistant.tool_calls.entries()) {
+        if (
+          call.type !== "function" ||
+          !toolRegistry.isReadOnly(call.function.name) ||
+          !this.isToolAvailable(call.function.name, mode)
+        ) {
+          break;
+        }
+
+        const loopMessage = detectLoop(
+          call.function.name,
+          call.function.arguments,
+          seenCalls,
+          fileReads
+        );
+
+        prefetched.set(index, {
+          loopMessage,
+          result: loopMessage
+            ? Promise.resolve({ status: "error", message: loopMessage })
+            : toolRegistry
+                .execute(call.function.name, call.function.arguments)
+                .catch((error) => ({
+                  status: "error" as const,
+                  message: error instanceof Error ? error.message : String(error),
+                })),
+        });
+      }
+
+      for (const [index, call] of assistant.tool_calls.entries()) {
         if (call.type !== "function") {
           throw new Error(
             `Unsupported tool call type: ${call.type}`
@@ -825,27 +864,32 @@ export class AgentSession {
           name,
         });
 
-        const loopMessage = detectLoop(
-          name,
-          call.function.arguments,
-          seenCalls,
-          fileReads
-        );
+        const early = prefetched.get(index);
+        const loopMessage = early
+          ? early.loopMessage
+          : detectLoop(
+              name,
+              call.function.arguments,
+              seenCalls,
+              fileReads
+            );
 
         // Defense in depth: do not execute a tool
         // omitted from this session's allowlist,
         // even if the model requests it.
-        const result = loopMessage
-          ? { status: "error" as const, message: loopMessage }
-          : !this.isToolAvailable(name, mode)
-            ? {
-                status: "error" as const,
-                message: `Tool not available in this session: ${name}`,
-              }
-            : await toolRegistry.execute(
-                name,
-                call.function.arguments
-              );
+        const result = early
+          ? await early.result
+          : loopMessage
+            ? { status: "error" as const, message: loopMessage }
+            : !this.isToolAvailable(name, mode)
+              ? {
+                  status: "error" as const,
+                  message: `Tool not available in this session: ${name}`,
+                }
+              : await toolRegistry.execute(
+                  name,
+                  call.function.arguments
+                );
 
         this.emit({
           type: "tool.completed",
