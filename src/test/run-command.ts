@@ -27,6 +27,27 @@ assert.ok(isSafeCommand(parseCommand("git status")));
 assert.ok(!isSafeCommand(parseCommand("npm run typecheck -- --x")));
 assert.ok(!isSafeCommand(parseCommand("git diff --output=x")));
 assert.ok(!isSafeCommand(parseCommand("git push")));
+for (const ok of [
+  "git blame src/agent.ts",
+  "git ls-files",
+  "git rev-parse HEAD",
+  "git branch",
+  "git branch -a",
+  "git branch --show-current",
+  "node --version",
+]) {
+  assert.ok(isSafeCommand(parseCommand(ok)), ok);
+}
+for (const bad of [
+  "git branch -D main",
+  "git branch newname",
+  "git blame -O vim x",
+  "git rev-parse --git-dir x --output=y",
+  "node --version x",
+  "node -e 1",
+]) {
+  assert.ok(!isSafeCommand(parseCommand(bad)), bad);
+}
 assert.ok(!isSafeCommand(parseCommand("rm -rf dist")));
 
 let approvals = 0;
@@ -48,7 +69,7 @@ assert.equal(approvals, 0);
 
 const unsafe = await registry.execute(
   "run_command",
-  '{"command":"node --version"}'
+  '{"command":"node -e 1"}'
 );
 assert.equal(unsafe.status, "rejected");
 assert.equal(approvals, 1);

@@ -92,3 +92,24 @@ assert.equal(
 );
 assert.equal(ctxFromErr(new Error("boom")), undefined);
 console.log("context error parsing ok");
+
+import { appleUsableBytes, fitContext, parseModelShape } from "../hardware";
+const GiB = 1024 ** 3;
+const shape = parseModelShape(
+  {
+    "general.architecture": "qwen3",
+    "qwen3.block_count": 36,
+    "qwen3.attention.head_count": 32,
+    "qwen3.attention.head_count_kv": 8,
+    "qwen3.attention.key_length": 128,
+    "qwen3.attention.value_length": 128,
+    "qwen3.context_length": 262144,
+  },
+  2.5 * GiB
+)!;
+assert.equal(shape.kvBytesPerToken, 36 * 8 * 256 * 2);
+assert.equal(parseModelShape({}, 1), undefined);
+const big = fitContext({ usableBytes: appleUsableBytes(48 * GiB), description: "" }, shape);
+const small = fitContext({ usableBytes: 4 * GiB, description: "" }, shape);
+assert.equal(big, 32768);
+assert.ok(small >= 2048 && small < big && small % 1024 === 0);
