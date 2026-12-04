@@ -289,6 +289,12 @@ const filter = args.includes("--filter")
   ? args[args.indexOf("--filter") + 1]
   : "";
 const asJson = args.includes("--json");
+const runsArg = Number.parseInt(
+  args.includes("--runs") ? args[args.indexOf("--runs") + 1] : "1",
+  10
+);
+// Repeating each task shows the pass rate; a single run swings by a few tasks.
+const runs = Number.isFinite(runsArg) && runsArg > 0 ? runsArg : 1;
 const outFile = args.includes("--out") ? args[args.indexOf("--out") + 1] : "";
 const bin = join(here, "../../bin/forge.mjs");
 const forgeHome = mkdtempSync(join(tmpdir(), "forge-eval-home-"));
@@ -301,7 +307,9 @@ const results: {
   tools: number;
 }[] = [];
 
-for (const task of TASKS.filter((t) => t.name.includes(filter))) {
+for (const task of TASKS.filter((t) => t.name.includes(filter)).flatMap(
+  (t) => Array.from({ length: runs }, () => t)
+)) {
   const dir = mkdtempSync(join(tmpdir(), `forge-eval-${task.name}-`));
 
   for (const [file, content] of Object.entries(task.files)) {
@@ -364,6 +372,18 @@ rmSync(forgeHome, { recursive: true, force: true });
 
 const passed = results.filter((r) => r.passed).length;
 
+// Per-task pass counts across repeated runs.
+const rates = new Map<string, { passed: number; runs: number; reason: string | null }>();
+
+for (const r of results) {
+  const rate = rates.get(r.name) ?? { passed: 0, runs: 0, reason: null };
+
+  rate.runs++;
+  rate.passed += r.passed ? 1 : 0;
+  rate.reason ??= r.reason;
+  rates.set(r.name, rate);
+}
+
 if (outFile) {
   writeFileSync(
     outFile,
@@ -377,6 +397,18 @@ if (outFile) {
 
 if (asJson) {
   console.log(JSON.stringify({ passed, total: results.length, results }));
+} else if (runs > 1) {
+  for (const [name, rate] of rates) {
+    console.log(
+      `${rate.passed === rate.runs ? "PASS" : rate.passed ? "FLAKY" : "FAIL"} ` +
+        `${name} ${rate.passed}/${rate.runs}` +
+        (rate.passed < rate.runs && rate.reason ? `\n     ${rate.reason.split("\n")[0].slice(0, 160)}` : "")
+    );
+  }
+
+  console.log(
+    `\n${passed}/${results.length} runs passed (${Math.round((passed / results.length) * 100)}%)`
+  );
 } else {
   for (const r of results) {
     console.log(

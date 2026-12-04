@@ -5,7 +5,7 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 
 ## P1 — Reliability with small models (biggest gap)
 
-- [x] Eval suite (`npm run eval`, `src/eval/run.ts`) — 6 tasks, pass/fail on resulting files
+- [x] Eval suite (`npm run eval`, `src/eval/run.ts`) — 6 tasks, pass/fail on resulting files; `--filter <name>` selects tasks, `--runs N` repeats each and reports pass rates
 - [x] Verify loop: run diagnostics after edits and feed errors back (`src/session/verify.ts`, `FORGE_VERIFY=0` disables)
 - [x] Evals grown to 15 tasks; baseline in `docs/eval-baseline.json` (`npm run eval -- --out file`); `edit-package-json`, `rename-across-files` and `extract-constant` are flaky on forge-fast
 - [ ] Grow evals to 20+ (add-a-tool, larger multi-file refactors); run each task N times to measure flakiness; baseline per model
