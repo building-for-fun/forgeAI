@@ -113,3 +113,13 @@ const big = fitContext({ usableBytes: appleUsableBytes(48 * GiB), description: "
 const small = fitContext({ usableBytes: 4 * GiB, description: "" }, shape);
 assert.equal(big, 32768);
 assert.ok(small >= 2048 && small < big && small % 1024 === 0);
+
+import { loadedOllamaContext } from "../session/limits";
+const psServer = (await import("node:http")).createServer((_req, res) => {
+  res.end(JSON.stringify({ models: [{ name: "m:latest", context_length: 32768 }] }));
+});
+await new Promise<void>((r) => psServer.listen(0, r));
+const psRoot = `http://127.0.0.1:${(psServer.address() as { port: number }).port}`;
+assert.equal(await loadedOllamaContext("m", psRoot), 32768);
+assert.equal(await loadedOllamaContext("other", psRoot), undefined);
+psServer.close();

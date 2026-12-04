@@ -94,6 +94,38 @@ export function providerBudget(contextTokens: number): Budget {
 }
 
 /**
+ * Context an already-loaded Ollama model really runs with (/api/ps). Models
+ * without a Modelfile num_ctx get the server default, which may be larger
+ * than the 4096 we would otherwise assume.
+ */
+export async function loadedOllamaContext(
+  model: string,
+  root: string
+): Promise<number | undefined> {
+  try {
+    const response = await fetch(`${root}/api/ps`, {
+      signal: AbortSignal.timeout(3000),
+    });
+
+    if (!response.ok) {
+      return undefined;
+    }
+
+    const body = (await response.json()) as {
+      models?: { name?: string; model?: string; context_length?: number }[];
+    };
+    const wanted = model.includes(":") ? model : `${model}:latest`;
+    const loaded = body.models?.find(
+      (m) => m.name === wanted || m.model === wanted
+    )?.context_length;
+
+    return loaded && loaded > 0 ? loaded : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Local servers such as LM Studio (and Ollama behind a provider prefix)
  * advertise the context they actually loaded; hosted defaults would be
  * far too large for them. Returns true when a budget was applied.
@@ -208,10 +240,11 @@ export async function calibrateLimits(
 
     const data = (await response.json()) as { parameters?: string };
     const { numCtx, numPredict } = parseModelParameters(data.parameters);
-    const budget = budgetFromContext(
-      numCtx ?? DEFAULT_OLLAMA_NUM_CTX,
-      numPredict
-    );
+    const context =
+      numCtx ??
+      (await loadedOllamaContext(model, root)) ??
+      DEFAULT_OLLAMA_NUM_CTX;
+    const budget = budgetFromContext(context, numPredict);
 
     calibrated.set(model, budget);
     applyBudget(budget);
