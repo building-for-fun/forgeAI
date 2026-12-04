@@ -122,20 +122,17 @@ export function fitContext(hw: Hardware, shape: ModelShape): number {
   );
 }
 
-/** Ask Ollama about a local model and pick a context size that fits this machine. */
-export async function suggestContext(
+async function loadShape(
   model: string,
   ollamaRoot: string
-): Promise<{ numCtx: number; description: string } | undefined> {
+): Promise<ModelShape | undefined> {
   try {
-    const post = (path: string, body: unknown) =>
-      fetch(`${ollamaRoot}${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(4000),
-      });
-    const show = await post("/api/show", { model });
+    const show = await fetch(`${ollamaRoot}/api/show`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model }),
+      signal: AbortSignal.timeout(4000),
+    });
 
     if (!show.ok) {
       return undefined;
@@ -153,16 +150,55 @@ export async function suggestContext(
       : undefined;
     const wanted = model.includes(":") ? model : `${model}:latest`;
     const size = listed?.find((m) => m.name === wanted)?.size;
-    const shape = parseModelShape(data.model_info, size ?? 0);
 
-    if (!shape) {
-      return undefined;
-    }
-
-    const hw = await detectHardware();
-
-    return { numCtx: fitContext(hw, shape), description: hw.description };
+    return parseModelShape(data.model_info, size ?? 0);
   } catch {
     return undefined;
   }
+}
+
+/** Ask Ollama about a local model and pick a context size that fits this machine. */
+export async function suggestContext(
+  model: string,
+  ollamaRoot: string
+): Promise<{ numCtx: number; description: string } | undefined> {
+  const shape = await loadShape(model, ollamaRoot);
+
+  if (!shape) {
+    return undefined;
+  }
+
+  const hw = await detectHardware();
+
+  return { numCtx: fitContext(hw, shape), description: hw.description };
+}
+
+/**
+ * How many requests with `numCtx` tokens of context fit at once: the weights
+ * are shared, but every concurrent slot needs its own KV cache.
+ */
+export function fitParallel(
+  hw: Hardware,
+  shape: ModelShape,
+  numCtx: number,
+  max: number
+): number {
+  const free = hw.usableBytes - shape.modelBytes - OVERHEAD_BYTES;
+  const slots = Math.floor(free / (shape.kvBytesPerToken * numCtx));
+
+  return Math.max(1, Math.min(slots, max));
+}
+
+/** Concurrency for a local Ollama model on this machine, or undefined if unknown. */
+export async function suggestParallel(
+  model: string,
+  ollamaRoot: string,
+  numCtx: number,
+  max: number
+): Promise<number | undefined> {
+  const shape = await loadShape(model, ollamaRoot);
+
+  return shape
+    ? fitParallel(await detectHardware(), shape, numCtx, max)
+    : undefined;
 }

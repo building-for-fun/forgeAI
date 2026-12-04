@@ -1,14 +1,50 @@
 import { z } from "zod";
 
+import { suggestParallel } from "../../hardware";
+import { client, model } from "../../llm";
+import { limits } from "../../session/limits";
 import { type CustomAgent, loadAgents } from "../../extensions/registry";
 import { defineTool, failure, success } from "../types";
 import { EXPLORE_AGENT, mapLimit, runSubagent } from "./subagent";
 
 const MAX_TASKS = 4;
 
-export function maxParallel(): number {
+const FALLBACK_PARALLEL = 3;
+
+/** FORGE_MAX_PARALLEL when set, else null (derive from the machine). */
+export function forcedParallel(): number | null {
   const value = Number(process.env.FORGE_MAX_PARALLEL);
-  return Number.isInteger(value) && value > 0 ? value : 3;
+  return Number.isInteger(value) && value > 0 ? value : null;
+}
+
+/**
+ * Local models share one machine: each concurrent agent needs its own KV
+ * cache, so cap by free memory. Remote providers scale, so use the batch cap.
+ */
+export async function maxParallel(): Promise<number> {
+  const forced = forcedParallel();
+
+  if (forced) {
+    return forced;
+  }
+
+  const baseURL = String(client.baseURL);
+
+  if (!/\/\/(127\.0\.0\.1|localhost|\[::1\])/.test(baseURL)) {
+    return MAX_TASKS;
+  }
+
+  // The request budget is in characters; ~2.25 chars per token.
+  const numCtx = Math.round(limits.maxRequestChars / 2.25);
+
+  return (
+    (await suggestParallel(
+      model,
+      baseURL.replace(/\/v1\/?$/, ""),
+      numCtx,
+      MAX_TASKS
+    )) ?? FALLBACK_PARALLEL
+  );
 }
 
 export const runAgents = defineTool({
@@ -68,11 +104,13 @@ export const runAgents = defineTool({
       resolved.push({ definition, task });
     }
 
+    const parallel = await maxParallel();
+
     console.log(
-      `[Forge] Running ${resolved.length} agents (max ${maxParallel()} at once)`
+      `[Forge] Running ${resolved.length} agents (max ${parallel} at once)`
     );
 
-    const answers = await mapLimit(resolved, maxParallel(), async (item) => {
+    const answers = await mapLimit(resolved, parallel, async (item) => {
       try {
         return await runSubagent(item.definition, item.task, { readOnly: true });
       } catch (error) {

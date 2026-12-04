@@ -36,4 +36,13 @@ assert.match(bad.message, /Unknown agent: nope/);
 const none = await toolRegistry.execute("run_agents", JSON.stringify({ tasks: [] }));
 assert.notEqual(none.status, "success");
 
+// Concurrency fits free memory: 1 slot when tight, capped when plentiful.
+const { fitParallel } = await import("../hardware");
+const GiB = 1024 ** 3;
+const shape = { modelBytes: 2.5 * GiB, kvBytesPerToken: 147456, maxContext: 262144 };
+assert.equal(fitParallel({ usableBytes: 4 * GiB, description: "" }, shape, 16384, 4), 1);
+assert.equal(fitParallel({ usableBytes: 32 * GiB, description: "" }, shape, 16384, 4), 4);
+const mid = fitParallel({ usableBytes: 12 * GiB, description: "" }, shape, 16384, 4);
+assert.ok(mid > 1 && mid < 4, String(mid));
+
 console.log("parallel-agents ok");

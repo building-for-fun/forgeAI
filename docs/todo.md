@@ -48,7 +48,7 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 
 ## P5 — Agent capabilities
 
-- [x] Parallel read-only subagents (`run_agents`, `FORGE_MAX_PARALLEL`, default 3; writers stay sequential via `run_agent`)
+- [x] Parallel read-only subagents (`run_agents`, `FORGE_MAX_PARALLEL`; default fits free memory for local models, 4 for remote; writers stay sequential via `run_agent`)
 - [x] LSP client (read-only `lsp` tool: definition, references, hover, symbols, workspace symbols; auto-detected servers, sandboxed)
 - [x] LSP rename as an approved write tool (`lsp_rename`)
 - [ ] Push diagnostics from the language server
