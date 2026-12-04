@@ -10,6 +10,7 @@ Forge is a local agentic coding assistant (TypeScript, ESM, Node per `.nvmrc`). 
 - `npm test` — runs all offline tests in `src/test/` (`npm test -- <substr>` filters). Run one: `npx tsx src/test/tool-permissions.ts`. `test-ollama`, `test-stream`, `benchmark`, `agent-session` need a live LLM.
 - `npm run eval` — `src/eval/run.ts` (baseline `docs/eval-baseline.json`; live LLM).
 - `npm run model:build` / `model:build:vision` — build `forge-fast` / `forge-vision` Ollama models. `npm run model:build -- <base>` (or `forge setup <base>`) builds `forge-<base>` from the template via `src/modelfile.ts`.
+- Tuned-model context: `src/hardware.ts` fits `num_ctx` to Apple Silicon/NVIDIA/CPU memory (`FORGE_NUM_CTX` overrides, `FORGE_AUTO_CTX=0` disables).
 - Config: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_TIMEOUT_MS`; loaded by `src/llm.ts` from env, then `~/.forge/.env`, then `./.env`.
 
 ## Architecture
@@ -30,6 +31,6 @@ Forge is a local agentic coding assistant (TypeScript, ESM, Node per `.nvmrc`). 
 - Schemas are `z.strictObject` with `.describe()` on every field.
 - Write tools supply `prepare()` → `{ preview, apply }` (or `preview()`); `prepare()` must not mutate.
 - Return `success()`, `rejected()`, `failure()`; do not throw.
-- `run_command` parses argv directly and rejects shell operators; only `npm run typecheck|lint|test|build` and `git status|diff|log|show` auto-approve.
+- `run_command` parses argv directly, is sandboxed, and rejects shell operators; only read-only commands auto-approve (`npm run typecheck|lint|test|build`, read-only `git` such as `status|diff|log|show|blame|ls-files|rev-parse`, `<tool> --version`); see `isSafeCommand`.
 - Extensionless relative imports (`moduleResolution: Bundler`); `strict` TS; `[Forge]` log prefix.
 - Conventional commits (`feat:`, `fix:`, `refactor:`).

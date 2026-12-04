@@ -10,7 +10,7 @@
 ## Layout
 
 - `bin/forge.mjs` dispatches: no args → TUI (`src/tui/app.ts`); prompt → `src/index.ts` → `src/agent.ts`; `setup` → `src/modelfile.ts`; `skill|mcp|provider` → `src/manage.ts`.
-- Chat loop: `src/session/agent-session.ts` (limits in `src/session/limits.ts`). Tools: singleton `toolRegistry` in `src/tools/index.ts`.
+- Chat loop: `src/session/agent-session.ts` (limits in `src/session/limits.ts`; tuned-model context sizing in `src/hardware.ts`). Tools: singleton `toolRegistry` in `src/tools/index.ts`.
 - Trust `package.json` and code over `.github/copilot-instructions.md`.
 
 ## Conventions
@@ -20,7 +20,7 @@
 - Schemas: `z.strictObject` with `.describe()` on every field.
 - Write tools return `prepare()` → `{ preview, apply }`; mutate only in `apply()`.
 - Return `success()` / `rejected()` / `failure()`; never throw.
-- Permissions: `read` auto, `execute` denied, `write` needs approval unless `autoApprove()`. `run_command` auto-approves only `npm run typecheck|lint|test|build` and `git status|diff|log|show`; no shell operators.
+- Permissions: `read` auto, `execute` denied, `write` needs approval unless `autoApprove()`. `run_command` is sandboxed, rejects shell operators, and auto-approves only read-only commands (`npm run typecheck|lint|test|build`, read-only `git`, `<tool> --version`); see `isSafeCommand` in `src/tools/shell/run-command.ts`.
 - Project instructions reload every turn, truncated at **3000 chars** — keep this file under that.
-- Config precedence: env > `~/.forge/.env` > `./.env`. Vars: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_TIMEOUT_MS`, `FORGE_MAX_ITERATIONS|CONTEXT_CHARS|TOOL_OUTPUT_CHARS`, `FORGE_REDACT`, `FORGE_ALLOW_ENV`.
+- Config precedence: env > `~/.forge/.env` > `./.env`. Vars: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_TIMEOUT_MS`, `FORGE_MAX_ITERATIONS|CONTEXT_CHARS|TOOL_OUTPUT_CHARS`, `FORGE_NUM_CTX`, `FORGE_AUTO_CTX=0`, `FORGE_REDACT`, `FORGE_ALLOW_ENV`.
 - Conventional commits (`feat:`, `fix:`, `refactor:`).
