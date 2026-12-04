@@ -1,4 +1,5 @@
 
+import { removedNames, staleReferenceNote } from "./leftovers";
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import {
@@ -291,7 +292,10 @@ export async function prepareFileEdits({
         // file without touching Git's staging area.
         await rename(temp, target);
 
-        return success(`Successfully edited ${path}`);
+        return success(
+          `Successfully edited ${path}` +
+            (await staleReferenceNote(removedNames(edits, updated)))
+        );
       } finally {
         // On success, temp no longer exists.
         // On failure, remove the unused temporary file.
