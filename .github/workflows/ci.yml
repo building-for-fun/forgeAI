@@ -1,19 +1,90 @@
-name: CI
+
+name: Forge CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
+  validate:
+    name: Validate (${{ matrix.os }} / Node ${{ matrix.node-version }})
+
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+        node-version:
+          - "22"
+          - "26"
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout repository
+        uses: actions/checkout@v6
         with:
-          node-version: 22
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
           cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
+
+      - name: Display environment
+        run: |
+          node --version
+          npm --version
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type checking
+        run: npm run typecheck
+
+      - name: Run tests
+        run: npm test
+
+      - name: Validate package contents
+        run: npm pack --dry-run
+
+      - name: Build NPM tarball
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/forge-package"
+
+          npm pack \
+            --pack-destination "$RUNNER_TEMP/forge-package"
+
+      - name: Test installed CLI
+        shell: bash
+        run: |
+          PACKAGE=$(find "$RUNNER_TEMP/forge-package" \
+            -name "*.tgz" -print -quit)
+
+          SMOKE_DIR=$(mktemp -d)
+
+          npm install \
+            --prefix "$SMOKE_DIR" \
+            --no-audit \
+            --no-fund \
+            "$PACKAGE"
+
+          cd "$SMOKE_DIR"
+
+          ./node_modules/.bin/forge --version
+          ./node_modules/.bin/forge --help
+
+          echo "Forge CLI smoke test completed successfully."

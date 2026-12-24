@@ -1,0 +1,138 @@
+
+name: Forge Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forge-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Run CI
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Package Forge
+
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
+      - name: Validate release version
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          PACKAGE_VERSION=$(node -p "require('./package.json').version")
+
+          echo "Git tag: $RELEASE_TAG"
+          echo "Package version: $PACKAGE_VERSION"
+
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid stable release tag."
+            exit 1
+          fi
+
+          if [[ "$RELEASE_TAG" != "v$PACKAGE_VERSION" ]]; then
+            echo "Git tag and package.json version do not match."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Create release directory
+        run: mkdir -p release
+
+      - name: Package Forge
+        run: npm pack --pack-destination release
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: forge-npm-package
+          path: release/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish to NPM
+
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          registry-url: https://registry.npmjs.org/
+          package-manager-cache: false
+
+      - name: Display NPM version
+        run: npm --version
+
+      - name: Download package
+        uses: actions/download-artifact@v4
+        with:
+          name: forge-npm-package
+          path: release
+
+      - name: Publish Forge
+        run: |
+          npm publish release/*.tgz \
+            --access public \
+            --ignore-scripts
+
+  github-release:
+    name: Create GitHub Release
+
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download package
+        uses: actions/download-artifact@v4
+        with:
+          name: forge-npm-package
+          path: release
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" \
+            release/*.tgz \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "Forge $RELEASE_TAG" \
+            --generate-notes

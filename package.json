@@ -1,45 +1,82 @@
+
 {
-  "name": "forge",
+  "name": "@building-for-fun/forge",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
+  "description": "A local-first agentic AI coding assistant, runtime, and development ecosystem.",
   "type": "module",
-  "main": "src/sdk.ts",
+  "main": "./src/sdk.ts",
   "exports": {
-    ".": "./src/sdk.ts"
+    ".": "./src/sdk.ts",
+    "./package.json": "./package.json"
   },
   "bin": {
-    "forge": "bin/forge.mjs"
+    "forge": "./bin/forge.mjs"
   },
   "files": [
     "bin",
     "src",
     "ollama",
+    "docs",
     "tsconfig.json",
-    ".env.sample"
+    ".env.sample",
+    "install.sh",
+    "Readme.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22"
   },
-  "description": "A personal agentic AI runtime and coding ecosystem",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/building-for-fun/forgeAI.git"
+  },
+  "bugs": {
+    "url": "https://github.com/building-for-fun/forgeAI/issues"
+  },
+  "homepage": "https://github.com/building-for-fun/forgeAI#readme",
+  "author": {
+    "name": "Building for Fun",
+    "url": "https://github.com/building-for-fun"
+  },
+  "license": "MIT",
   "scripts": {
     "start": "node bin/forge.mjs",
     "typecheck": "tsc --noEmit",
     "test": "tsx src/test/run-all.ts",
     "eval": "tsx src/eval/run.ts",
+    "check": "npm run typecheck && npm test",
     "model:build": "tsx src/modelfile.ts",
     "model:build:vision": "tsx src/modelfile.ts vision",
     "model:inspect": "ollama show --modelfile forge-fast",
-    "install:global": "./install.sh"
+    "install:global": "./install.sh",
+    "pack:check": "npm pack --dry-run",
+    "prepublishOnly": "npm run check"
   },
   "keywords": [
     "ai",
+    "artificial-intelligence",
     "agent",
     "agentic",
+    "ai-agent",
     "coding-agent",
-    "llm"
+    "coding-assistant",
+    "developer-tools",
+    "llm",
+    "local-llm",
+    "local-ai",
+    "ollama",
+    "cli",
+    "terminal",
+    "mcp",
+    "lsp",
+    "open-source",
+    "typescript"
   ],
-  "author": "",
-  "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@opentui/core": "^0.9.7",

@@ -37,10 +37,46 @@ Config: ~/.forge/.env or a .env in the current directory
   LLM_API_KEY   (default ollama)
 `;
 
+const MANAGEMENT_COMMANDS = new Set([
+  "skill",
+  "skills",
+  "mcp",
+  "provider",
+  "providers",
+  "audit",
+  "doctor",
+  "rules",
+]);
+
+const INTERACTIVE_FLAGS = new Set([
+  "--continue",
+  "-c",
+  "--repl",
+]);
+
+const SIGNAL_EXIT_CODES = {
+  SIGINT: 130,
+  SIGTERM: 143,
+};
+
+/**
+ * Execute a Forge entry point using the installed Node.js
+ * runtime and the package-local tsx loader.
+ *
+ * Forge source paths are resolved relative to the installed
+ * package, while the child process retains the user's
+ * current working directory.
+ */
 function run(entry, nodeFlags = [], extraArgs = []) {
   const child = spawn(
     process.execPath,
-    [...nodeFlags, "--import", tsx, join(root, entry), ...extraArgs],
+    [
+      ...nodeFlags,
+      "--import",
+      tsx,
+      join(root, entry),
+      ...extraArgs,
+    ],
     {
       stdio: "inherit",
       cwd: process.cwd(),
@@ -51,36 +87,150 @@ function run(entry, nodeFlags = [], extraArgs = []) {
     }
   );
 
+  const signalHandlers = new Map();
+
+  // Forward termination signals to the child process.
   for (const signal of ["SIGINT", "SIGTERM"]) {
-    process.on(signal, () => child.kill(signal));
+    const handler = () => {
+      if (
+        child.exitCode === null &&
+        child.signalCode === null
+      ) {
+        child.kill(signal);
+      }
+    };
+
+    signalHandlers.set(signal, handler);
+    process.on(signal, handler);
   }
 
-  child.on("exit", (code, signal) => {
-    process.exitCode = code ?? (signal ? 1 : 0);
+  // Remove registered signal handlers after completion.
+  function cleanup() {
+    for (const [signal, handler] of signalHandlers) {
+      process.removeListener(signal, handler);
+    }
+
+    signalHandlers.clear();
+  }
+
+  // Handle failures to start the child process.
+  child.once("error", (error) => {
+    cleanup();
+
+    console.error(
+      `Forge failed to start: ${error.message}`
+    );
+
+    process.exitCode = 1;
+  });
+
+  // Preserve the child process exit status.
+  child.once("exit", (code, signal) => {
+    cleanup();
+
+    process.exitCode =
+      code ??
+      (signal ? SIGNAL_EXIT_CODES[signal] ?? 1 : 1);
   });
 }
 
-if (args[0] === "--help" || args[0] === "-h") {
-  console.log(HELP);
-} else if (args[0] === "--version" || args[0] === "-v") {
-  const { default: pkg } = await import("../package.json", {
-    with: { type: "json" },
-  });
+/**
+ * Print the installed package version.
+ */
+async function printVersion() {
+  const { default: pkg } = await import(
+    "../package.json",
+    {
+      with: { type: "json" },
+    }
+  );
+
   console.log(pkg.version);
-} else if (args[0] === "setup") {
-  run("src/modelfile.ts", [], args.slice(1));
-} else if (["skill", "skills", "mcp", "provider", "providers", "audit", "doctor", "rules"].includes(args[0])) {
-  run("src/manage.ts", [], args);
-} else if (
-  args.every((a) => ["--continue", "-c", "--repl"].includes(a))
-) {
-  const resume = args.some((a) => a === "--continue" || a === "-c") ? ["--continue"] : [];
-  if (args.includes("--repl")) process.env.FORGE_UI = "repl";
-  if (hasFFI && process.env.FORGE_UI !== "repl") {
-    run("src/tui/app.ts", ["--experimental-ffi"], resume);
-  } else {
-    run("src/cli/repl.ts", [], resume);
+}
+
+/**
+ * Launch the interactive Forge interface.
+ *
+ * Full-screen TUI is used when the installed Node.js
+ * runtime supports experimental FFI. Otherwise,
+ * Forge falls back to its readline-based interface.
+ */
+function startInteractive() {
+  const shouldResume = args.some(
+    (arg) => arg === "--continue" || arg === "-c"
+  );
+
+  const resumeArgs = shouldResume
+    ? ["--continue"]
+    : [];
+
+  if (args.includes("--repl")) {
+    process.env.FORGE_UI = "repl";
   }
-} else {
+
+  if (hasFFI && process.env.FORGE_UI !== "repl") {
+    run(
+      "src/tui/app.ts",
+      ["--experimental-ffi"],
+      resumeArgs
+    );
+
+    return;
+  }
+
+  run("src/cli/repl.ts", [], resumeArgs);
+}
+
+/**
+ * Main CLI command dispatcher.
+ */
+async function main() {
+  const command = args[0];
+
+  // Help command.
+  if (command === "--help" || command === "-h") {
+    console.log(HELP);
+    return;
+  }
+
+  // Version command.
+  if (command === "--version" || command === "-v") {
+    await printVersion();
+    return;
+  }
+
+  // Model setup and configuration.
+  if (command === "setup") {
+    run("src/modelfile.ts", [], args.slice(1));
+    return;
+  }
+
+  // Management commands.
+  if (MANAGEMENT_COMMANDS.has(command)) {
+    run("src/manage.ts", [], args);
+    return;
+  }
+
+  // Interactive TUI or readline interface.
+  // Array.every() intentionally returns true for empty args.
+  if (args.every((arg) => INTERACTIVE_FLAGS.has(arg))) {
+    startInteractive();
+    return;
+  }
+
+  // One-shot prompts and headless execution.
   run("src/index.ts", [], args);
 }
+
+// Start Forge and gracefully report launcher-level errors.
+main().catch((error) => {
+  console.error(
+    `Forge encountered an unexpected error: ${
+      error instanceof Error
+        ? error.message
+        : String(error)
+    }`
+  );
+
+  process.exitCode = 1;
+});
