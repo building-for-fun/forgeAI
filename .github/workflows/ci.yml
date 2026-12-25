@@ -43,10 +43,60 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
 
-      - name: Display environment
+      - name: Install system dependencies (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
         run: |
+          if ! command -v rg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ripgrep
+          fi
+
+      - name: Install system dependencies (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if ! command -v rg >/dev/null 2>&1; then
+            brew install ripgrep
+          fi
+
+      - name: Verify environment and system dependencies
+        shell: bash
+        run: |
+          echo "Operating system:"
+          uname -a
+
+          echo "Node.js:"
           node --version
+
+          echo "NPM:"
           npm --version
+
+          echo "Git:"
+          git --version
+
+          echo "Ripgrep:"
+          rg --version
+
+          echo "Ripgrep executable:"
+          command -v rg
+
+      - name: Verify Ripgrep functionality
+        shell: bash
+        run: |
+          TEST_DIR=$(mktemp -d)
+
+          printf 'export function oldName() {}\n' > "$TEST_DIR/a.mjs"
+          printf 'import { oldName } from "./a.mjs";\n' > "$TEST_DIR/b.mjs"
+
+          cd "$TEST_DIR"
+
+          rg --fixed-strings \
+            --line-number \
+            --no-heading \
+            --color never \
+            --max-count 5 \
+            -- oldName .
 
       - name: Install dependencies
         run: npm ci
@@ -54,7 +104,10 @@ jobs:
       - name: Type checking
         run: npm run typecheck
 
-      - name: Run tests
+      - name: Verify stale reference detection
+        run: npx --no-install tsx src/test/stale-references.ts
+
+      - name: Run complete test suite
         run: npm test
 
       - name: Validate package contents
@@ -74,6 +127,13 @@ jobs:
           PACKAGE=$(find "$RUNNER_TEMP/forge-package" \
             -name "*.tgz" -print -quit)
 
+          if [[ -z "$PACKAGE" ]]; then
+            echo "Forge package was not generated."
+            exit 1
+          fi
+
+          EXPECTED_VERSION=$(node -p "require('./package.json').version")
+
           SMOKE_DIR=$(mktemp -d)
 
           npm install \
@@ -84,7 +144,18 @@ jobs:
 
           cd "$SMOKE_DIR"
 
-          ./node_modules/.bin/forge --version
-          ./node_modules/.bin/forge --help
+          FORGE_BIN="./node_modules/.bin/forge"
+
+          ACTUAL_VERSION=$("$FORGE_BIN" --version)
+
+          echo "Expected version: $EXPECTED_VERSION"
+          echo "Installed version: $ACTUAL_VERSION"
+
+          if [[ "$EXPECTED_VERSION" != "$ACTUAL_VERSION" ]]; then
+            echo "Forge version mismatch."
+            exit 1
+          fi
+
+          "$FORGE_BIN" --help
 
           echo "Forge CLI smoke test completed successfully."
