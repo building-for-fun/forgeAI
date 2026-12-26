@@ -9,6 +9,21 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      runner_os:
+        description: Operating system to validate
+        type: choice
+        options:
+          - ubuntu-latest
+          - macos-latest
+        default: ubuntu-latest
+      node_version:
+        description: Node.js version to validate
+        type: choice
+        options:
+          - "26"
+          - "22"
+        default: "26"
   workflow_call:
 
 permissions:
@@ -16,20 +31,12 @@ permissions:
 
 jobs:
   validate:
-    name: Validate (${{ matrix.os }} / Node ${{ matrix.node-version }})
+    name: Validate (${{ inputs.runner_os || 'ubuntu-latest' }} / Node ${{ inputs.node_version || '26' }})
 
-    runs-on: ${{ matrix.os }}
+    # Pushes, PRs, and releases use one reliable runner. Other supported
+    # combinations can be checked individually via Run workflow.
+    runs-on: ${{ inputs.runner_os || 'ubuntu-latest' }}
     timeout-minutes: 20
-
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ubuntu-latest
-          - macos-latest
-        node-version:
-          - "22"
-          - "26"
 
     steps:
       - name: Checkout repository
@@ -40,7 +47,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: ${{ inputs.node_version || '26' }}
           cache: npm
 
       - name: Install system dependencies (Linux)
