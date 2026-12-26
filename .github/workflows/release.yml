@@ -80,41 +80,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  publish:
-    name: Publish to NPM
-
-    needs: package
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    permissions:
-      contents: read
-      id-token: write
-
-    steps:
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: "26"
-          registry-url: https://registry.npmjs.org/
-          package-manager-cache: false
-
-      - name: Display NPM version
-        run: npm --version
-
-      - name: Download package
-        uses: actions/download-artifact@v4
-        with:
-          name: forge-npm-package
-          path: release
-
-      - name: Publish Forge
-        run: |
-          npm publish release/*.tgz \
-            --registry https://registry.npmjs.org/ \
-            --access public \
-            --ignore-scripts
-
   github-packages:
     name: Publish to GitHub Packages
 
@@ -144,7 +109,21 @@ jobs:
       - name: Publish Forge to GitHub Packages
         env:
           NODE_AUTH_TOKEN: ${{ github.token }}
-        run: npm publish release/*.tgz --registry https://npm.pkg.github.com/ --ignore-scripts
+        shell: bash
+        run: |
+          shopt -s nullglob
+          packages=("$GITHUB_WORKSPACE"/release/*.tgz)
+
+          if [[ "${#packages[@]}" -ne 1 ]]; then
+            echo "Expected exactly one packaged Forge tarball."
+            exit 1
+          fi
+
+          # Absolute local path: a bare release/foo.tgz is parsed by npm
+          # as GitHub shorthand (owner/repository), not a file.
+          npm publish "${packages[0]}" \
+            --registry https://npm.pkg.github.com/ \
+            --ignore-scripts
 
   github-release:
     name: Create GitHub Release
