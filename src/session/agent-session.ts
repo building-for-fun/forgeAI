@@ -31,6 +31,7 @@ import {
 } from "./limits";
 import { fitTools } from "./tool-budget";
 import { formatEvidence, traceContext } from "./evidence";
+import { guardModelRequest, modelDeadlineMs } from "./model-request";
 import { gatherDirectorySummary, isDirectorySummaryRequest } from "./directory-summary";
 import { redact } from "../security/redact";
 import { graphAvailable } from "../graph";
@@ -223,6 +224,9 @@ export class AgentSession {
     private readonly systemPrompt: string | (() => string),
     private readonly options: AgentSessionOptions = {}
   ) {
+    if (options.maxTurns !== undefined && (!Number.isInteger(options.maxTurns) || options.maxTurns < 1)) {
+      throw new Error("maxTurns must be a positive integer");
+    }
     this.allowedTools = options.allowedTools
       ? new Set(options.allowedTools)
       : null;
@@ -448,6 +452,8 @@ export class AgentSession {
       }
     }
 
+    // Calibration may change global defaults, never the caller's explicit cap.
+    const maxIterations = this.options.maxTurns ?? limits.maxIterations;
     let emptyRetries = 0;
     let editedSinceVerify = false;
     let verifyRounds = 0;
@@ -578,7 +584,7 @@ export class AgentSession {
 
     for (
       let iteration = 0;
-      iteration < limits.maxIterations;
+      iteration < maxIterations;
       iteration++
     ) {
       // Small models keep exploring forever. Near the iteration
@@ -588,10 +594,10 @@ export class AgentSession {
       // stops investigating earlier than build mode.
       const wrapUpAt =
         mode === "plan"
-          ? Math.min(limits.maxIterations - 3, 8)
-          : limits.maxIterations - 1;
+          ? Math.min(maxIterations - 3, 8)
+          : maxIterations - 1;
 
-      const wrapUp = iteration >= Math.max(1, wrapUpAt);
+      const wrapUp = iteration >= Math.max(1, wrapUpAt) || iteration === maxIterations - 1;
       let iterationTools = wrapUp ? [] : tools;
       let forceFinal = wrapUp;
 
@@ -641,7 +647,7 @@ export class AgentSession {
       this.emit({
         type: "iteration.started",
         iteration: iteration + 1,
-        maxIterations: limits.maxIterations,
+        maxIterations: maxIterations,
       });
 
       signal?.throwIfAborted();
@@ -652,99 +658,110 @@ export class AgentSession {
           : this.getModel(mode)
       );
 
-      const request = (withPictures: boolean) =>
-        target.client.chat.completions.create(
-          {
-            model: target.model,
-            messages: withImages(
-              context.messages,
-              prompt,
-              withPictures ? images : []
-            ),
-            tools: iterationTools.length > 0 ? iterationTools : undefined,
-            tool_choice:
-              iterationTools.length > 0 ? "auto" : undefined,
-            stream: true,
-            stream_options: { include_usage: true },
-          },
-          { signal }
-        );
-
-      let stream;
-      let contextRetried = false;
-
-      try {
-        stream = await request(images.length > 0);
-      } catch (error) {
-        // The server's real context is smaller than assumed: shrink the
-        // budget to what it reports and retry once.
-        const realCtx = contextFromError(error);
-
-        if (realCtx && !signal?.aborted && !contextRetried) {
-          contextRetried = true;
-          applyBudget(budgetFromContext(realCtx));
-          this.emit({
-            type: "notice",
-            text: `Model context is ${realCtx} tokens; shrinking the request and retrying.`,
-          });
-          context = build();
-          this.lastContext = context.stats;
-          this.emit({
-            type: "context.selected",
-            trace: traceContext(iteration + 1, true, context.stats, context.activeMessages, iterationTools, turn),
-          });
-          stream = await request(images.length > 0);
-        } else {
-          // The model rejected image input: continue with the text alone.
-          if (images.length === 0 || signal?.aborted || !isImageRejection(error)) {
-            throw error;
-          }
-
-          this.emit({
-            type: "notice",
-            text: `${target.model} does not accept images; continuing without them.`,
-          });
-          images = [];
-          stream = await request(false);
-        }
-      }
-
+      const progress = (elapsedMs: number, receiving: boolean) => this.emit({
+        type: "model.progress", model: target.model, iteration: iteration + 1, elapsedMs, receiving,
+      });
+      progress(0, false);
+      const guard = guardModelRequest(signal, modelDeadlineMs(), progress);
       let streamed = "";
-      const toolCallParts = new Map<
-        number,
-        { id: string; name: string; arguments: string }
-      >();
+      const toolCallParts = new Map<number, { id: string; name: string; arguments: string }>();
+      try {
+        const request = (withPictures: boolean) =>
+          target.client.chat.completions.create(
+            {
+              model: target.model,
+              messages: withImages(
+                context.messages,
+                prompt,
+                withPictures ? images : []
+              ),
+              tools: iterationTools.length > 0 ? iterationTools : undefined,
+              tool_choice:
+                iterationTools.length > 0 ? "auto" : undefined,
+              stream: true,
+              stream_options: { include_usage: true },
+            },
+            { signal: guard.signal }
+          );
 
-      for await (const chunk of stream) {
-        if (chunk.usage) {
-          this.usage.lastPrompt = chunk.usage.prompt_tokens;
-          this.usage.promptTokens += chunk.usage.prompt_tokens;
-          this.usage.completionTokens += chunk.usage.completion_tokens;
-        }
+        let stream;
+        let contextRetried = false;
 
-        const delta = chunk.choices[0]?.delta;
-        if (!delta) continue;
+        try {
+          stream = await request(images.length > 0);
+        } catch (error) {
+          // The server's real context is smaller than assumed: shrink the
+          // budget to what it reports and retry once.
+          const realCtx = contextFromError(error);
 
-        if (delta.content) {
-          streamed += delta.content;
-          this.emit({ type: "message.delta", text: delta.content });
-        }
+          if (realCtx && !guard.signal.aborted && !contextRetried) {
+            contextRetried = true;
+            applyBudget(budgetFromContext(realCtx));
+            this.emit({
+              type: "notice",
+              text: `Model context is ${realCtx} tokens; shrinking the request and retrying.`,
+            });
+            context = build();
+            this.lastContext = context.stats;
+            this.emit({
+              type: "context.selected",
+              trace: traceContext(iteration + 1, true, context.stats, context.activeMessages, iterationTools, turn),
+            });
+            stream = await request(images.length > 0);
+          } else {
+            // The model rejected image input: continue with the text alone.
+            if (images.length === 0 || guard.signal.aborted || !isImageRejection(error)) {
+              throw error;
+            }
 
-        for (const part of delta.tool_calls ?? []) {
-          const entry = toolCallParts.get(part.index) ?? {
-            id: "",
-            name: "",
-            arguments: "",
-          };
-          if (part.id) entry.id = part.id;
-          if (part.function?.name) entry.name += part.function.name;
-          if (part.function?.arguments) {
-            entry.arguments += part.function.arguments;
+            this.emit({
+              type: "notice",
+              text: `${target.model} does not accept images; continuing without them.`,
+            });
+            images = [];
+            stream = await request(false);
           }
-          toolCallParts.set(part.index, entry);
         }
-      }
 
+        for await (const chunk of stream) {
+          guard.signal.throwIfAborted();
+          guard.receivedChunk();
+          if (chunk.usage) {
+            this.usage.lastPrompt = chunk.usage.prompt_tokens;
+            this.usage.promptTokens += chunk.usage.prompt_tokens;
+            this.usage.completionTokens += chunk.usage.completion_tokens;
+          }
+
+          const delta = chunk.choices[0]?.delta;
+          if (!delta) continue;
+
+          if (delta.content) {
+            streamed += delta.content;
+            this.emit({ type: "message.delta", text: delta.content });
+          }
+
+          for (const part of delta.tool_calls ?? []) {
+            const entry = toolCallParts.get(part.index) ?? {
+              id: "",
+              name: "",
+              arguments: "",
+            };
+            if (part.id) entry.id = part.id;
+            if (part.function?.name) entry.name += part.function.name;
+            if (part.function?.arguments) {
+              entry.arguments += part.function.arguments;
+            }
+            toolCallParts.set(part.index, entry);
+          }
+        }
+
+        guard.signal.throwIfAborted();
+      } catch (error) {
+        guard.signal.throwIfAborted();
+        throw error;
+      } finally {
+        guard.close();
+      }
       this.emit({ type: "message.end" });
 
       const assistant = {
@@ -758,7 +775,7 @@ export class AgentSession {
           })),
       };
 
-      if (directorySummary) {
+      if (directorySummary || forceFinal) {
         // Some backends emit tool calls despite an empty tool list.
         // Never execute such calls during the bounded summary workflow.
         assistant.tool_calls.length = 0;
@@ -790,7 +807,7 @@ export class AgentSession {
         !assistant.tool_calls.length &&
         !assistant.content.trim() &&
         emptyRetries < 2 &&
-        iteration < limits.maxIterations - 1
+        iteration < maxIterations - 1
       ) {
         emptyRetries++;
         turn.push({
@@ -810,7 +827,7 @@ export class AgentSession {
           editedSinceVerify &&
           verifyEnabled() &&
           verifyRounds < MAX_VERIFY_ROUNDS &&
-          iteration < limits.maxIterations - 2
+          iteration < maxIterations - 2
         ) {
           editedSinceVerify = false;
           const problems = await verifyAll(process.cwd());

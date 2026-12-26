@@ -9,6 +9,7 @@ export type AgentEvent =
       iteration: number;
       maxIterations: number;
     }
+  | { type: "model.progress"; model: string; iteration: number; elapsedMs: number; receiving: boolean }
   | { type: "message.delta"; text: string }
   | { type: "message.end" }
   | { type: "notice"; text: string }
@@ -35,6 +36,7 @@ export type AgentEventHandler = (
 export type AgentSessionOptions = {
   onEvent?: AgentEventHandler;
   profile?: AgentProfile;
+  maxTurns?: number;
 
   // When omitted, use all registered tools.
   // TUI will explicitly specify read-only tools.

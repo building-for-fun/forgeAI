@@ -16,6 +16,7 @@ writeFileSync("docs/notes.md", "The podcast launches on Friday.");
 writeFileSync(".env", "SECRET_TEST=not-for-the-model");
 
 let completionRequests = 0;
+let stall = false;
 let received: Record<string, unknown> = {};
 const server = createServer((req, res) => {
   if (!req.url?.endsWith("/chat/completions")) {
@@ -35,10 +36,10 @@ const server = createServer((req, res) => {
       id: "summary", object: "chat.completion.chunk", created: 0,
       model: "fake", choices: [{
         index: 0, delta: { content: "Podcast launches on Friday." },
-        finish_reason: "stop",
+        finish_reason: stall ? null : "stop",
       }],
     }) + "\n\n");
-    res.end("data: [DONE]\n\n");
+    if (!stall) res.end("data: [DONE]\n\n");
   });
 });
 await new Promise<void>((resolve) => server.listen(0, resolve));
@@ -67,6 +68,30 @@ try {
   const restricted = createAgentSession({ profile: "general", allowedTools: ["list_files"] });
   assert.match(await restricted.send("Summarize the notes in this directory"), /not available/);
   assert.equal(completionRequests, 1);
+
+  // Calibration must not replace the SDK's explicit per-run iteration cap.
+  delete process.env.FORGE_MAX_ITERATIONS;
+  const { runForge } = await import("../sdk");
+  const caps: number[] = [];
+  await runForge({
+    prompt: "hello", profile: "general", maxTurns: 1, persist: false,
+    onEvent: (event) => {
+      if (event.type === "iteration.started") caps.push(event.maxIterations);
+    },
+  });
+  assert.deepEqual(caps, [1]);
+  assert.equal(completionRequests, 2);
+  assert.equal(received.tools, undefined);
+
+  // A connection that has started streaming but never ends must be aborted.
+  stall = true;
+  process.env.FORGE_MODEL_DEADLINE_MS = "350";
+  try {
+    const slow = createAgentSession({ profile: "general", maxTurns: 1 });
+    await assert.rejects(slow.send("hello"), /Model response exceeded/);
+  } finally {
+    delete process.env.FORGE_MODEL_DEADLINE_MS;
+  }
 } finally {
   server.close();
   process.chdir(oldCwd);

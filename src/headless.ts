@@ -207,6 +207,11 @@ export async function runHeadless(
 
   const traces: ContextTrace[] = [];
   const onEvent = (event: AgentEvent): void => {
+    if (event.type === "model.progress") {
+      if (options.output === "stream-json") emit(event);
+      else console.error(`[Forge] Model ${event.model}, iteration ${event.iteration}: ${event.receiving ? "receiving response" : "waiting for response"} (${Math.round(event.elapsedMs / 1000)}s)`);
+      return;
+    }
     if (event.type === "context.selected") {
       if (!options.traceContext) return;
       if (options.output === "stream-json") emit(event);
@@ -261,7 +266,9 @@ export async function runHeadless(
       error instanceof Error ? error.message : String(error);
 
     if (machine) {
-      emit({ type: "result", is_error: true, result: message });
+      emit({ type: "result", is_error: true, result: message,
+        ...(options.traceContext && options.output === "json" ? { context_trace: traces } : {}),
+      });
     } else {
       console.error(`[Forge] Fatal error: ${message}`);
     }

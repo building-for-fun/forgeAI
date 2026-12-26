@@ -64,7 +64,6 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
         throw new Error("maxTurns must be a positive integer");
       }
 
-      limits.maxIterations = options.maxTurns;
     }
 
     const profile = resolveProfile(options.profile ?? process.env.FORGE_PROFILE);
@@ -105,6 +104,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
     try {
       const session = createAgentSession({
         profile,
+        maxTurns: options.maxTurns,
         allowedTools: options.allowedTools,
         appendSystemPrompt: options.appendSystemPrompt,
         onEvent: (event) => {

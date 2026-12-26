@@ -112,3 +112,7 @@ const { result, sessionId, tools, usage } = await runForge({
 ## Knowledge graph (graphify)
 
 If the [graphify](https://github.com/Graphify-Labs/graphify) CLI is installed and `graphify-out/graph.json` exists in the project, Forge adds a read-only `graph_query` tool (`query`, `explain`, `path`) so the model can answer "how does X connect to Y" with file and line citations. Build or refresh the graph with `graphify update .` (code only, no LLM needed). Without a graph the tool is not offered.
+
+### Long-running local model requests
+
+`--max-turns` caps model iterations after context calibration (including the final response). Forge reports model waiting/streaming progress every 15 seconds to stderr, or as `model.progress` events with `--output-format stream-json`. JSON stdout stays machine-readable. `FORGE_MODEL_DEADLINE_MS` limits each model iteration including stream consumption (default 600000 ms); it is separate from the provider connection timeout (`LLM_TIMEOUT_MS`). A deadline cancels the request and returns an error rather than reporting a partial answer as success. It is not a wall-clock cap on the entire workflow or external tools.
