@@ -2,6 +2,7 @@ import type { TodoItem } from "../tools/todo/store";
 import type { ToolStatus } from "../tools/types";
 import type { AgentProfile } from "../profiles";
 import type { ContextTrace } from "./evidence";
+import type { ChecklistVerification } from "./response-verification";
 
 export type AgentEvent =
   | {
@@ -14,6 +15,7 @@ export type AgentEvent =
   | { type: "message.end" }
   | { type: "notice"; text: string }
   | { type: "context.selected"; trace: ContextTrace }
+  | { type: "response.verified"; verification: ChecklistVerification }
   | { type: "todos.updated"; todos: readonly TodoItem[] }
   | {
       type: "tool.started";

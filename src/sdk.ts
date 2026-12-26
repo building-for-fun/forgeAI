@@ -7,6 +7,7 @@ import { startMcp, stopMcp } from "./mcp/client";
 import { projectTrust } from "./permissions/trust";
 import type { TokenUsage } from "./session/agent-session";
 import type { AgentEvent } from "./session/events";
+import type { ChecklistVerification } from "./session/response-verification";
 import { listSessions, newSessionId, saveSession } from "./session/store";
 import { toolRegistry } from "./tools";
 import { resolveProfile, type AgentProfile } from "./profiles";
@@ -40,6 +41,7 @@ export type RunResult = {
   durationMs: number;
   finishReason?: string;
   truncated?: boolean;
+  verification?: ChecklistVerification;
 };
 
 /**
@@ -87,6 +89,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
     const tools: RunResult["tools"] = [];
     let finishReason: string | undefined;
     let truncated = false;
+    let verification: ChecklistVerification | undefined;
 
     toolRegistry.setApprovalHandler(async (request) => {
       if (options.yes) return "yolo";
@@ -116,6 +119,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
             tools.push({ name: event.name, status: event.status });
           }
 
+          if (event.type === "response.verified") verification = event.verification;
           if (event.type === "turn.completed") {
             finishReason = event.finishReason;
             truncated = event.truncated === true;
@@ -164,6 +168,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
         durationMs: Date.now() - started,
         ...(finishReason ? { finishReason } : {}),
         ...(truncated ? { truncated: true } : {}),
+        ...(verification ? { verification } : {}),
       };
     } finally {
       await stopMcp();

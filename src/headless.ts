@@ -212,6 +212,13 @@ export async function runHeadless(
       else console.error(`[Forge] Model ${event.model}, iteration ${event.iteration}: ${event.receiving ? "receiving response" : "waiting for response"} (${Math.round(event.elapsedMs / 1000)}s)`);
       return;
     }
+    if (event.type === "response.verified") {
+      if (options.output === "stream-json") emit(event);
+      else if (options.traceContext || event.verification.status === "incomplete") {
+        console.error("[Forge verification]", JSON.stringify(event.verification));
+      }
+      return;
+    }
     if (event.type === "context.selected") {
       if (!options.traceContext) return;
       if (options.output === "stream-json") emit(event);
@@ -254,6 +261,7 @@ export async function runHeadless(
         result: run.result,
         ...(run.finishReason ? { finish_reason: run.finishReason } : {}),
         ...(run.truncated ? { truncated: true } : {}),
+        ...(run.verification ? { verification: run.verification } : {}),
         session_id: run.sessionId,
         tools: run.tools,
         usage: run.usage,

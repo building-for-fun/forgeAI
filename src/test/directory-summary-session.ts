@@ -18,6 +18,7 @@ writeFileSync(".env", "SECRET_TEST=not-for-the-model");
 let completionRequests = 0;
 let stall = false;
 let cutOff = false;
+let fakeContent = 'Podcast launches on Friday.';
 let received: Record<string, unknown> = {};
 const server = createServer((req, res) => {
   if (!req.url?.endsWith("/chat/completions")) {
@@ -36,7 +37,7 @@ const server = createServer((req, res) => {
     res.write("data: " + JSON.stringify({
       id: "summary", object: "chat.completion.chunk", created: 0,
       model: "fake", choices: [{
-        index: 0, delta: { content: "Podcast launches on Friday." },
+        index: 0, delta: { content: fakeContent },
         finish_reason: stall ? null : cutOff ? "length" : "stop",
       }],
     }) + "\n\n");
@@ -123,11 +124,28 @@ try {
   await action.send("Create an action plan based on docs/notes.md");
   assert.match(JSON.stringify(received.messages), /podcast launches on Friday/);
 
+  // Run the real SDK path with and without valid checklist references.
+  fakeContent = "1. [L3] Next task";
+  const beforeVerification = completionRequests;
+  const verified = await runForge({ prompt: "Create an action plan based on docs/todo.md", profile: "general", persist: false });
+  assert.equal(completionRequests, beforeVerification + 1);
+  assert.equal(verified.verification?.status, "passed");
+  assert.equal(verified.verification?.coveredItems, 1);
+  assert.equal(verified.verification?.semanticValidation, false);
+
+  fakeContent = "1. Invented without a source";
+  const unverified = await runForge({ prompt: "Create an action plan based on docs/todo.md", profile: "general", persist: false });
+  assert.equal(completionRequests, beforeVerification + 2);
+  assert.equal(unverified.verification?.status, "incomplete");
+  assert.deepEqual(unverified.verification?.missingRefs, ["L3"]);
+
+  fakeContent = "Podcast launches on Friday.";
   cutOff = true;
   const partial = await runForge({ prompt: "hello", profile: "general", persist: false });
   assert.equal(partial.finishReason, "length");
   assert.equal(partial.truncated, true);
   assert.equal(partial.result, "Podcast launches on Friday.");
+  assert.equal(partial.verification, undefined);
   cutOff = false;
 
   // A connection that has started streaming but never ends must be aborted.
