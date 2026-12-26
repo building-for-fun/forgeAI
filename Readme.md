@@ -52,6 +52,13 @@ are not a security sandbox. Plan mode and `--allowed-tools` further restrict
 the model-facing tool set.
 
 SDK: `runForge({ prompt: "Draft a checklist", profile: "general" })`.
+For an explicit request like `Summarize the notes in this directory`, the general
+profile first lists the current directory and reads up to three visible text
+notes (or fallback text documents), up to 60 lines per file, using the normal
+permission-aware tools. It then asks the model to summarize the bounded sample;
+it does not require the model to choose a tool first. Larger or differently
+phrased tasks still use the ordinary agent loop.
+
 Dedicated media, browser, and automation tools are future integrations, not
 built-in capabilities provided by this profile.
 

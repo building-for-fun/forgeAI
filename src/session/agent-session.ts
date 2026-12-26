@@ -30,6 +30,7 @@ import {
   LOCAL_DEFAULT_BUDGET,
 } from "./limits";
 import { fitTools } from "./tool-budget";
+import { gatherDirectorySummary, isDirectorySummaryRequest } from "./directory-summary";
 import { redact } from "../security/redact";
 import { graphAvailable } from "../graph";
 import { repoMapWorthwhile } from "../repomap";
@@ -534,6 +535,63 @@ export class AgentSession {
       });
     }
 
+    // Small local models sometimes answer a file-dependent task without
+    // calling a tool. For an explicit directory summary, collect bounded
+    // evidence before asking the model to summarize. All execution still
+    // goes through the same permission-aware registry and event stream.
+    const directorySummary = this.getProfile() === "general" &&
+      images.length === 0 && isDirectorySummaryRequest(prompt);
+
+    if (directorySummary) {
+      const available = new Set(tools.map((tool) =>
+        tool.type === "function" ? tool.function.name : ""
+      ));
+      const complete = (content: string): string => {
+        turn.push({ role: "assistant", content });
+        this.saveTurn(turn);
+        if (mode === "build") this.plan = null;
+        this.emit({ type: "turn.completed", content });
+        return content;
+      };
+      if (!available.has("list_files") || !available.has("read_file")) {
+        return complete("Summarizing local notes requires the list_files and read_file tools, which are not available in this session.");
+      }
+
+      const outputChars = Math.min(limits.maxToolOutputChars, 1600,
+        Math.max(350, Math.floor((limits.maxRequestChars - systemPrompt.length - 1700) / 5)));
+      let callIndex = 0;
+      const summary = await gatherDirectorySummary(async (name, args) => {
+        signal?.throwIfAborted();
+        const id = `directory_summary_${callIndex++}`;
+        const argumentsJSON = JSON.stringify(args);
+        turn.push({
+          role: "assistant",
+          content: "",
+          tool_calls: [{ id, type: "function", function: { name, arguments: argumentsJSON } }],
+        });
+        this.emit({ type: "tool.started", name });
+        const result = await toolRegistry.execute(name, argumentsJSON);
+        this.emit({ type: "tool.completed", name, status: result.status });
+        const message = redact(result.message);
+        const max = name === "list_files" ? Math.min(600, outputChars) : outputChars;
+        turn.push({
+          role: "tool",
+          tool_call_id: id,
+          content: JSON.stringify({
+            status: result.status,
+            message: message.length > max ? message.slice(0, max) + "\\n[Output clipped]" : message,
+          }),
+        });
+        return result;
+      });
+
+      if (summary.error) return complete(redact(summary.error));
+      turn.push({ role: "user", content: redact(summary.instruction) });
+      // This is an explicitly read-only workflow. No model-selected tools
+      // are necessary after the evidence has been collected.
+      tools = [];
+    }
+
     for (
       let iteration = 0;
       iteration < limits.maxIterations;
@@ -707,6 +765,12 @@ export class AgentSession {
             function: { name: c.name, arguments: c.arguments },
           })),
       };
+
+      if (directorySummary) {
+        // Some backends emit tool calls despite an empty tool list.
+        // Never execute such calls during the bounded summary workflow.
+        assistant.tool_calls.length = 0;
+      }
 
       if (!assistant.tool_calls.length) {
         const recovered = extractTextToolCall(
