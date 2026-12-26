@@ -17,6 +17,7 @@ writeFileSync(".env", "SECRET_TEST=not-for-the-model");
 
 let completionRequests = 0;
 let stall = false;
+let cutOff = false;
 let received: Record<string, unknown> = {};
 const server = createServer((req, res) => {
   if (!req.url?.endsWith("/chat/completions")) {
@@ -36,7 +37,7 @@ const server = createServer((req, res) => {
       id: "summary", object: "chat.completion.chunk", created: 0,
       model: "fake", choices: [{
         index: 0, delta: { content: "Podcast launches on Friday." },
-        finish_reason: stall ? null : "stop",
+        finish_reason: stall ? null : cutOff ? "length" : "stop",
       }],
     }) + "\n\n");
     if (!stall) res.end("data: [DONE]\n\n");
@@ -113,6 +114,21 @@ try {
   const missing = createAgentSession({ profile: "general" });
   assert.match(await missing.send("Summarize docs/missing.md"), /Could not read/);
   assert.equal(completionRequests, 4);
+
+  const action = createAgentSession({ profile: "general" });
+  await action.send("Create an action plan based on docs/todo.md");
+  assert.equal(completionRequests, 5);
+  assert.match(JSON.stringify(received.messages), /Next task/);
+  assert.doesNotMatch(JSON.stringify(received.messages), /Already done/);
+  await action.send("Create an action plan based on docs/notes.md");
+  assert.match(JSON.stringify(received.messages), /podcast launches on Friday/);
+
+  cutOff = true;
+  const partial = await runForge({ prompt: "hello", profile: "general", persist: false });
+  assert.equal(partial.finishReason, "length");
+  assert.equal(partial.truncated, true);
+  assert.equal(partial.result, "Podcast launches on Friday.");
+  cutOff = false;
 
   // A connection that has started streaming but never ends must be aborted.
   stall = true;

@@ -51,7 +51,7 @@ Use `--yes` only in directories you trust, ideally a throwaway checkout or CI wo
  "duration_ms":16123}
 ```
 
-On failure `is_error` is `true` and `result` holds the error message.
+On failure `is_error` is `true` and `result` holds the error message. A provider-reported `finish_reason: "length"` preserves the partial answer in `result`, sets `truncated: true` and `is_error: true`, and exits with code 1. No incomplete tool calls from that response are executed. SDK callers receive the partial `result` with `truncated: true`.
 
 **stream-json** — newline-delimited JSON events as they happen, ending with the same `result` record:
 
@@ -77,7 +77,7 @@ forge --profile general -p "Read docs/todo.md and create an action plan using on
 
 The trace is metadata, not hidden model reasoning. Its `route` identifies
 `source-analysis`, `directory-summary`, or the ordinary `agent` loop. For an
-explicit open-checklist request, the context includes an index of unchecked
+explicit open-checklist request (or an action plan based on a source containing open items), the context includes an index of unchecked
 items with source line numbers and coverage counts. Tool output is still
 bounded by the context budget; missing files or clipped evidence may make
 answers incomplete. The router recognizes conservative, explicit relative

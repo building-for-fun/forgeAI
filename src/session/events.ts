@@ -27,6 +27,8 @@ export type AgentEvent =
   | {
       type: "turn.completed";
       content: string;
+      finishReason?: string;
+      truncated?: boolean;
     };
 
 export type AgentEventHandler = (

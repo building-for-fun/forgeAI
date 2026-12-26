@@ -250,8 +250,10 @@ export async function runHeadless(
     } else {
       emit({
         type: "result",
-        is_error: false,
+        is_error: run.truncated === true,
         result: run.result,
+        ...(run.finishReason ? { finish_reason: run.finishReason } : {}),
+        ...(run.truncated ? { truncated: true } : {}),
         session_id: run.sessionId,
         tools: run.tools,
         usage: run.usage,
@@ -260,7 +262,10 @@ export async function runHeadless(
       });
     }
 
-    return 0;
+    if (run.truncated && options.output !== "stream-json") {
+      console.error("[Forge] Response incomplete: model reached its output token limit.");
+    }
+    return run.truncated ? 1 : 0;
   } catch (error) {
     const message =
       error instanceof Error ? error.message : String(error);

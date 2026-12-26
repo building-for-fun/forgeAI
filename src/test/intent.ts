@@ -8,7 +8,7 @@ assert.deepEqual(routeIntent("Compare `Readme.md` with docs/comparison-and-roadm
   kind: "source-analysis", sources: ["Readme.md", "docs/comparison-and-roadmap.md"], focus: "document",
 });
 assert.deepEqual(routeIntent("Create an action plan based on docs/todo.md"), {
-  kind: "source-analysis", sources: ["docs/todo.md"], focus: "document",
+  kind: "source-analysis", sources: ["docs/todo.md"], focus: "action-plan",
 });
 assert.deepEqual(routeIntent("Read docs/todo.md and create an action plan using only its open checklist items. Do not investigate implementation files."), {
   kind: "source-analysis", sources: ["docs/todo.md"], focus: "checklist",

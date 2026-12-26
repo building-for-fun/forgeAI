@@ -38,6 +38,8 @@ export type RunResult = {
   tools: { name: string; status: string }[];
   usage: TokenUsage;
   durationMs: number;
+  finishReason?: string;
+  truncated?: boolean;
 };
 
 /**
@@ -83,6 +85,8 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
     }
 
     const tools: RunResult["tools"] = [];
+    let finishReason: string | undefined;
+    let truncated = false;
 
     toolRegistry.setApprovalHandler(async (request) => {
       if (options.yes) return "yolo";
@@ -112,6 +116,10 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
             tools.push({ name: event.name, status: event.status });
           }
 
+          if (event.type === "turn.completed") {
+            finishReason = event.finishReason;
+            truncated = event.truncated === true;
+          }
           options.onEvent?.(event);
         },
       });
@@ -154,6 +162,8 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
         tools,
         usage: session.getUsage(),
         durationMs: Date.now() - started,
+        ...(finishReason ? { finishReason } : {}),
+        ...(truncated ? { truncated: true } : {}),
       };
     } finally {
       await stopMcp();

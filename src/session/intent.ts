@@ -3,7 +3,7 @@ import { isDirectorySummaryRequest } from "./directory-summary";
 export type TurnIntent =
   | { kind: "agent" }
   | { kind: "directory-summary" }
-  | { kind: "source-analysis"; sources: string[]; focus: "document" | "checklist" };
+  | { kind: "source-analysis"; sources: string[]; focus: "document" | "action-plan" | "checklist" };
 
 /** Conservative, zero-model-cost routing for complete, read-only requests.
  * Unrecognized or compound instructions stay in the ordinary agent loop.
@@ -14,10 +14,10 @@ export function routeIntent(prompt: string): TurnIntent {
   if (isDirectorySummaryRequest(input)) return { kind: "directory-summary" };
   const path = "([A-Za-z0-9_][A-Za-z0-9_./-]*\\.(?:md|markdown|txt|org|rst))";
   const file = "(?:`" + path + "`|" + path + ")";
-  const patterns: { re: RegExp; focus: "document" | "checklist" }[] = [
+  const patterns: { re: RegExp; focus: "document" | "action-plan" | "checklist" }[] = [
     { re: new RegExp("^summari[sz]e (?:the contents of )?" + file + "[.!]?$", "i"), focus: "document" },
     { re: new RegExp("^compare " + file + " (?:with|and|to) " + file + "[.!]?$", "i"), focus: "document" },
-    { re: new RegExp("^create an action plan based on " + file + "[.!]?$", "i"), focus: "document" },
+    { re: new RegExp("^create an action plan based on " + file + "[.!]?$", "i"), focus: "action-plan" },
     { re: new RegExp("^read " + file + " and create an action plan using only its open checklist items[.!]?(?: Do not investigate implementation files[.!]?)?$", "i"), focus: "checklist" },
   ];
   for (const { re, focus } of patterns) {
