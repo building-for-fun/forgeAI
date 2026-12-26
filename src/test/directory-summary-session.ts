@@ -83,6 +83,37 @@ try {
   assert.equal(completionRequests, 2);
   assert.equal(received.tools, undefined);
 
+  // Explicit source analysis gathers evidence before the first model request.
+  writeFileSync("docs/todo.md", "# Priority\n- [x] Already done\n- [ ] Next task");
+  const sourceCalls: string[] = [];
+  const routes: string[] = [];
+  const source = createAgentSession({
+    profile: "general",
+    onEvent: (event) => {
+      if (event.type === "tool.completed") sourceCalls.push(event.name);
+      if (event.type === "context.selected") routes.push(event.trace.route);
+    },
+  });
+  await source.send("Read docs/todo.md and create an action plan using only its open checklist items. Do not investigate implementation files.");
+  assert.deepEqual(sourceCalls, ["read_file"]);
+  assert.deepEqual(routes, ["source-analysis"]);
+  assert.equal(completionRequests, 3);
+  assert.equal(received.tools, undefined);
+  assert.match(JSON.stringify(received.messages), /Next task/);
+  assert.doesNotMatch(JSON.stringify(received.messages), /Already done/);
+
+  const comparison = createAgentSession({ profile: "general", maxTurns: 1 });
+  await comparison.send("Compare docs/todo.md with docs/notes.md");
+  assert.equal(completionRequests, 4);
+  assert.match(JSON.stringify(received.messages), /Next task/);
+  assert.match(JSON.stringify(received.messages), /podcast launches on Friday/);
+
+  const blocked = createAgentSession({ profile: "general", allowedTools: ["list_files"] });
+  assert.match(await blocked.send("Summarize docs/todo.md"), /not available/);
+  const missing = createAgentSession({ profile: "general" });
+  assert.match(await missing.send("Summarize docs/missing.md"), /Could not read/);
+  assert.equal(completionRequests, 4);
+
   // A connection that has started streaming but never ends must be aborted.
   stall = true;
   process.env.FORGE_MODEL_DEADLINE_MS = "350";
@@ -101,3 +132,4 @@ try {
 
 console.log("directory-summary-session: ok");
 process.exit(0);
+

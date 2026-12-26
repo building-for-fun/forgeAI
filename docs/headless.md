@@ -18,6 +18,8 @@ Without the global `forge` command, use `npx tsx src/index.ts -p "..."`.
 | `-p`, `--print` | Headless mode. Optional; a bare prompt also runs headless. |
 | `--output-format <fmt>` | `text` (default), `json`, or `stream-json`. |
 | `--yes`, `--yolo` | Auto-approve write operations (file edits, git commits, etc.). |
+| `--profile code\|general` | Select the coding (default) or general-purpose runtime. |
+| `--trace-context` | Include selected tool/evidence metadata and routing in the headless output. |
 | `--plan` | Read-only tools only; the answer is a plan, nothing is changed. |
 | `--allowed-tools a,b,c` | Restrict which tools the model may use (see `/tools` in the TUI for names). |
 | `--model <name>` | Override `LLM_MODEL` for this run. |
@@ -59,6 +61,28 @@ On failure `is_error` is `true` and `result` holds the error message.
 {"type":"message.delta","text":"The name "}
 {"type":"result","is_error":false,"result":"..."}
 ```
+
+## Context engine (general profile)
+
+For explicit read-only document work, Forge can collect the named source(s)
+through the normal permission-aware registry **before** calling the model.
+The synthesis request does not expose tools, avoiding the repeated model
+round trips normally required to discover and read files.
+
+```bash
+forge --profile general -p "Create an action plan based on docs/todo.md" --trace-context --output-format json
+forge --profile general -p "Compare Readme.md with docs/comparison-and-roadmap.md" --trace-context
+forge --profile general -p "Read docs/todo.md and create an action plan using only its open checklist items. Do not investigate implementation files." --trace-context
+```
+
+The trace is metadata, not hidden model reasoning. Its `route` identifies
+`source-analysis`, `directory-summary`, or the ordinary `agent` loop. For an
+explicit open-checklist request, the context includes an index of unchecked
+items with source line numbers and coverage counts. Tool output is still
+bounded by the context budget; missing files or clipped evidence may make
+answers incomplete. The router recognizes conservative, explicit relative
+text-file requests, not every possible paraphrase. Ambiguous, compound and
+write requests stay in the agent loop. Tool allowlists apply to both paths.
 
 ## Exit codes
 
@@ -116,3 +140,4 @@ If the [graphify](https://github.com/Graphify-Labs/graphify) CLI is installed an
 ### Long-running local model requests
 
 `--max-turns` caps model iterations after context calibration (including the final response). Forge reports model waiting/streaming progress every 15 seconds to stderr, or as `model.progress` events with `--output-format stream-json`. JSON stdout stays machine-readable. `FORGE_MODEL_DEADLINE_MS` limits each model iteration including stream consumption (default 600000 ms); it is separate from the provider connection timeout (`LLM_TIMEOUT_MS`). A deadline cancels the request and returns an error rather than reporting a partial answer as success. It is not a wall-clock cap on the entire workflow or external tools.
+
