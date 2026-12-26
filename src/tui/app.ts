@@ -663,6 +663,7 @@ export async function startTUI(): Promise<void> {
         root: trust.root,
         title: sessionTitle || userText(turns[0]) || "(untitled)",
         updatedAt: new Date().toISOString(),
+        profile: session.getProfile(),
         mode: session.getMode(),
         plan: session.getPlan(),
         turns,
@@ -912,6 +913,10 @@ export async function startTUI(): Promise<void> {
     onEvent: handleAgentEvent,
     allowedTools: [...AGENT_TOOLS, ...mcpToolNames()],
   });
+
+  if (session.getProfile() !== "code") {
+    conversation.addNotice(`Profile: ${session.getProfile()}`);
+  }
 
   void refreshModelChoices();
 
@@ -1288,7 +1293,7 @@ export async function startTUI(): Promise<void> {
     }
 
     if (prompt === "/sessions") {
-      const all = listSessions(trust.root).slice(0, 10);
+      const all = listSessions(trust.root, session.getProfile()).slice(0, 10);
       conversation.addNotice(
         all.length
           ? "SESSIONS (use /resume <n>)\n" +
@@ -1300,7 +1305,7 @@ export async function startTUI(): Promise<void> {
     }
 
     if (prompt === "/resume" || prompt.startsWith("/resume ")) {
-      const all = listSessions(trust.root);
+      const all = listSessions(trust.root, session.getProfile());
       const n = Number.parseInt(prompt.slice(7).trim() || "1", 10);
       const saved = all[n - 1];
 
@@ -1518,6 +1523,7 @@ export async function startTUI(): Promise<void> {
 
       conversation.addNotice(
         "SESSION\n" +
+        `Profile: ${session.getProfile()}\n` +
         `Mode: ${MODE_STYLE[session.getMode()].label}\n` +
         `YOLO: ${toolRegistry.isYolo() ? "on" : "off"}\n` +
         `Instructions: ${
@@ -1887,7 +1893,7 @@ export async function startTUI(): Promise<void> {
   input.focus();
 
   if (process.argv.includes("--continue")) {
-    const latest = listSessions(trust.root)[0];
+    const latest = listSessions(trust.root, session.getProfile())[0];
 
     if (latest) {
       resumeSession(latest);

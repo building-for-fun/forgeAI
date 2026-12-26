@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { runForge } from "./sdk";
 import type { AgentEvent } from "./session/events";
+import { resolveProfile, type AgentProfile } from "./profiles";
 
 export type OutputFormat = "text" | "json" | "stream-json";
 
@@ -11,6 +12,7 @@ export type HeadlessOptions = {
   yes: boolean;
   plan: boolean;
   model?: string;
+  profile?: AgentProfile;
   allowedTools?: string[];
   cwd?: string;
   maxTurns?: number;
@@ -29,6 +31,7 @@ export const HEADLESS_USAGE =
   "  --yes, --yolo                 Auto-approve write operations\n" +
   "  --plan                        Read-only tools only\n" +
   "  --allowed-tools a,b,c         Restrict the tools the model may use\n" +
+  "  --profile <code|general>      Select agent profile (default code)\n" +
   "  --model <name>                Override LLM_MODEL\n" +
   "  --cwd <dir>                   Run in another project directory\n" +
   "  --max-turns <n>               Cap tool-loop iterations (default 12)\n" +
@@ -91,6 +94,15 @@ export function parseArgs(argv: string[]): HeadlessOptions {
       case "--plan":
         options.plan = true;
         break;
+      case "--profile": {
+        const raw = take();
+        try {
+          options.profile = resolveProfile(raw);
+        } catch {
+          throw new UsageError(`Unknown profile "${raw}". Choose code or general.`);
+        }
+        break;
+      }
       case "--model":
         options.model = take();
         break;
@@ -205,6 +217,7 @@ export async function runHeadless(
       yes: options.yes,
       plan: options.plan,
       model: options.model,
+      profile: options.profile,
       allowedTools: options.allowedTools,
       cwd: options.cwd,
       maxTurns: options.maxTurns,

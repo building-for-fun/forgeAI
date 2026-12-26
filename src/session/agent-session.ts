@@ -8,6 +8,7 @@ import { loadSettings } from "../settings";
 import { toolRegistry } from "../tools";
 import type { ToolResult } from "../tools/types";
 import { runHooks } from "../hooks";
+import { profileAllowsTool, type AgentProfile } from "../profiles";
 
 import {
   selectContext,
@@ -247,6 +248,10 @@ export class AgentSession {
     this.options.onEvent?.(event);
   }
 
+  getProfile(): AgentProfile {
+    return this.options.profile ?? "code";
+  }
+
   getMode(): SessionMode {
     return this.mode;
   }
@@ -274,6 +279,8 @@ export class AgentSession {
     name: string,
     mode: SessionMode
   ): boolean {
+    if (!profileAllowsTool(this.getProfile(), name)) return false;
+
     if (this.allowedTools !== null && !this.allowedTools.has(name)) {
       return false;
     }
@@ -476,8 +483,12 @@ export class AgentSession {
     const systemPrompt =
       basePrompt +
       (mode === "plan"
-        ? PLAN_MODE_RULES
-        : BUILD_MODE_RULES +
+        ? this.getProfile() === "general"
+          ? "\n\nMODE: PLAN (read-only). Investigate only with available read-only tools, then propose steps. Do not perform changes."
+          : PLAN_MODE_RULES
+        : (this.getProfile() === "general"
+            ? "\n\nMODE: BUILD. Complete the requested task using available tools and report verified results."
+            : BUILD_MODE_RULES) +
           (this.plan
             ? "\n\nApproved plan to implement:\n" +
               this.plan.slice(0, MAX_PLAN_CHARS)
@@ -739,6 +750,7 @@ export class AgentSession {
         // Check edited code before accepting the final answer.
         if (
           mode === "build" &&
+          this.getProfile() === "code" &&
           editedSinceVerify &&
           verifyEnabled() &&
           verifyRounds < MAX_VERIFY_ROUNDS &&

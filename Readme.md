@@ -27,6 +27,34 @@ forge setup vision   # build forge-vision (qwen2.5vl:7b, ~6 GB download) for ima
 forge setup llama3.2:3b 32k   # build a tuned variant (forge-llama3.2-3b), optional context (default: auto-fit to this machine's memory — Apple Silicon unified memory, NVIDIA free VRAM, or CPU RAM — capped at 32k; set FORGE_AUTO_CTX=0 for the template's 16k); or /model tune <base> [ctx] in the TUI. Forge auto-detects the loaded context of Ollama/LM Studio models; FORGE_NUM_CTX overrides
 ```
 
+## Agent profiles
+
+Forge defaults to its original coding assistant. The general profile uses the
+same runtime, providers, permissions and SDK, with a general-purpose system prompt
+and a smaller set of model-facing tools.
+
+```sh
+forge --profile code
+forge --profile general
+forge --profile general -p "Summarize the notes in this directory"
+forge -p "Draft a launch checklist" --profile general --output-format json
+```
+
+Set `FORGE_PROFILE=general` to select the default profile. An explicit profile
+takes precedence. Sessions are listed and resumed within the selected profile;
+existing saved sessions without a profile are treated as coding sessions.
+
+The general profile offers file reading/writing, URL fetching, checklists,
+skills, and configured MCP tools. It does not offer built-in coding, shell,
+Git or subagent tools, and it skips automatic code verification. File and MCP
+permissions, project hooks, and user-invoked UI commands are unchanged: profiles
+are not a security sandbox. Plan mode and `--allowed-tools` further restrict
+the model-facing tool set.
+
+SDK: `runForge({ prompt: "Draft a checklist", profile: "general" })`.
+Dedicated media, browser, and automation tools are future integrations, not
+built-in capabilities provided by this profile.
+
 **Safety:** writes need approval, shell commands run in an OS sandbox (macOS, Linux), you can define allow/ask/deny rules, and every write-class call is audit-logged. See [docs/safety.md](docs/safety.md).
 
 In the TUI, press Shift+Tab (or use `/plan` and `/build`) to switch between **plan mode** (read-only investigation that produces a plan) and **build mode** (implements the plan, writes need approval).

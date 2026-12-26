@@ -1,5 +1,6 @@
 import type { TodoItem } from "../tools/todo/store";
 import type { ToolStatus } from "../tools/types";
+import type { AgentProfile } from "../profiles";
 
 export type AgentEvent =
   | {
@@ -31,6 +32,7 @@ export type AgentEventHandler = (
 
 export type AgentSessionOptions = {
   onEvent?: AgentEventHandler;
+  profile?: AgentProfile;
 
   // When omitted, use all registered tools.
   // TUI will explicitly specify read-only tools.

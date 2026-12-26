@@ -10,12 +10,14 @@ import { join } from "node:path";
 
 import { forgeHome } from "../permissions/trust";
 import type { Message } from "./context";
+import type { AgentProfile } from "../profiles";
 
 export type SavedSession = {
   id: string;
   root: string;
   title: string;
   updatedAt: string;
+  profile?: AgentProfile;
   mode: "plan" | "build";
   plan: string | null;
   turns: Message[][];
@@ -42,7 +44,7 @@ export function saveSession(session: SavedSession): void {
 }
 
 /** Newest first. */
-export function listSessions(root: string): SavedSession[] {
+export function listSessions(root: string, profile?: AgentProfile): SavedSession[] {
   const dir = projectDir(root);
 
   if (!existsSync(dir)) {
@@ -59,7 +61,8 @@ export function listSessions(root: string): SavedSession[] {
         readFileSync(join(dir, file), "utf8")
       ) as SavedSession;
 
-      if (data.root === root && Array.isArray(data.turns)) {
+      if (data.root === root && Array.isArray(data.turns) &&
+          (profile === undefined || (data.profile ?? "code") === profile)) {
         sessions.push(data);
       }
     } catch {

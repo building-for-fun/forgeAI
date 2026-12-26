@@ -10,11 +10,11 @@ const hasFFI = process.allowedNodeEnvironmentFlags.has(
   "--experimental-ffi"
 );
 
-const HELP = `Forge - local agentic coding assistant
+const HELP = `Forge - local-first AI assistant
 
 Usage:
   forge                 Start the interactive TUI (Node 26+; plain readline UI otherwise)
-  forge --repl          Force the plain readline UI (or set FORGE_UI=repl)
+  forge --profile general  Start a general-purpose assistant (code is default)\n  forge --repl          Force the plain readline UI (or set FORGE_UI=repl)
   forge "your prompt"   One-shot prompt (prints the answer and exits)
   forge -p "prompt" --output-format json [--yes] [--plan] [--allowed-tools a,b]
                         Headless mode for scripts/CI (see: forge -p --help)
@@ -33,7 +33,7 @@ Usage:
 
 Config: ~/.forge/.env or a .env in the current directory
   LLM_BASE_URL  (default http://127.0.0.1:11434/v1)
-  LLM_MODEL     (default forge-fast)
+  LLM_MODEL     (default forge-fast)\n  FORGE_PROFILE (code or general; default code)
   LLM_API_KEY   (default ollama)
 `;
 
@@ -155,7 +155,8 @@ async function printVersion() {
  * runtime supports experimental FFI. Otherwise,
  * Forge falls back to its readline-based interface.
  */
-function startInteractive() {
+function startInteractive(profile) {
+  if (profile !== undefined) process.env.FORGE_PROFILE = profile;
   const shouldResume = args.some(
     (arg) => arg === "--continue" || arg === "-c"
   );
@@ -179,6 +180,29 @@ function startInteractive() {
   }
 
   run("src/cli/repl.ts", [], resumeArgs);
+}
+
+/** Recognize profiles for interactive launches without consuming headless
+ * option values (such as --append-system-prompt). Headless parses its own flags.
+ */
+function interactiveProfile(argv) {
+  let profile;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (INTERACTIVE_FLAGS.has(arg)) continue;
+    if (arg === "--profile") {
+      profile = argv[++i];
+      if (profile === undefined) return { error: "--profile needs a value" };
+    } else if (arg.startsWith("--profile=")) {
+      profile = arg.slice("--profile=".length);
+    } else {
+      return null;
+    }
+    if (profile !== "code" && profile !== "general") {
+      return { error: `Unknown profile "${profile}". Choose code or general.` };
+    }
+  }
+  return { profile };
 }
 
 /**
@@ -212,9 +236,14 @@ async function main() {
   }
 
   // Interactive TUI or readline interface.
-  // Array.every() intentionally returns true for empty args.
-  if (args.every((arg) => INTERACTIVE_FLAGS.has(arg))) {
-    startInteractive();
+  const interactive = interactiveProfile(args);
+  if (interactive) {
+    if (interactive.error) {
+      console.error(interactive.error);
+      process.exitCode = 2;
+      return;
+    }
+    startInteractive(interactive.profile);
     return;
   }
 

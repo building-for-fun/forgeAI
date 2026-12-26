@@ -6,6 +6,7 @@ import { graphAvailable } from "./graph";
 import { renderRepoMap, repoMapWorthwhile } from "./repomap";
 import { AgentSession } from "./session/agent-session";
 import type { AgentSessionOptions } from "./session/events";
+import { GENERAL_PROMPT, resolveProfile } from "./profiles";
 
 const REPOSITORY_INSPECTION_RULES = `
 Repository inspection rules:
@@ -126,15 +127,14 @@ function repoMapSection(): string {
 export function createAgentSession(
   options: AgentSessionOptions = {}
 ): AgentSession {
+  const profile = resolveProfile(options.profile ?? process.env.FORGE_PROFILE);
   return new AgentSession(
     // Re-evaluated every turn so AGENTS.md edits apply immediately.
     () =>
-      SYSTEM_PROMPT +
-      "\n" +
-      REPOSITORY_INSPECTION_RULES +
-      WORKFLOW_RULES +
-      describeExtensions() +
-      repoMapSection() +
+      (profile === "code"
+        ? SYSTEM_PROMPT + "\n" + REPOSITORY_INSPECTION_RULES +
+          WORKFLOW_RULES + describeExtensions() + repoMapSection()
+        : GENERAL_PROMPT) +
       (options.appendSystemPrompt
         ? `\n\n${options.appendSystemPrompt}`
         : "") +
@@ -143,7 +143,7 @@ export function createAgentSession(
         undefined,
         projectTrust().isTrusted()
       ).text,
-    options
+    { ...options, profile }
   );
 }
 

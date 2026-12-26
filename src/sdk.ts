@@ -9,6 +9,7 @@ import type { TokenUsage } from "./session/agent-session";
 import type { AgentEvent } from "./session/events";
 import { listSessions, newSessionId, saveSession } from "./session/store";
 import { toolRegistry } from "./tools";
+import { resolveProfile, type AgentProfile } from "./profiles";
 
 export type RunOptions = {
   prompt: string;
@@ -17,6 +18,7 @@ export type RunOptions = {
   /** Read-only tools only. */
   plan?: boolean;
   model?: string;
+  profile?: AgentProfile;
   allowedTools?: string[];
   /** Project directory to run in (restored afterwards). */
   cwd?: string;
@@ -65,11 +67,12 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
       limits.maxIterations = options.maxTurns;
     }
 
+    const profile = resolveProfile(options.profile ?? process.env.FORGE_PROFILE);
     const root = projectTrust().root;
     const saved = options.resume
       ? options.resume === true
-        ? listSessions(root)[0]
-        : listSessions(root).find((s) => s.id === options.resume)
+        ? listSessions(root, profile)[0]
+        : listSessions(root, profile).find((s) => s.id === options.resume)
       : undefined;
 
     if (options.resume && !saved) {
@@ -101,6 +104,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
 
     try {
       const session = createAgentSession({
+        profile,
         allowedTools: options.allowedTools,
         appendSystemPrompt: options.appendSystemPrompt,
         onEvent: (event) => {
@@ -134,6 +138,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
                 ? first.content.replace(/\s+/g, " ").trim().slice(0, 70)
                 : "(untitled)"),
             updatedAt: new Date().toISOString(),
+            profile,
             mode: session.getMode(),
             plan: session.getPlan(),
             turns,
@@ -161,3 +166,5 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
 
 export { createAgentSession } from "./agent";
 export type { AgentEvent } from "./session/events";
+
+export type { AgentProfile } from "./profiles";
