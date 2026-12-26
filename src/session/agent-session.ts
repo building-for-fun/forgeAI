@@ -30,6 +30,7 @@ import {
   LOCAL_DEFAULT_BUDGET,
 } from "./limits";
 import { fitTools } from "./tool-budget";
+import { formatEvidence, traceContext } from "./evidence";
 import { gatherDirectorySummary, isDirectorySummaryRequest } from "./directory-summary";
 import { redact } from "../security/redact";
 import { graphAvailable } from "../graph";
@@ -112,20 +113,6 @@ export function withImages(
   }
 
   return messages;
-}
-
-function limitToolOutput(message: string): string {
-  if (message.length <= limits.maxToolOutputChars) {
-    return message;
-  }
-
-  return (
-    message.slice(0, limits.maxToolOutputChars) +
-    `\n[Output truncated: showing ${limits.maxToolOutputChars} of ` +
-    `${message.length} chars. Do not repeat this call. For files, ` +
-    "use read_file with startLine/endLine past the part shown, or " +
-    "continue with what you already have.]"
-  );
 }
 
 const MAX_READS_PER_FILE = 3;
@@ -572,15 +559,12 @@ export class AgentSession {
         this.emit({ type: "tool.started", name });
         const result = await toolRegistry.execute(name, argumentsJSON);
         this.emit({ type: "tool.completed", name, status: result.status });
-        const message = redact(result.message);
         const max = name === "list_files" ? Math.min(600, outputChars) : outputChars;
         turn.push({
           role: "tool",
           tool_call_id: id,
-          content: JSON.stringify({
-            status: result.status,
-            message: message.length > max ? message.slice(0, max) + "\\n[Output clipped]" : message,
-          }),
+          content: JSON.stringify(formatEvidence(name, redact(argumentsJSON),
+            { ...result, message: redact(result.message) }, max, true)),
         });
         return result;
       });
@@ -649,6 +633,10 @@ export class AgentSession {
       }
 
       this.lastContext = context.stats;
+      this.emit({
+        type: "context.selected",
+        trace: traceContext(iteration + 1, false, context.stats, context.activeMessages, iterationTools, turn),
+      });
 
       this.emit({
         type: "iteration.started",
@@ -701,6 +689,10 @@ export class AgentSession {
           });
           context = build();
           this.lastContext = context.stats;
+          this.emit({
+            type: "context.selected",
+            trace: traceContext(iteration + 1, true, context.stats, context.activeMessages, iterationTools, turn),
+          });
           stream = await request(images.length > 0);
         } else {
           // The model rejected image input: continue with the text alone.
@@ -981,7 +973,10 @@ export class AgentSession {
           this.emit({ type: "todos.updated", todos: getTodos() });
         }
 
-        let toolMessage = limitToolOutput(redact(result.message));
+        const formatted = formatEvidence(name, redact(call.function.arguments),
+          { ...result, message: redact(result.message) }, limits.maxToolOutputChars,
+          this.getProfile() === "general");
+        let toolMessage = formatted.message;
 
         if (SEARCH_TOOLS.has(name)) {
           emptySearches = /^No matches|"files":\[\]/.test(result.message) ? emptySearches + 1 : 0;
@@ -994,7 +989,7 @@ export class AgentSession {
           role: "tool",
           tool_call_id: call.id,
           content: JSON.stringify({
-            status: result.status,
+            ...formatted,
             message: toolMessage,
           }),
         });

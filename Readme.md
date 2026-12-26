@@ -59,6 +59,8 @@ permission-aware tools. It then asks the model to summarize the bounded sample;
 it does not require the model to choose a tool first. Larger or differently
 phrased tasks still use the ordinary agent loop.
 
+For context diagnostics, run `forge --profile general -p "Create an action plan based on docs/todo.md" --trace-context --output-format json`. The trace reports estimated character budget, selected tools, and whether retrieved evidence was clipped, without including raw prompt/file contents. General mode preserves open Markdown checklist items when a full-document result needs clipping, if the index fits; partial results are explicitly labeled.
+
 Dedicated media, browser, and automation tools are future integrations, not
 built-in capabilities provided by this profile.
 

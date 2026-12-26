@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { runForge } from "./sdk";
 import type { AgentEvent } from "./session/events";
+import type { ContextTrace } from "./session/evidence";
 import { resolveProfile, type AgentProfile } from "./profiles";
 
 export type OutputFormat = "text" | "json" | "stream-json";
@@ -19,6 +20,7 @@ export type HeadlessOptions = {
   appendSystemPrompt?: string;
   resume?: string | true;
   help: boolean;
+  traceContext?: boolean;
 };
 
 export const HEADLESS_USAGE =
@@ -31,6 +33,7 @@ export const HEADLESS_USAGE =
   "  --yes, --yolo                 Auto-approve write operations\n" +
   "  --plan                        Read-only tools only\n" +
   "  --allowed-tools a,b,c         Restrict the tools the model may use\n" +
+  "  --trace-context               Include context-selection metadata (no tool contents)\n" +
   "  --profile <code|general>      Select agent profile (default code)\n" +
   "  --model <name>                Override LLM_MODEL\n" +
   "  --cwd <dir>                   Run in another project directory\n" +
@@ -103,6 +106,9 @@ export function parseArgs(argv: string[]): HeadlessOptions {
         }
         break;
       }
+      case "--trace-context":
+        options.traceContext = true;
+        break;
       case "--model":
         options.model = take();
         break;
@@ -199,7 +205,15 @@ export async function runHeadless(
     process.stdout.write(JSON.stringify(record) + "\n");
   };
 
+  const traces: ContextTrace[] = [];
   const onEvent = (event: AgentEvent): void => {
+    if (event.type === "context.selected") {
+      if (!options.traceContext) return;
+      if (options.output === "stream-json") emit(event);
+      else if (options.output === "text") console.error("[Forge context]", JSON.stringify(event.trace));
+      else traces.push(event.trace);
+      return;
+    }
     if (options.output !== "stream-json") return;
 
     switch (event.type) {
@@ -237,6 +251,7 @@ export async function runHeadless(
         tools: run.tools,
         usage: run.usage,
         duration_ms: run.durationMs,
+        ...(options.traceContext && options.output === "json" ? { context_trace: traces } : {}),
       });
     }
 

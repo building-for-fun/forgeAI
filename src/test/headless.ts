@@ -47,3 +47,5 @@ assert.throws(() => parseArgs(["--max-turns", "0"]), UsageError);
 assert.throws(() => parseArgs(["--max-turns", "abc"]), UsageError);
 
 console.log("headless: ok");
+
+assert.equal(parseArgs(["-p", "hello", "--trace-context"]).traceContext, true);

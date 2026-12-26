@@ -1,6 +1,7 @@
 import type { TodoItem } from "../tools/todo/store";
 import type { ToolStatus } from "../tools/types";
 import type { AgentProfile } from "../profiles";
+import type { ContextTrace } from "./evidence";
 
 export type AgentEvent =
   | {
@@ -11,6 +12,7 @@ export type AgentEvent =
   | { type: "message.delta"; text: string }
   | { type: "message.end" }
   | { type: "notice"; text: string }
+  | { type: "context.selected"; trace: ContextTrace }
   | { type: "todos.updated"; todos: readonly TodoItem[] }
   | {
       type: "tool.started";
