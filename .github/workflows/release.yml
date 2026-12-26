@@ -5,6 +5,7 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -46,6 +47,11 @@ jobs:
 
           echo "Git tag: $RELEASE_TAG"
           echo "Package version: $PACKAGE_VERSION"
+
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            echo "Select or push a version tag; branch releases are not allowed."
+            exit 1
+          fi
 
           if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Invalid stable release tag."
@@ -105,13 +111,46 @@ jobs:
       - name: Publish Forge
         run: |
           npm publish release/*.tgz \
+            --registry https://registry.npmjs.org/ \
             --access public \
             --ignore-scripts
+
+  github-packages:
+    name: Publish to GitHub Packages
+
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          registry-url: https://npm.pkg.github.com/
+          scope: "@building-for-fun"
+          package-manager-cache: false
+
+      - name: Download package
+        uses: actions/download-artifact@v4
+        with:
+          name: forge-npm-package
+          path: release
+
+      - name: Publish Forge to GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: npm publish release/*.tgz --registry https://npm.pkg.github.com/ --ignore-scripts
 
   github-release:
     name: Create GitHub Release
 
-    needs: publish
+    # The downloadable release must not depend on a separate registry's credentials.
+    needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -130,6 +169,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists. Not replacing published assets."
+            exit 0
+          fi
           gh release create "$RELEASE_TAG" \
             release/*.tgz \
             --repo "$GITHUB_REPOSITORY" \
