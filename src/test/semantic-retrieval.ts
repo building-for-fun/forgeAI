@@ -27,6 +27,10 @@ const execute = async (name: "list_files" | "read_file", args: Record<string,str
 const redact = (text: string) => text.replaceAll("SECRET_VALUE", "[REDACTED]");
 const found = await discoverSources("Where is the record of mutations kept?", execute, redact, 1600, { mode: "disabled" }, options);
 assert.equal(found.trace.semantic?.status, "matched");
+assert.equal(found.trace.semantic?.bestScore, 1);
+assert.equal(found.trace.semantic?.topCandidates?.[0].sourcePath, "docs/safety.md");
+assert.equal(found.trace.semantic?.topCandidates?.[0].startLine, 2);
+assert.ok(!JSON.stringify(found.trace.semantic).includes("audit log"));
 assert.deepEqual(found.sources.map(source => source.path), ["docs/safety.md"]);
 assert.equal(found.sources[0].evidence.evidence.relevance?.method, "cosine-fallback-v1");
 assert.match(found.sources[0].evidence.message, /\[Lines 2-4/);
@@ -44,11 +48,14 @@ assert.match(denied.error ?? "", /rejected/);
 const invalid = await discoverSources("record of mutations", execute, redact, 1600, { mode: "disabled" },
   { ...options, embed: async () => [[NaN,1]] });
 assert.equal(invalid.trace.semantic?.status, "failed");
+assert.equal(invalid.trace.semantic?.topCandidates, undefined);
 assert.equal(invalid.sources.length, 0);
 const noMatch = await rankSemanticEvidence(["# Test\ncontent"], "query", 1600, {
   ...options, embed: async inputs => inputs.map(text => text === "query" ? [1,0] : [0,1]),
 });
 assert.equal(noMatch.trace.status, "no-match");
+assert.equal(noMatch.trace.bestScore, 0);
+assert.deepEqual(noMatch.trace.topCandidates, [{documentIndex:0,startLine:1,endLine:2,score:0}]);
 assert.equal(noMatch.results[0].message, undefined);
 const negative = await evaluateRetrieval(retrievalCases.filter(task => task.id === "unanswerable"), documents,
   { ...options, embed: async () => { throw new Error("offline"); } });
@@ -57,6 +64,7 @@ const tooMany = await rankSemanticEvidence(Array.from({length: 8}, () =>
   Array.from({length: 20}, (_,i) => "# Section " + i + "\nTest content").join("\n")), "query", 1600, options);
 assert.equal(tooMany.trace.embeddedChunks, SEMANTIC_MAX_CHUNKS);
 assert.equal(tooMany.trace.capped, true);
+assert.equal(tooMany.trace.topCandidates?.length, 5);
 assert.deepEqual(unitVectors([[3,4]],1), [[0.6,0.8]]);
 assert.equal(cosine([1,0], [0,1]), 0);
 assert.throws(() => unitVectors([[0,0]],1));

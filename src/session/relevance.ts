@@ -1,5 +1,5 @@
 import type { LexicalIndex, IndexedChunk } from "./lexical-index";
-import { cosine, unitVectors, SEMANTIC_BATCH, SEMANTIC_MAX_CHUNKS, type SemanticOptions, type SemanticTrace } from "./semantic";
+import { cosine, unitVectors, SEMANTIC_BATCH, SEMANTIC_MAX_CHUNKS, type SemanticOptions, type SemanticTrace, type SemanticCandidate } from "./semantic";
 
 /** Lightweight local ranking of already-authorized, redacted source text. */
 export type RelevanceTrace = {
@@ -237,7 +237,7 @@ export async function rankSemanticEvidence(
   const budget = Math.max(0, Math.floor(maxChars));
   const queryTerms = queryKeys(query);
   const trace: SemanticTrace = { method: "cosine-fallback-v1", status: "no-candidates",
-    candidateChunks: 0, embeddedChunks: 0, minScore: options.minScore, capped: false };
+    candidateChunks: 0, embeddedChunks: 0, minScore: options.minScore, capped: false, ...(options.model ? { model: options.model } : {}) };
   const documents = texts.map(text => {
     const scanned = text.slice(0, MAX_SCAN_CHARS);
     const masked = maskPromptExamples(scanned);
@@ -259,6 +259,7 @@ export async function rankSemanticEvidence(
   }
   trace.capped = trace.candidateChunks > candidates.length;
   if (!queryTerms.length || !candidates.length) return { results: [], trace };
+  const scores: SemanticCandidate[] = [];
   const deadline = AbortSignal.timeout(options.timeoutMs);
   const abort = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
   try {
@@ -271,6 +272,7 @@ export async function rankSemanticEvidence(
       trace.embeddedChunks += batch.length;
       for (const [i, item] of batch.entries()) {
         const score = cosine(question, vectors[i]);
+        scores.push({ documentIndex: item.document, startLine: item.chunk.startLine, endLine: item.chunk.endLine, score });
         if (score < options.minScore) continue;
         documents[item.document].scored.push({ chunk: item.chunk, index: item.index,
           freq: new Map(), heading: new Set(), length: 0, score, matchedTerms: 0 });
@@ -282,6 +284,10 @@ export async function rankSemanticEvidence(
     options.signal?.throwIfAborted();
     return { results: [], trace: { ...trace, status: "failed" } };
   }
+  // Score diagnostics use metadata only and include rejected candidates, not raw text or vectors.
+  scores.sort((a,b) => b.score-a.score || a.documentIndex-b.documentIndex || a.startLine-b.startLine);
+  trace.topCandidates = scores.slice(0, 5).map(candidate => ({ ...candidate, score: Math.round(candidate.score * 1e6) / 1e6 }));
+  trace.bestScore = trace.topCandidates[0]?.score;
   const results = documents.map(doc => selectExcerpts(doc.scored.sort((a,b) => b.score-a.score || a.index-b.index), doc.relevance, budget));
   trace.status = results.some(result => result.message !== undefined) ? "matched" : "no-match";
   return { results, trace };

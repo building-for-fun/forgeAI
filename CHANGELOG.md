@@ -18,6 +18,11 @@ why it matters, how to try it, and the limitations that remain. Changes under
   to compare measured retrieval metrics against the frozen v0.4.0 baseline.
   Traces distinguish skipped, matched, low-similarity and failed fallback.
 
+- **Semantic score diagnostics.** The context trace and JSON evaluation
+  now report the best observed score and up to five ranked candidate line
+  ranges, including scores below the cutoff. The console benchmark shows
+  the best score and source. No candidate text or vectors are added to traces.
+
 ### Safety and limitations
 
 - Embeddings are off by default, disabled when redaction is off, and requested
@@ -30,8 +35,11 @@ why it matters, how to try it, and the limitations that remain. Changes under
   and the threshold can cause false positives or false negatives.
 - Offline tests with synthetic vectors confirm fallback selection, source
   line ranges, masking, read denial, request bounds and graceful failure.
-  The v0.4.0 offline baseline remains unchanged. Real embedding accuracy and
-  memory/latency on user hardware have not yet been measured.
+  The first real semantic benchmark replay on user hardware processed all 26 fixture
+  chunks for each lexical miss but still missed the audit passage at the
+  0.45 threshold. Baseline remained 12/13, with both negative cases correct.
+  Score-level diagnostics provide the next calibration step; no threshold or
+  ranking policy was changed.
 
 ## [0.4.0] — Local knowledge engine
 

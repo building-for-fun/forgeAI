@@ -35,6 +35,23 @@ FORGE_SEMANTIC=1 npm start -- --profile general \
 
 Check `context_trace[].discovery.semantic` for the status:
 `skipped-lexical`, `no-candidates`, `matched`, `no-match`, or `failed`.
+The trace also includes the configured embedding model, `bestScore`,
+and up to five `topCandidates` with source paths, line ranges and cosine
+scores, including rejected candidates. Scores are rounded for display.
+No additional embedding calls are required. A failed or incomplete request
+does not expose partial candidate rankings. The console evaluation shows
+the best score and top source alongside each case.
+
+### Calibrating the threshold
+
+Run the JSON benchmark and compare the expected audit passage's rank and
+score in the `semantic-gap` case with the best score in the
+`unanswerable` case. A lower threshold is worth testing only when the
+answer-bearing passage ranks high and the negative case remains below it.
+Do not tune the default to a single fixture; validate with additional
+held-out queries and report false positives. If the wrong passage ranks
+first, compare a different embedding model instead.
+
 The ordinary discovery ranking and matchedFiles statistics remain lexical;
 semantic excerpt scores are cosine similarities, not comparable BM25 scores.
 

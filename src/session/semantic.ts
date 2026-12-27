@@ -5,6 +5,14 @@ export type SemanticOptions = {
   minScore: number;
   timeoutMs: number;
   signal?: AbortSignal;
+  model?: string;
+};
+export type SemanticCandidate = {
+  documentIndex: number;
+  startLine: number;
+  endLine: number;
+  score: number;
+  sourcePath?: string;
 };
 export type SemanticTrace = {
   method: "cosine-fallback-v1";
@@ -13,6 +21,9 @@ export type SemanticTrace = {
   embeddedChunks: number;
   minScore: number;
   capped: boolean;
+  model?: string;
+  bestScore?: number;
+  topCandidates?: SemanticCandidate[];
 };
 export const SEMANTIC_MAX_CHUNKS = 64;
 export const SEMANTIC_BATCH = 8;
@@ -73,7 +84,7 @@ export function semanticFromEnv(signal?: AbortSignal, env = process.env, request
   const configuredTimeout = Number(env.FORGE_EMBED_TIMEOUT_MS ?? "60000");
   const timeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout >= 1000 && configuredTimeout <= 180000 ? Math.floor(configuredTimeout) : 60000;
   return {
-    minScore, timeoutMs, signal,
+    minScore, timeoutMs, signal, ...(validModel ? { model } : {}),
     async embed(inputs, abort) {
       if (!validPort || !validModel || !inputs.length || inputs.length > SEMANTIC_BATCH) {
         throw new Error("Invalid local embedding configuration");

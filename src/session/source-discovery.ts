@@ -93,10 +93,15 @@ export async function discoverSources(
     priority(b.path)-priority(a.path) || a.path.localeCompare(b.path)).slice(0, MAX_SELECTED);
   if (semantic && sources.length) {
     trace.semantic = { method: "cosine-fallback-v1", status: "skipped-lexical",
-      candidateChunks: 0, embeddedChunks: 0, minScore: semantic.minScore, capped: false };
+      candidateChunks: 0, embeddedChunks: 0, minScore: semantic.minScore, capped: false, ...(semantic.model ? { model: semantic.model } : {}) };
   } else if (semantic) {
     const ranked = await rankSemanticEvidence(documents.map(doc => doc.message), redact(query), perSourceChars, semantic);
     trace.semantic = ranked.trace;
+    if (trace.semantic.topCandidates) {
+      trace.semantic.topCandidates = trace.semantic.topCandidates.map(candidate => ({ ...candidate,
+        sourcePath: redact(documents[candidate.documentIndex].path).slice(0, 300),
+      }));
+    }
     const semanticMatches: Source[] = [];
     for (const [i, result] of ranked.results.entries()) {
       if (result.message === undefined || !result.trace.selected.length) continue;

@@ -74,7 +74,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.table(report.results.map(result => ({
       case: result.id, selected: result.selected.join(", ") || "(none)",
       passageRecall: result.passageRecall, passed: result.passed,
-      ...(semantic ? { semantic: "semantic" in result ? result.semantic?.status ?? "-" : "-" } : {}),
+      ...(semantic ? { semantic: result.semantic?.status ?? "-", bestScore: result.semantic?.bestScore ?? null,
+        topSource: result.semantic?.topCandidates?.[0]?.sourcePath ?? "-" } : {}),
     })));
     console.log(report.metrics);
     console.log(semantic ? "Fixture benchmark with local embedding fallback; no chat model calls." : "Fixture benchmark only; no model calls. Known misses are reported, not hidden.");
