@@ -21,8 +21,9 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [ ] Evaluate end-to-end answer quality and citation support on representative real-project tasks, including unsupported claims, ambiguous questions, and permission denial; report retrieval vs generation failures, latency and resource use.
 - [ ] Improve evidence sufficiency beyond concept/anchor overlap and cosine similarity; validate against another frozen corpus before considering default promotion. Keep the inspected gallery corpus as a regression suite. Do not tune its score and report it as unseen validation.
 
-- [x] General-agent synthetic end-to-end baseline runner (`npm run eval -- --suite general`): read-only fixture checks and model/tool metrics; live results pending. See `docs/agent-intelligence.md`.
-- [ ] Task understanding, bounded planning, tool selection and answer verification; compare against the frozen general-agent baseline before changing defaults.
+- [x] General-agent synthetic end-to-end baseline runner (`npm run eval -- --suite general`): read-only fixture checks and model/tool metrics; maintainer live baseline 7/7 (one run). See `docs/agent-intelligence.md`.
+- [x] First opt-in task-planning policy: direct-answer route for narrow self-contained calculations and explicit no-tool requests; trace and offline tests.
+- [ ] Compare task planning against the frozen live baseline; broaden task understanding, bounded planning, tool selection and answer verification before changing defaults.
 
 ## P2 — Headless / SDK / CI
 

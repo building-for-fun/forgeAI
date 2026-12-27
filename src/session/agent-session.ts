@@ -40,6 +40,7 @@ import { discoverSources, DISCOVERY_MAX_BYTES, type DiscoveryTrace } from "./sou
 import { discoveryOptionsFromEnv } from "./query-decomposition";
 import { gatherDirectorySummary } from "./directory-summary";
 import { routeIntent, type TurnIntent } from "./intent";
+import { planDirectTask } from "./task-plan";
 import { redact } from "../security/redact";
 import { graphAvailable } from "../graph";
 import { repoMapWorthwhile } from "../repomap";
@@ -535,11 +536,20 @@ export class AgentSession {
       });
     }
 
+    const directPlan = planDirectTask(prompt, {
+      enabled: process.env.FORGE_TASK_PLANNING === "1",
+      general: this.getProfile() === "general",
+      build: mode === "build",
+      hasAttachments: images.length > 0 || attachments?.onlyTools !== undefined,
+      hasApprovedPlan: this.plan !== null,
+    });
     // Route only unambiguous read-only general requests. The normal
     // agent remains responsible for ambiguous, compound and write tasks.
-    const intent: TurnIntent = this.getProfile() === "general" &&
+    const intent: TurnIntent = !directPlan && this.getProfile() === "general" &&
       images.length === 0 ? routeIntent(prompt) : { kind: "agent" };
     const bounded = intent.kind !== "agent";
+    const route = directPlan?.kind ?? intent.kind;
+    if (directPlan) tools = [];
     let checklistExpectation: ChecklistExpectation | undefined;
     let discovery: DiscoveryTrace | undefined;
     if (intent.kind !== "agent") {
@@ -686,12 +696,14 @@ export class AgentSession {
 
       const wrapUp = iteration >= Math.max(1, wrapUpAt) || iteration === maxIterations - 1;
       let iterationTools = wrapUp ? [] : tools;
-      let forceFinal = wrapUp || bounded;
+      let forceFinal = wrapUp || bounded || !!directPlan;
 
       const finalPrompt = (): Message => ({
         role: "user",
         content:
-          bounded
+          directPlan
+            ? "Answer the original request directly, following its requested output format. No tools are available. If the task requires unavailable external or local evidence, acknowledge that limitation; do not pretend to have inspected it."
+            : bounded
             ? "Answer the original read-only request from the selected evidence. Be explicit about any missing evidence."
             : mode === "plan"
             ? "Stop investigating. Write the implementation " +
@@ -730,7 +742,7 @@ export class AgentSession {
       this.lastContext = context.stats;
       this.emit({
         type: "context.selected",
-        trace: traceContext(iteration + 1, false, context.stats, context.activeMessages, iterationTools, turn, intent.kind, discovery),
+        trace: { ...traceContext(iteration + 1, false, context.stats, context.activeMessages, iterationTools, turn, route, discovery), ...(directPlan ? { taskPlan: directPlan } : {}) },
       });
 
       this.emit({
@@ -797,7 +809,7 @@ export class AgentSession {
             this.lastContext = context.stats;
             this.emit({
               type: "context.selected",
-              trace: traceContext(iteration + 1, true, context.stats, context.activeMessages, iterationTools, turn, intent.kind, discovery),
+              trace: { ...traceContext(iteration + 1, true, context.stats, context.activeMessages, iterationTools, turn, route, discovery), ...(directPlan ? { taskPlan: directPlan } : {}) },
             });
             stream = await request(images.length > 0);
           } else {
@@ -937,6 +949,7 @@ export class AgentSession {
         turn.push({
           role: "user",
           content:
+            directPlan ? "Your last reply was empty. Answer directly without tools." :
             "Your last reply was empty. Continue the task: call a " +
             "tool or give your final answer.",
         });

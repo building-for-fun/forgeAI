@@ -18,6 +18,7 @@ writeFileSync(".env", "SECRET_TEST=not-for-the-model");
 let completionRequests = 0;
 let stall = false;
 let cutOff = false;
+let unsolicitedTool = false;
 let fakeContent = 'Podcast launches on Friday.';
 let received: Record<string, unknown> = {};
 const server = createServer((req, res) => {
@@ -37,7 +38,7 @@ const server = createServer((req, res) => {
     res.write("data: " + JSON.stringify({
       id: "summary", object: "chat.completion.chunk", created: 0,
       model: "fake", choices: [{
-        index: 0, delta: { content: fakeContent },
+        index: 0, delta: { content: fakeContent, ...(unsolicitedTool ? { tool_calls: [{ index: 0, id: "unexpected", type: "function", function: { name: "read_file", arguments: JSON.stringify({path:"docs/notes.md"}) } }] } : {}) },
         finish_reason: stall ? null : cutOff ? "length" : "stop",
       }],
     }) + "\n\n");
@@ -212,6 +213,52 @@ try {
   const deniedDiscovery = createAgentSession({ profile: "general", allowedTools: ["read_file"] });
   assert.match(await deniedDiscovery.send("How does Forge enforce command permissions?"), /not available/);
   assert.equal(completionRequests, beforeDiscovery + 1);
+
+  // Opt-in planning only removes tools for explicit or self-contained requests.
+  const runDirect = async (prompt: string) => {
+    const calls: string[] = [];
+    const traces: import("../session/evidence").ContextTrace[] = [];
+    const before = completionRequests;
+    const session = createAgentSession({ profile: "general", maxTurns: 4,
+      allowedTools: ["read_file", "list_files"], onEvent: event => {
+        if (event.type === "tool.started") calls.push(event.name);
+        if (event.type === "context.selected") traces.push(event.trace);
+      } });
+    const answer = await session.send(prompt);
+    assert.equal(completionRequests, before + 1);
+    return { answer, calls, traces };
+  };
+  const savedPlanning = process.env.FORGE_TASK_PLANNING;
+  try {
+    delete process.env.FORGE_TASK_PLANNING;
+    fakeContent = "42";
+    const original = await runDirect("Compute 17 + 25. Reply with only the number.");
+    assert.equal(original.traces[0]?.route, "agent");
+    assert.ok(Array.isArray(received.tools) && received.tools.length > 0);
+    process.env.FORGE_TASK_PLANNING = "1";
+    unsolicitedTool = true;
+    const direct = await runDirect("Compute 17 + 25. Reply with only the number.");
+    assert.equal(direct.answer, "42");
+    assert.deepEqual(direct.calls, []);
+    assert.equal(received.tools, undefined);
+    assert.equal(direct.traces[0]?.route, "direct-answer");
+    assert.equal(direct.traces[0]?.taskPlan?.reason, "self-contained-calculation");
+    const explicit = await runDirect("Without using tools, explain a queue.");
+    assert.deepEqual(explicit.calls, []);
+    assert.equal(explicit.traces[0]?.taskPlan?.reason, "explicit-no-tools");
+    unsolicitedTool = false;
+    const compound = await runDirect("Compute 17 + 25 and write notes.md.");
+    assert.equal(compound.traces[0]?.route, "agent");
+    assert.ok(Array.isArray(received.tools) && received.tools.length > 0);
+    const named = await runDirect("What does docs/notes.md say about the podcast?");
+    assert.equal(named.traces[0]?.route, "source-analysis");
+    assert.deepEqual(named.calls, ["read_file"]);
+  } finally {
+    unsolicitedTool = false;
+    fakeContent = "Podcast launches on Friday.";
+    if (savedPlanning === undefined) delete process.env.FORGE_TASK_PLANNING;
+    else process.env.FORGE_TASK_PLANNING = savedPlanning;
+  }
 
   // A connection that has started streaming but never ends must be aborted.
   stall = true;

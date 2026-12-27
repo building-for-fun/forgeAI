@@ -48,8 +48,53 @@ The checks are intentionally narrow, deterministic proxies. A filename
 citation or a matched string is not proof of claim-level entailment. Missing
 evidence is tested with a limited abstention expression. The fixtures are
 synthetic, not a real-world or blind benchmark. Treat failures as diagnostics,
-not a reason to hardcode task-specific answers. The live results have not yet
-been collected.
+not a reason to hardcode task-specific answers. The live baseline below was collected by the maintainer.
+
+## Live baseline (2026-12-28, maintainer report)
+
+Forge v0.6.0, model reported as `forge-fast`, seven synthetic tasks, one full
+run before enabling task planning. No failures, no truncation.
+
+| Task | Pass | Seconds | Tools | Model calls | Prompt tokens | Completion tokens |
+|---|---|---:|---:|---:|---:|---:|
+| named-source | yes | 13.6 | 1 | 1 | 701 | 91 |
+| project-discovery | yes | 15.8 | 3 | 1 | 708 | 78 |
+| compare-sources | yes | 22.8 | 2 | 1 | 638 | 155 |
+| unsupported-detail | yes | 14.3 | 1 | 1 | 646 | 76 |
+| open-checklist | yes | 17.4 | 1 | 1 | 686 | 99 |
+| unavailable-read | yes | 1.1 | 0 | 0 | 0 | 0 |
+| direct-answer | yes | 10.2 | 0 | 1 | 903 | 3 |
+
+A separate named-source smoke run also passed (35.4s). Latency is variable;
+do not infer a causal speedup from a single before/after sample.
+
+## Phase 2: experimental task planning (first increment)
+
+`FORGE_TASK_PLANNING=1` enables a narrow, zero-extra-model-call planning
+policy in the general build profile. Standalone numeric expressions and
+single-line requests starting with an explicit no-tools directive use a
+`direct-answer` route. No tools are offered or executed by the model loop;
+the existing system prompt, context selection, permission checks, model and
+turn limit remain in place. Attachments with images or tool restrictions,
+approved plans, code/plan mode, ambiguous or compound calculations fall back.
+The expression is still answered by the model, not evaluated by Forge.
+
+The trace includes `taskPlan.kind` and `taskPlan.reason` so routing is
+inspectable. No action is inferred from "reply with only the number" alone.
+The rule is intentionally not a general intent classifier or a guarantee of
+correctness. Hooks and model initialization still run as usual; this is
+model-tool suppression, not a sandbox or a promise of zero filesystem reads.
+
+Compare against the frozen seven cases:
+
+```bash
+FORGE_TASK_PLANNING=1 npm run eval -- --suite general --filter direct-answer
+FORGE_TASK_PLANNING=1 npm run eval -- --suite general --json
+```
+
+Expected direct trace: `route: direct-answer`, reason
+`self-contained-calculation`, no offered tools, one normal model call.
+Other baseline routes should remain unchanged. Live comparison pending.
 
 ## Subsequent increments
 
