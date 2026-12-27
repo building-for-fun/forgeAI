@@ -210,3 +210,22 @@ counts when supplied. A context retry shares the same iteration deadline and
 metrics. No response text, tool arguments, or hidden reasoning is logged in these
 metrics. A chunk is not a token; these measurements cannot distinguish model
 loading, prompt evaluation, transport delay, hardware contention, or sleep.
+
+## Automatic local documentation discovery (general profile)
+
+Example: `forge --profile general -p "How does Forge enforce command permissions?" --trace-context --output-format json`.
+
+Single questions explicitly about Forge or this project/repository/codebase use
+the permission-aware file registry before synthesis. Discovery considers the
+bounded `list_files` result, ranks visible text-document paths (prioritizing
+topic matches and docs), reads up to eight documents of at most 128 KiB each,
+then selects at most three using matched query-term coverage and BM25 excerpt
+scores. Single-term matches are excluded when stronger multi-term matches exist. Oversized documents are skipped; rejected reads stop discovery.
+Only selected redacted excerpts enter the model context. Trace route
+`project-question` includes discovery counts and selected paths and scores,
+including when no evidence is found. No extra inference call is used for
+retrieval. No match returns an explicit lack-of-evidence message, not a guess.
+
+This is a bounded documentation search, not a full code audit; generic questions
+and compound requests keep the normal agent route. Scores are heuristic and
+lexical matches do not guarantee semantic relevance or correctness.

@@ -176,6 +176,27 @@ try {
   assert.doesNotMatch(JSON.stringify(received.messages), /Orchids are flowers/);
   assert.equal(received.tools, undefined);
 
+  // Project questions discover local docs before requesting synthesis.
+  writeFileSync("docs/safety.md", "# Command permissions\nCommands require approval and sandbox confinement.");
+  writeFileSync("docs/unrelated.md", "# Gardening\nA rose is a flower.");
+  const beforeDiscovery = completionRequests;
+  const discovered: import("../session/source-discovery").DiscoveryTrace[] = [];
+  const project = createAgentSession({ profile: "general", onEvent: event => {
+    if (event.type === "context.selected" && event.trace.discovery) discovered.push(event.trace.discovery);
+  } });
+  await project.send("How does Forge enforce command permissions?");
+  assert.equal(completionRequests, beforeDiscovery + 1);
+  assert.ok(discovered[0]?.selected.some(source => source.path === "docs/safety.md"));
+  assert.match(JSON.stringify(received.messages), /sandbox confinement/);
+  assert.doesNotMatch(JSON.stringify(received.messages), /A rose is a flower/);
+  assert.equal(received.tools, undefined);
+  await project.send("How does Forge handle zeppelinxyz?");
+  assert.equal(completionRequests, beforeDiscovery + 1);
+  assert.equal(discovered.at(-1)?.selected.length, 0);
+  const deniedDiscovery = createAgentSession({ profile: "general", allowedTools: ["read_file"] });
+  assert.match(await deniedDiscovery.send("How does Forge enforce command permissions?"), /not available/);
+  assert.equal(completionRequests, beforeDiscovery + 1);
+
   // A connection that has started streaming but never ends must be aborted.
   stall = true;
   process.env.FORGE_MODEL_DEADLINE_MS = "350";

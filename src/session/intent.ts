@@ -3,12 +3,13 @@ import { isDirectorySummaryRequest } from "./directory-summary";
 export type TurnIntent =
   | { kind: "agent" }
   | { kind: "directory-summary" }
+  | { kind: "project-question"; query: string }
   | { kind: "source-analysis"; sources: string[]; focus: "document" | "action-plan" | "checklist" }
   | { kind: "source-analysis"; sources: string[]; focus: "question"; query: string };
 
 /** Conservative, zero-model-cost routing for complete, read-only requests.
  * Unrecognized or compound instructions stay in the ordinary agent loop.
- * Accept only explicit relative text paths; never infer a filename from a topic.
+ * Named-source requests remain explicit. Project questions can discover local docs.
  */
 export function routeIntent(prompt: string): TurnIntent {
   const input = prompt.trim().replace(/^please\s+/i, "");
@@ -41,6 +42,13 @@ export function routeIntent(prompt: string): TurnIntent {
     const sources = [...new Set(match.slice(1).filter((p): p is string => !!p))];
     if (sources.some(p => !safe(p))) break;
     return { kind: "source-analysis", sources, focus };
+  }
+  const projectQuestion = /^(?:how|what|where|why|when|which|does|is|are|can)\b[^?\n]{1,240}\?$/i.test(input)
+    && /\b(?:Forge|this (?:project|repo(?:sitory)?|codebase|directory|folder)|our (?:project|repo(?:sitory)?|codebase))\b/i.test(input)
+    && !/(?:https?:\/\/|\.\.\/|\b(?:then|also|and then)\b|[;\x60])/i.test(input);
+  if (projectQuestion) {
+    const query = input.replace(/\b(?:Forge|(?:this|our) (?:project|repo(?:sitory)?|codebase|directory|folder))\b/gi, "").replace(/\s+/g, " ").trim().replace(/\?$/, "");
+    if (query) return { kind: "project-question", query };
   }
   return { kind: "agent" };
 }

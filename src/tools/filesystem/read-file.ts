@@ -1,13 +1,14 @@
 
-import { readFile } from "node:fs/promises";
+import { readFile, open, realpath } from "node:fs/promises";
 import { missingPathError } from "./hints";
 import { isSensitivePath } from "../../security/paths";
-import { isAbsolute, relative, resolve } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 
 export async function readFileTool(
   path: string,
   startLine?: number,
-  endLine?: number
+  endLine?: number,
+  maxBytes?: number
 ): Promise<string> {
   const root = process.cwd();
 
@@ -30,7 +31,35 @@ export async function readFileTool(
     throw new Error("Access to sensitive project files is not allowed");
   }
 
-  const content = await readFile(fullPath, "utf8").catch(async (error) => {
+  const content = await (async () => {
+    if (maxBytes === undefined) return readFile(fullPath, "utf8");
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 262144) {
+      throw new Error("Invalid bounded read size");
+    }
+    const actualRoot = await realpath(root);
+    const actual = await realpath(fullPath);
+    const rel = relative(actualRoot, actual);
+    if (rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel) ||
+        isSensitivePath(rel) || rel !== relativePath) {
+      throw new Error("Bounded read requires a non-symlink project file");
+    }
+    const file = await open(actual, "r");
+    try {
+      const info = await file.stat();
+      if (!info.isFile() || info.size > maxBytes) throw new Error("File exceeds bounded read limit or is not a regular file");
+      const buffer = Buffer.alloc(maxBytes + 1);
+      let offset = 0;
+      while (offset < buffer.length) {
+        const { bytesRead } = await file.read(buffer, offset, buffer.length - offset, offset);
+        if (!bytesRead) break;
+        offset += bytesRead;
+      }
+      if (offset > maxBytes) throw new Error("File exceeds bounded read limit");
+      return buffer.subarray(0, offset).toString("utf8");
+    } finally {
+      await file.close();
+    }
+  })().catch(async (error) => {
     throw await missingPathError(error, path);
   });
 

@@ -19,7 +19,10 @@ assert.deepEqual(routeIntent("What does docs/todo.md say about sandbox?"), {
 assert.deepEqual(routeIntent("Using `docs/safety.md`, answer: How are command permissions enforced?"), {
   kind: "source-analysis", sources: ["docs/safety.md"], focus: "question", query: "How are command permissions enforced",
 });
+assert.deepEqual(routeIntent("How does Forge enforce command permissions?"), { kind: "project-question", query: "How does enforce command permissions" });
+assert.deepEqual(routeIntent("What is dependency injection?"), { kind: "agent" });
 for (const prompt of [
+  "How does Forge enforce command permissions? Then edit it",
   "What does ../notes.md say about tokens?",
   "What does docs/todo.md say about sandbox? Then edit it",
   "Summarize docs/todo.md and then implement it",

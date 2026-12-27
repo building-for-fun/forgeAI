@@ -1,3 +1,4 @@
+import type { DiscoveryTrace } from "./source-discovery";
 import type { ToolResult } from "../tools/types";
 import { rankSourceEvidence, type RelevanceTrace } from "./relevance";
 import type { ContextStats, Message, ToolDefinition } from "./context";
@@ -145,7 +146,8 @@ export function trimToolEvidence(content: string, limit: number): string {
 export type ContextTrace = {
   iteration: number;
   retry: boolean;
-  route: "agent" | "directory-summary" | "source-analysis";
+  route: "agent" | "directory-summary" | "source-analysis" | "project-question";
+  discovery?: DiscoveryTrace;
   stats: ContextStats;
   offeredTools: string[];
   toolResults: { name: string; status: string; evidence?: EvidenceMetadata }[];
@@ -156,7 +158,7 @@ export type ContextTrace = {
 export function traceContext(
   iteration: number, retry: boolean, stats: ContextStats,
   messages: readonly Message[], tools: readonly ToolDefinition[], active: readonly Message[],
-  route: ContextTrace["route"] = "agent"
+  route: ContextTrace["route"] = "agent", discovery?: DiscoveryTrace
 ): ContextTrace {
   const ids = new Set(active.flatMap(m => m.role === "tool" ? [m.tool_call_id] : []));
   const names = new Map<string, string>();
@@ -177,7 +179,7 @@ export function traceContext(
     }
   }
   return {
-    iteration, retry, route, stats,
+    iteration, retry, route, stats, ...(discovery ? { discovery } : {}),
     offeredTools: tools.flatMap(t => t.type === "function" ? [t.function.name] : []),
     toolResults, omittedActiveToolResults: ids.size - seen.size,
   };

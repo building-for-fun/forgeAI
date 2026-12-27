@@ -1,0 +1,69 @@
+import type { ToolResult } from "../tools/types";
+import { formatEvidence, type ToolEvidence } from "./evidence";
+
+const MAX_READS = 8;
+const MAX_SELECTED = 3;
+export const DISCOVERY_MAX_BYTES = 128 * 1024;
+type Execute = (name: "list_files" | "read_file", args: Record<string, string | number>) => Promise<ToolResult>;
+export type DiscoveryTrace = {
+  method: "document-discovery-v1";
+  listedFiles: number;
+  eligibleFiles: number;
+  listingTruncated: boolean;
+  attemptedReads: number;
+  successfulReads: number;
+  matchedFiles: number;
+  selected: { path: string; matchedTerms: number; score: number }[];
+};
+type Source = { path: string; evidence: ToolEvidence; matchedTerms: number; score: number };
+const words = (value: string) => value.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+function eligible(path: string): boolean {
+  const parts = path.split(/[/\\]/);
+  return parts.every(part => !!part && !part.startsWith(".") && !/^(?:node_modules|dist|build|coverage)$/i.test(part)) &&
+    /^[A-Za-z0-9_][A-Za-z0-9_./ -]*\.(?:md|markdown|txt|org|rst)$/i.test(path) &&
+    !/^(?:agents|claude|skill|copilot-instructions|credentials|secrets?)\./i.test(parts.at(-1) ?? "");
+}
+
+export async function discoverSources(
+  query: string, execute: Execute, redact: (text: string) => string, perSourceChars: number
+): Promise<{ sources: Source[]; trace: DiscoveryTrace; error?: string }> {
+  const trace: DiscoveryTrace = { method: "document-discovery-v1", listedFiles: 0, eligibleFiles: 0,
+    listingTruncated: false, attemptedReads: 0, successfulReads: 0, matchedFiles: 0, selected: [] };
+  const fail = (error: string) => ({ sources: [], trace, error });
+  const listing = await execute("list_files", { directory: "." });
+  if (listing.status !== "success") return fail("Could not list project documents.");
+  let candidates: string[];
+  try {
+    const parsed = JSON.parse(listing.message.split("\n[hook]")[0]) as { files?: unknown; truncated?: boolean };
+    if (!Array.isArray(parsed.files)) return fail("Could not interpret the project file listing.");
+    trace.listedFiles = parsed.files.length;
+    trace.listingTruncated = parsed.truncated === true;
+    candidates = [...new Set(parsed.files.filter((p): p is string => typeof p === "string" && eligible(p)))];
+  } catch { return fail("Could not interpret the project file listing."); }
+  trace.eligibleFiles = candidates.length;
+  const terms = new Set(words(query));
+  const priority = (path: string) => words(path).filter(term => terms.has(term)).length * 10 +
+    (/^(?:docs|documentation)\//i.test(path) ? 3 : !path.includes("/") ? 2 : 0);
+  candidates.sort((a,b) => priority(b)-priority(a) || a.localeCompare(b));
+  const matches: Source[] = [];
+  for (const path of candidates.slice(0, MAX_READS)) {
+    trace.attemptedReads++;
+    const result = await execute("read_file", { path, maxBytes: DISCOVERY_MAX_BYTES });
+    if (result.status === "rejected") return fail("Source discovery stopped because a read was rejected.");
+    if (result.status !== "success") continue;
+    trace.successfulReads++;
+    const evidence = formatEvidence("read_file", JSON.stringify({path: redact(path)}),
+      { ...result, message: redact(result.message.split("\n[hook]")[0]) }, perSourceChars, true, false, redact(query));
+    const selected = evidence.evidence.relevance?.selected ?? [];
+    if (evidence.evidence.representation !== "ranked-excerpts" || !selected.length) continue;
+    matches.push({ path, evidence, matchedTerms: Math.max(...selected.map(s => s.matchedTerms)),
+      score: Math.max(...selected.map(s => s.score)) });
+  }
+  trace.matchedFiles = matches.length;
+  // Coverage first; per-document scores are heuristic, not calibrated confidence.
+  const bestCoverage = Math.max(0, ...matches.map(match => match.matchedTerms));
+  const sources = matches.filter(match => match.matchedTerms >= Math.min(2, bestCoverage)).sort((a,b) => b.matchedTerms-a.matchedTerms || priority(b.path)-priority(a.path) ||
+    b.score-a.score || a.path.localeCompare(b.path)).slice(0, MAX_SELECTED);
+  trace.selected = sources.map(({path, matchedTerms, score}) => ({path: redact(path), matchedTerms, score}));
+  return sources.length ? { sources, trace } : fail("No relevant local documentation was found in the bounded scan. Specify a source file or refine your question.");
+}
