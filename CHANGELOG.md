@@ -6,6 +6,16 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 ## [Unreleased]
 
+No unreleased changes yet.
+
+## [0.5.0] — Semantic Intelligence (experimental)
+
+Forge can now complement its local lexical context engine with an optional
+embedding model, allowing it to recover some vocabulary-mismatch queries
+without changing the chat model. This milestone adds explainability, a
+conservative concept-grounding gate, persistent document vector reuse, and
+separate quality benchmarks. The default BM25-only workflow is unchanged.
+
 ### Added
 
 - **Optional local semantic retrieval (experimental).** `FORGE_SEMANTIC=1`
@@ -57,6 +67,43 @@ why it matters, how to try it, and the limitations that remain. Changes under
   denial. Adds source precision, strict pass rate and false-positive counts
   without changing the original development benchmark.
 
+### Try it
+
+With Ollama running locally and the selected embedding model installed:
+
+```bash
+ollama pull nomic-embed-text
+FORGE_SEMANTIC=1 FORGE_SEMANTIC_GROUNDING=1 FORGE_EMBED_MODEL=nomic-embed-text npm run eval:retrieval
+FORGE_SEMANTIC=1 FORGE_SEMANTIC_GROUNDING=1 FORGE_EMBED_MODEL=nomic-embed-text npm run eval:retrieval:holdout
+```
+
+The npm evaluation scripts are for a source checkout. To try a live project
+question with the installed CLI, use the same environment flags with
+`forge --profile general -p "How does this project handle command permissions?" --trace-context --output-format json`.
+Optional `FORGE_EMBED_CACHE=1` enables persistent document vectors.
+
+### Measured independent-corpus results (Nomic, grounded mode)
+
+| Metric | BM25 | Grounded semantic |
+| --- | ---: | ---: |
+| Cases passed / strict passed | 13/22 | 15/22 |
+| Paraphrase | 1/6 | 3/6 |
+| Top-1 accuracy / MRR | 66.7% / 0.667 | 80% / 0.800 |
+| Recall@3 / passage recall | 63.3% | 76.7% |
+| Macro source precision | 66.7% | 80% |
+| Negative abstention | 3/6 | 3/6 |
+| False-positive queries | 3 | 3 |
+| Denied reads correct | 1/1 | 1/1 |
+| Fresh document chunks embedded | 0 | 2 |
+
+The semantic run recovered two paraphrases, with zero embedding failures
+and no extra unrelated source paths on answerable questions. Three
+paraphrases still lacked concept support; a multi-source question missed
+a source, and three partial lexical matches were false positives. Because
+lexical hits bypass semantic fallback, those failures require improved
+query coverage and evidence qualification, not a lower cosine threshold.
+These are separately authored synthetic fixtures, not production accuracy.
+
 ### Safety and limitations
 
 - Embeddings are off by default, disabled when redaction is off, and requested
@@ -87,8 +134,8 @@ why it matters, how to try it, and the limitations that remain. Changes under
   across 37 values each. Both reused 364 requests after six actual embedding
   requests per sweep. Grounding is an optional, conservative domain heuristic,
   not a general semantic entailment check. Mock-vector tests pass the 13-case
-  corpus and independent concept examples; broader held-out question
-  evaluation remains pending.
+  corpus and independent concept examples; the separately authored 22-case
+  live benchmark is reported above.
 - Live grounded Nomic replay passed all 13 development fixtures: 100% top-1,
   recall@3, passage recall and abstention. The audit query embedded 1 of 26
   chunks (25 rejected); the unrelated query embedded none. This validates
@@ -101,10 +148,9 @@ why it matters, how to try it, and the limitations that remain. Changes under
   cached. Calibration intentionally does not use the persistent cache.
 - Cold live document cache replay passed 13/13 and recorded one miss and
   one stored vector; warm live replay remains to be confirmed. The new
-  independent synthetic corpus's offline lexical baseline passed 13/22,
-  with 63.3% passage recall and three false-positive negative queries.
-  These cases were labeled separately after development, not blindly sampled
-  from real projects. No ranking thresholds were changed.
+  independent synthetic corpus results are reported above. Warm reuse was
+  validated in offline tests, not yet confirmed on the live Ollama replay.
+  No ranking thresholds were changed.
 
 ## [0.4.0] — Local knowledge engine
 

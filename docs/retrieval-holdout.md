@@ -55,3 +55,21 @@ document. Labels only assess retrieval, not factual answer correctness.
 The offline test checks the frozen baseline and allows improvements rather
 than requiring identical ranking outcomes. No live quality gate is imposed
 on the experimental models.
+
+
+## Observed live grounded Nomic results
+
+The separately authored corpus improved from 13/22 to 15/22 (strict pass
+counts matched the ordinary pass counts). Top-1 accuracy increased from
+66.7% to 80%, and passage recall/recall@3 from 63.3% to 76.7%. Macro source
+precision was 80%, with no extra paths on answerable questions. Only two
+document chunks were embedded, and there were no embedding failures.
+Negative abstention remained 3/6; denied read behavior was correct (1/1).
+
+Two paraphrases were recovered (isolation and release); three returned
+no grounded candidates (log, cache, failure). The cross-lifetime case
+still lacked a second source. Redis, audit encryption and cloud region
+queries still selected partial lexical matches. These are known gaps in
+concept coverage, multi-source coverage, and lexical evidence qualification.
+The semantic fallback does not address existing lexical hits. No ranking
+changes were made in response to these evaluation labels.
