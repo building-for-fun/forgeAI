@@ -153,8 +153,12 @@ try {
   cutOff = false;
 
   // Focused source questions rank before the single synthesis call.
-  writeFileSync("docs/long.md", "# Flowers\\n" + "Orchids are flowers.\\n".repeat(600) +
-    "# Sandbox\\nCommands require sandbox approval.");
+  writeFileSync("docs/long.md", [
+    "# Flowers",
+    ...Array.from({ length: 600 }, () => "Orchids are flowers."),
+    "# Sandbox",
+    "Commands require sandbox approval.",
+  ].join("\n"));
   const beforeRank = completionRequests;
   const relevantTraces: string[] = [];
   const focused = createAgentSession({
@@ -168,6 +172,7 @@ try {
   assert.equal(completionRequests, beforeRank + 1);
   assert.deepEqual(relevantTraces, ["ranked-excerpts"]);
   assert.match(JSON.stringify(received.messages), /Commands require sandbox approval/);
+  assert.match(JSON.stringify(received.messages), /Lines 602-603; heading: Sandbox/);
   assert.doesNotMatch(JSON.stringify(received.messages), /Orchids are flowers/);
   assert.equal(received.tools, undefined);
 
