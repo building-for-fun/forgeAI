@@ -1,6 +1,6 @@
 {
   "name": "@building-for-fun/forge",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": false,
   "description": "A local-first agentic AI coding assistant, runtime, and development ecosystem.",
   "type": "module",
@@ -55,7 +55,9 @@
     "install:global": "./install.sh",
     "pack:check": "npm pack --dry-run",
     "prepublishOnly": "npm run check",
-    "eval:retrieval": "tsx src/eval/retrieval.ts"
+    "eval:retrieval": "tsx src/eval/retrieval.ts",
+    "eval:retrieval:calibrate": "tsx src/eval/retrieval-calibration.ts",
+    "eval:retrieval:holdout": "tsx src/eval/retrieval-holdout.ts"
   },
   "keywords": [
     "ai",

@@ -8,6 +8,150 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 No unreleased changes yet.
 
+## [0.5.0] — Semantic Intelligence (experimental)
+
+Forge can now complement its local lexical context engine with an optional
+embedding model, allowing it to recover some vocabulary-mismatch queries
+without changing the chat model. This milestone adds explainability, a
+conservative concept-grounding gate, persistent document vector reuse, and
+separate quality benchmarks. The default BM25-only workflow is unchanged.
+
+### Added
+
+- **Optional local semantic retrieval (experimental).** `FORGE_SEMANTIC=1`
+  enables a cosine-similarity fallback for project-documentation questions
+  when BM25 finds no usable excerpts. This can recover vocabulary mismatches
+  without changing the chat model. Strong lexical results never trigger the
+  embedding model. Pull a supported local Ollama model (default `all-minilm`)
+  first. See [semantic retrieval](docs/semantic-retrieval.md).
+- **Semantic evaluation mode.** Run `FORGE_SEMANTIC=1 npm run eval:retrieval`
+  to compare measured retrieval metrics against the frozen v0.4.0 baseline.
+  Traces distinguish skipped, matched, low-similarity and failed fallback.
+
+- **Semantic score diagnostics.** The context trace and JSON evaluation
+  now report the best observed score and up to five ranked candidate line
+  ranges, including scores below the cutoff. The console benchmark shows
+  the best score and source. No candidate text or vectors are added to traces.
+
+- **Model-aware embedding inputs.** Nomic and EmbeddingGemma receive their
+  documented query and document retrieval prompts; MiniLM retains plain text.
+  This makes comparisons use the appropriate input format rather than
+  treating all models as interchangeable.
+
+- **Threshold calibration benchmark.** Run
+  `FORGE_SEMANTIC=1 npm run eval:retrieval:calibrate` to replay the frozen
+  fixtures across a fixed cutoff grid, reusing validated embedding batches
+  in a bounded in-memory cache. Reports passage recall, abstention, missed
+  cases, false positives and all-pass cutoffs. Nothing is persisted and no
+  default threshold is selected automatically.
+
+- **Experimental concept-grounded semantic fallback.** Set
+  `FORGE_SEMANTIC_GROUNDING=1` alongside `FORGE_SEMANTIC=1`. A small,
+  explicit English software vocabulary maps spelling and terminology variants
+  to independent concepts. On lexical misses, require at least two recognized
+  query concepts and support for every recognized concept in the same masked
+  passage before embedding it. Cosine ranking and cutoff still apply.
+  Context traces report the required concepts and eligible/rejected chunks.
+
+- **Optional persistent document embedding cache.** Set
+  `FORGE_EMBED_CACHE=1` with semantic retrieval enabled. A project-local
+  namespace in a private SQLite cache reuses validated document vectors
+  across requests, keyed by the installed Ollama model digest and exact
+  formatted document input. Queries are always embedded fresh. Traces
+  expose cache mode, hits, misses, stores and failed stores.
+
+- **Separate retrieval evaluation corpus.** Run `npm run eval:retrieval:holdout`
+  with optional semantic settings to compare against a frozen 22-case
+  synthetic project corpus. Measures direct and paraphrased questions,
+  multiple-source questions, hard negatives, unrelated queries and read
+  denial. Adds source precision, strict pass rate and false-positive counts
+  without changing the original development benchmark.
+
+### Try it
+
+With Ollama running locally and the selected embedding model installed:
+
+```bash
+ollama pull nomic-embed-text
+FORGE_SEMANTIC=1 FORGE_SEMANTIC_GROUNDING=1 FORGE_EMBED_MODEL=nomic-embed-text npm run eval:retrieval
+FORGE_SEMANTIC=1 FORGE_SEMANTIC_GROUNDING=1 FORGE_EMBED_MODEL=nomic-embed-text npm run eval:retrieval:holdout
+```
+
+The npm evaluation scripts are for a source checkout. To try a live project
+question with the installed CLI, use the same environment flags with
+`forge --profile general -p "How does this project handle command permissions?" --trace-context --output-format json`.
+Optional `FORGE_EMBED_CACHE=1` enables persistent document vectors.
+
+### Measured independent-corpus results (Nomic, grounded mode)
+
+| Metric | BM25 | Grounded semantic |
+| --- | ---: | ---: |
+| Cases passed / strict passed | 13/22 | 15/22 |
+| Paraphrase | 1/6 | 3/6 |
+| Top-1 accuracy / MRR | 66.7% / 0.667 | 80% / 0.800 |
+| Recall@3 / passage recall | 63.3% | 76.7% |
+| Macro source precision | 66.7% | 80% |
+| Negative abstention | 3/6 | 3/6 |
+| False-positive queries | 3 | 3 |
+| Denied reads correct | 1/1 | 1/1 |
+| Fresh document chunks embedded | 0 | 2 |
+
+The semantic run recovered two paraphrases, with zero embedding failures
+and no extra unrelated source paths on answerable questions. Three
+paraphrases still lacked concept support; a multi-source question missed
+a source, and three partial lexical matches were false positives. Because
+lexical hits bypass semantic fallback, those failures require improved
+query coverage and evidence qualification, not a lower cosine threshold.
+These are separately authored synthetic fixtures, not production accuracy.
+
+### Safety and limitations
+
+- Embeddings are off by default, disabled when redaction is off, and requested
+  only from a trusted loopback Ollama server. No hosted chat credentials,
+  redirects or automatic downloads. Vector persistence is separately opt-in.
+  Rejected reads still
+  abort discovery before embeddings are requested.
+- Fallback samples up to 64 chunks in batches of eight, with a shared request
+  deadline and a provisional cosine threshold. This is not hybrid fusion:
+  existing lexical hits are kept unchanged. Large scans can miss later passages,
+  and the threshold can cause false positives or false negatives.
+- Offline tests with synthetic vectors confirm fallback selection, source
+  line ranges, masking, read denial, request bounds and graceful failure.
+  The first real semantic benchmark replay on user hardware processed all 26 fixture
+  chunks for each lexical miss but still missed the audit passage at the
+  0.45 threshold. Baseline remained 12/13, with both negative cases correct.
+  MiniLM score diagnostics ranked the context passage first (0.312878) and
+  the audit passage second (0.268168); the unrelated negative peaked at
+  0.198342. The 0.35 threshold still yielded 12/13. No default threshold or
+  ranking policy was changed; alternative models need live evaluation.
+- The Nomic replay at 0.45 recovered the audit passage (100% recall@3 and
+  passage recall), but retained the wrong top document and admitted an
+  unrelated negative (50% abstention, 12/13 passed). The audit score
+  0.530189 was below the negative's best score 0.534258, so a single absolute
+  cutoff cannot both accept that passage and reject that negative under
+  the observed scores. Calibration does not change production ranking.
+- Live cutoff sweeps for Nomic and EmbeddingGemma found no all-pass cutoff
+  across 37 values each. Both reused 364 requests after six actual embedding
+  requests per sweep. Grounding is an optional, conservative domain heuristic,
+  not a general semantic entailment check. Mock-vector tests pass the 13-case
+  corpus and independent concept examples; the separately authored 22-case
+  live benchmark is reported above.
+- Live grounded Nomic replay passed all 13 development fixtures: 100% top-1,
+  recall@3, passage recall and abstention. The audit query embedded 1 of 26
+  chunks (25 rejected); the unrelated query embedded none. This validates
+  the development fixture, not general retrieval accuracy.
+- The persistent cache is bounded to 256 document vectors of at most 4096
+  dimensions each. Vectors and content hashes may expose information about
+  documents; they are not encrypted. Permission-aware reads and redaction
+  still run before cached vectors can be consulted; a missing digest or
+  unavailable database falls back to live embeddings. Query vectors are never
+  cached. Calibration intentionally does not use the persistent cache.
+- Cold live document cache replay passed 13/13 and recorded one miss and
+  one stored vector; warm live replay remains to be confirmed. The new
+  independent synthetic corpus results are reported above. Warm reuse was
+  validated in offline tests, not yet confirmed on the live Ollama replay.
+  No ranking thresholds were changed.
+
 ## [0.4.0] — Local knowledge engine
 
 Forge adds a reusable local knowledge layer on top of its context engine.
