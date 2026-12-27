@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { evaluateRetrieval } from "./retrieval";
 import { documents, retrievalCases, type RetrievalCase } from "./retrieval-fixtures";
 import { semanticFromEnv, unitVectors, type SemanticOptions } from "../session/semantic";
+import type { DiscoveryOptions } from "../session/query-decomposition";
 
 const MAX_VECTORS = 256;
 const DEFAULT_THRESHOLDS = Array.from({ length: 37 }, (_, i) => (100 + i * 25) / 1000);
@@ -16,6 +17,7 @@ export async function calibrateRetrieval(
   thresholds: readonly number[] = [...DEFAULT_THRESHOLDS, semantic.minScore],
   cases: readonly RetrievalCase[] = retrievalCases,
   corpus: Readonly<Record<string, string>> = documents,
+  options?: DiscoveryOptions,
 ) {
   const ordered = [...new Set(thresholds)].sort((a,b) => a-b);
   if (!ordered.length || ordered.length > 101 || ordered.some(n => !Number.isFinite(n) || n < 0.1 || n > 1)) {
@@ -56,12 +58,14 @@ export async function calibrateRetrieval(
   };
   const results = [];
   for (const threshold of ordered) {
-    const report = await evaluateRetrieval(cases, corpus, { ...memoized, minScore: threshold });
+    const report = await evaluateRetrieval(cases, corpus, { ...memoized, minScore: threshold }, options);
     results.push({
       threshold, ...report.metrics,
+      strictPassed: report.results.filter(r=>r.passed && r.selected.every(path=>r.expectedPaths.includes(path))).length,
+      deniedCorrect: report.results.filter((r,i)=>cases[i].expectedAbstention==="rejected" && r.abstentionCorrect).length,
       missedAnswerCases: report.results.filter(r => r.expectedPaths.length && !r.passed).map(r => r.id),
       falsePositiveCases: report.results.filter(r => !r.expectedPaths.length && r.selected.length).map(r => r.id),
-      failedSemanticCases: report.results.filter(r => r.semantic?.status === "failed").map(r => r.id),
+      failedSemanticCases: report.results.filter(r => r.semantic?.status === "failed" || r.decomposition?.facets.some(f=>f.semantic?.status==="failed")).map(r => r.id),
     });
   }
   return {

@@ -44,6 +44,9 @@ why it matters, how to try it, and the limitations that remain. Changes under
   enabled) exercises mixed and two-miss facets without changing the holdout.
   Its text output now exposes per-facet similarity, cutoff, candidate counts
   and top source to help distinguish threshold and excerpt-budget misses.
+  The observed ledger score (0.400286) was below the 0.45 cutoff despite
+  correct concept grounding. Added a bounded, non-persistent adaptive
+  cutoff sweep over both focused and holdout corpora; the default is unchanged.
 
 
 ### Documentation

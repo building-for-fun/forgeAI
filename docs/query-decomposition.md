@@ -128,3 +128,28 @@ excerpt that could not fit the allocated context budget.
 
 The holdout remains frozen. Do not lower the default threshold merely to pass
 the focused corpus; separately validate false positives and abstention.
+
+### Follow-up score diagnostics
+
+A second user-reported Nomic run confirmed the effective threshold was 0.45.
+The mutation/journal facet had one grounded candidate in `docs/ledger.md`
+(scored 0.400286), and the publication/revision facet had one in
+`docs/releases.md` (scored 0.498135). The out-of-domain facets had zero eligible
+candidates. This identifies a score rejection rather than a candidate-discovery
+failure for the mutation/journal facet. It does not justify a global threshold
+change.
+
+Run a fixed-cutoff diagnostic sweep over both corpora:
+
+```bash
+FORGE_SEMANTIC=1 FORGE_SEMANTIC_GROUNDING=1 FORGE_EMBED_MODEL=nomic-embed-text \
+  node --import tsx src/eval/retrieval-adaptive-calibration.ts
+```
+
+The CLI compares 0.25–0.50 in 0.05 steps, also including the configured cutoff
+if different. It reuses validated embedding batches in bounded memory within
+each corpus, does not persist vectors, and reports strict passes, passage recall,
+false positives, denied cases and failed semantic cases. Use `--json` for
+case-level outcomes. No product cutoff is chosen automatically.
+Both corpora have now been inspected during development; a separate unseen
+evaluation is needed before promoting any tuned settings.
