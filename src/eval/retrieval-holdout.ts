@@ -51,7 +51,7 @@ if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)
   if (process.argv.includes("--json")) console.log(JSON.stringify({lexical, ...(options ? {adaptive:report} : semantic ? {semantic:report}: {})},null,2));
   else {
     console.table(report.results.map(r=>({case:r.id,category:r.category,selected:r.selected.join(", ")||"-",
-      passed:r.passed,strict:r.strictPassed,semantic:r.semantic?.status??"-", ...(options?.decompose ? {facets:r.decomposition?.facets.map(f=>f.retrieval + ":" + (f.semantic?.status ?? f.status)).join(", ")??"-"} : {})})));
+      passed:r.passed,strict:r.strictPassed,semantic:r.semantic?.status??"-", ...(options?.fusion ? {fusion:r.fusion?.status??"-"} : {}), ...(options?.decompose ? {facets:r.decomposition?.facets.map(f=>f.retrieval + ":" + (f.semantic?.status ?? f.status)).join(", ")??"-"} : {})})));
     console.table(report.categories);
     console.log("Lexical metrics:",lexical.metrics);
     if (options) console.log("Adaptive metrics:",report.metrics);

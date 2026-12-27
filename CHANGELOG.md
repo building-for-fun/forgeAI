@@ -8,6 +8,18 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 ### Added
 
+- **Experimental guarded source-level rank fusion.** With
+  `FORGE_RETRIEVAL_FUSION=1` plus grounded semantic retrieval, weak multi-term
+  lexical matches receive a bounded semantic pass; only accepted semantic
+  sources are reranked using both ranks (RRF k=60). Weak unsupported evidence
+  is withheld, which may increase false negatives. Strong lexical matches,
+  permissions, scan limits, excerpt budgets and defaults are unchanged.
+  Compare both modes using `node --import tsx src/eval/retrieval-fusion.ts`.
+  Eight targeted offline tests passed (including mock embeddings); live
+  fusion validation pending. The user-reported calibration at 0.25–0.40
+  passed 4/4 focused and 16/22 holdout cases with three holdout false positives;
+  0.45 remains the default. See [adaptive retrieval](docs/query-decomposition.md).
+
 - **Adaptive query decomposition (experimental).** Enable
   `FORGE_QUERY_DECOMPOSITION=1` to independently rank two explicit facets of
   a supported project-documentation question and assemble their evidence.

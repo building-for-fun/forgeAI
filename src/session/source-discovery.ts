@@ -3,6 +3,7 @@ import type { ToolResult } from "../tools/types";
 import type { ToolEvidence } from "./evidence";
 import { rankCorpusEvidence, rankSemanticEvidence } from "./relevance";
 import { SEMANTIC_MAX_CHUNKS, type SemanticOptions, type SemanticTrace } from "./semantic";
+import { guardedRrf, weakLexicalCoverage, type FusionTrace } from "./rank-fusion";
 import { decomposeQuery, type DiscoveryOptions } from "./query-decomposition";
 
 const MAX_READS = 8;
@@ -21,13 +22,14 @@ export type DiscoveryTrace = {
   ranking: ReturnType<typeof rankCorpusEvidence>["ranking"];
   index: { mode: OpenIndex["mode"]; hits: number; misses: number; stored: number; notStored: number };
   semantic?: SemanticTrace;
+  fusion?: FusionTrace;
   decomposition?: {
     method: "query-decomposition-v1";
     facetBudgetChars: number;
     semanticDeferred: boolean;
     semanticBudgetChunks?: number;
     facets: { query: string; status: "selected" | "no-match"; path?: string;
-      retrieval: "lexical" | "semantic" | "none"; semantic?: SemanticTrace;
+      retrieval: "lexical" | "semantic" | "fusion" | "none"; semantic?: SemanticTrace; fusion?: FusionTrace;
       ranges: {startLine:number;endLine:number;score:number;matchedTerms:number}[]; ranking: ReturnType<typeof rankCorpusEvidence>["ranking"] }[];
   };
   selected: { path: string; matchedTerms: number; score: number }[];
@@ -100,6 +102,21 @@ async function rankSemantic(documents: {path:string;message:string}[], query: st
   return {sources:sources.sort((a,b)=>b.score-a.score || a.path.localeCompare(b.path)).slice(0,MAX_SELECTED),trace:ranked.trace};
 }
 
+function weakSources(sources: Source[]): boolean {
+  const best = sources[0];
+  return !!best && weakLexicalCoverage(best.matchedTerms,best.evidence.evidence.relevance?.queryTermCount ?? 0);
+}
+function fuseSources(lexical:Source[], semantic:Source[], semanticTrace:SemanticTrace, redact:(text:string)=>string) {
+  const ranked = guardedRrf(lexical,semantic);
+  const best=lexical[0];
+  const fusion: FusionTrace = {
+    method:"guarded-rrf-v1", status:semanticTrace.status==="failed"?"failed":ranked.length?"matched":"no-match",
+    lexicalCoverage:best.matchedTerms,queryTerms:best.evidence.evidence.relevance?.queryTermCount??0,
+    candidates:ranked.map(({source,lexicalRank,semanticRank,rrfScore})=>({path:redact(source.path).slice(0,300),lexicalRank,semanticRank,rrfScore:Math.round(rrfScore*1e6)/1e6})),
+  };
+  return {sources:ranked.map(r=>r.source),fusion};
+}
+
 export async function discoverSources(
   query: string, execute: Execute, redact: (text: string) => string, perSourceChars: number, cache: OpenIndex = { mode: "disabled" }, semantic?: SemanticOptions, options?: DiscoveryOptions
 ): Promise<{ sources: Source[]; trace: DiscoveryTrace; error?: string }> {
@@ -133,6 +150,7 @@ export async function discoverSources(
   // Each facet ranks the same authorized, redacted scan. The total character
   // budget across the two selected pieces never exceeds one original source.
   const safeQuery = redact(query);
+  const fusionEnabled = options?.fusion === true && semantic?.grounding === true;
   const facets = options?.decompose && perSourceChars >= 600 ? decomposeQuery(safeQuery) : undefined;
   if (facets) {
     const facetBudget = Math.floor((perSourceChars-2)/facets.length);
@@ -147,31 +165,38 @@ export async function discoverSources(
       trace.ranking.chunks += ranked.ranking.chunks;
       trace.ranking.matchedChunks += ranked.ranking.matchedChunks;
       ranked.matches.forEach(match=>matched.add(match.path));
-      return {facet,ranked};
+      return {facet,ranked,weak:fusionEnabled && weakSources(ranked.sources)};
     });
-    const misses = plans.filter(plan=>!plan.ranked.sources.length).length;
+    const misses = plans.filter(plan=>!plan.ranked.sources.length || plan.weak).length;
     const semanticBudget = semantic && misses ? Math.floor(SEMANTIC_MAX_CHUNKS / misses) : 0;
     if (semantic) trace.decomposition.semanticBudgetChunks = semanticBudget;
     const deadline = performance.now() + (semantic?.timeoutMs ?? 0);
-    for (const {facet,ranked} of plans) {
+    for (const {facet,ranked,weak} of plans) {
       let best: Source | undefined = ranked.sources[0];
       let semanticTrace: SemanticTrace | undefined;
-      if (semantic && best) semanticTrace = skippedSemantic(semantic);
+      let fusionTrace: FusionTrace | undefined;
+      if (semantic && best && !weak) semanticTrace = skippedSemantic(semantic);
       else if (semantic) {
         semantic.signal?.throwIfAborted();
         const remaining = Math.floor(deadline - performance.now());
         if (remaining <= 0) {
           trace.decomposition.semanticDeferred = true;
           semanticTrace = {...skippedSemantic(semantic),status:"failed"};
+          if (weak) {fusionTrace = fuseSources(ranked.sources,[],semanticTrace,redact).fusion;best=undefined;}
         } else {
           const fallback = await rankSemantic(documents,facet,redact,facetBudget,{...semantic,timeoutMs:remaining,maxChunks:semanticBudget});
-          best = fallback.sources[0];
           semanticTrace = fallback.trace;
+          if (weak) {
+            const fused=fuseSources(ranked.sources,fallback.sources,semanticTrace,redact);
+            fusionTrace=fused.fusion;
+            best=fused.sources[0];
+          } else best = fallback.sources[0];
           if (best) matched.add(best.path);
         }
       }
       trace.decomposition.facets.push({query:facet,status:best?"selected":"no-match",
-        retrieval:best?(semanticTrace?.status==="matched"?"semantic":"lexical"):"none",
+        retrieval:best?(fusionTrace?"fusion":semanticTrace?.status==="matched"?"semantic":"lexical"):"none",
+        ...(fusionTrace?{fusion:fusionTrace}:{}),
         ...(semanticTrace?{semantic:semanticTrace}:{}),
         ...(best?{path:redact(best.path)}:{}),ranges:best?.evidence.evidence.relevance?.selected.map(({startLine,endLine,score,matchedTerms})=>({startLine,endLine,score,matchedTerms}))??[],
         ranking:ranked.ranking});
@@ -199,12 +224,17 @@ export async function discoverSources(
   trace.ranking = lexical.ranking;
   trace.matchedFiles = lexical.matches.length;
   let sources = lexical.sources;
-  if (semantic && sources.length) {
+  const weak = fusionEnabled && weakSources(sources);
+  if (semantic && sources.length && !weak) {
     trace.semantic = skippedSemantic(semantic);
   } else if (semantic) {
     const ranked = await rankSemantic(documents,safeQuery,redact,perSourceChars,semantic);
     trace.semantic = ranked.trace;
-    sources = ranked.sources;
+    if (weak) {
+      const fused=fuseSources(sources,ranked.sources,ranked.trace,redact);
+      trace.fusion=fused.fusion;
+      sources=fused.sources;
+    } else sources = ranked.sources;
   }
   trace.selected = sources.map(({path, matchedTerms, score}) => ({path: redact(path), matchedTerms, score}));
   return sources.length ? { sources, trace } : fail("No relevant local documentation was found in the bounded scan. Specify a source file or refine your question." +

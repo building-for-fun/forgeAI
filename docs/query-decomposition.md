@@ -59,8 +59,8 @@ alone and reports real embedding outcomes; it does not call a chat model.
   64 for one miss or 32 each for two misses, plus one query embedding per
   attempted facet. Existing concept grounding and optional vector caching
   apply independently. No additional file reads. Unsplit queries are unchanged.
-  This is not hybrid rank fusion; weak but nonempty lexical results still
-  bypass embeddings.
+  Without the additional fusion flag described below, nonempty lexical
+  results still bypass embeddings.
 - A selected facet means lexical or semantic evidence was found, not that the evidence
   entails an answer. The synthesizer is instructed to address each facet and
   acknowledge missing evidence. Partial lexical matches can still be wrong.
@@ -70,7 +70,7 @@ alone and reports real embedding outcomes; it does not call a chat model.
 `context_trace[].discovery.decomposition` reports the parser method,
 per-facet excerpt budget, semantic chunk cap per missing facet, whether a
 fallback was deferred because the shared deadline elapsed, facet query,
-selection status, retrieval method (`lexical`, `semantic`, or `none`), source
+selection status, retrieval method (`lexical`, `semantic`, `fusion`, or `none`), source
 path, line ranges, scores, corpus ranking counts, and per-facet semantic
 status and diagnostics (including failed, skipped-lexical and no-match).
 The aggregate ranking/index counters count work across both passes (not unique
@@ -153,3 +153,62 @@ false positives, denied cases and failed semantic cases. Use `--json` for
 case-level outcomes. No product cutoff is chosen automatically.
 Both corpora have now been inspected during development; a separate unseen
 evaluation is needed before promoting any tuned settings.
+
+### Reported calibration results (Nomic, grounding on)
+
+| Cutoff | Focused strict passes | Focused passage recall | Holdout strict passes | Holdout false positives |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.25 | 4/4 | 100% | 16/22 | 3 |
+| 0.30 | 4/4 | 100% | 16/22 | 3 |
+| 0.35 | 4/4 | 100% | 16/22 | 3 |
+| 0.40 | 4/4 | 100% | 16/22 | 3 |
+| 0.45 | 2/4 | 50% | 16/22 | 3 |
+| 0.50 | 2/4 | 25% | 16/22 | 3 |
+
+Holdout passage recall was 80% throughout; focused false positives were zero,
+both denied cases passed and no embedding failures occurred in these runs.
+There were 8 provider requests and 52 reused requests. The 0.40 cutoff is
+a useful next **experimental** Nomic setting, not a promoted default. The
+three remaining lexical false positives did not change at any cutoff.
+
+## Experimental guarded reciprocal rank fusion (RRF)
+
+Set `FORGE_RETRIEVAL_FUSION=1` in addition to
+`FORGE_SEMANTIC=1` and `FORGE_SEMANTIC_GROUNDING=1`. Without all three flags,
+retrieval is unchanged. This applies to both ordinary project questions and
+decomposed facets; decomposition itself remains independently opt-in.
+
+A multi-term query with a best lexical passage matching fewer than two
+distinct terms or less than 60% of its query terms is treated as weak for
+this experiment. Stronger results and single-term queries retain the lexical
+fast path. Empty lexical results retain the existing semantic fallback.
+
+For weak results only, run the existing grounded semantic ranker. Consider
+only sources with accepted semantic excerpts. Reorder those sources with
+source-level reciprocal rank fusion, adding 1/(60 + rank) from each ranking
+in which a source appears. The lexical-only candidates are ineligible; the
+selected evidence is the actual semantic excerpt, not an unrelated lexical
+passage from the same document. No semantic support or failed embeddings
+means the weak evidence is withheld; this can increase false negatives.
+Trace carries lexical term counts, ranks, fused scores and paths, not raw
+document text or vectors. A fused score is not a confidence probability or
+evidence of entailment.
+
+At most three ranked candidates per ranker, one document scan, the existing
+64 candidate chunk bound, one shared semantic timeout for facets, and the
+same excerpt budgets are retained. Additional embedding work is possible
+when lexical evidence is weak; there are no extra chat calls.
+
+Compare both modes at identical settings:
+
+```bash
+FORGE_SEMANTIC=1 FORGE_SEMANTIC_GROUNDING=1 \
+FORGE_EMBED_MODEL=nomic-embed-text FORGE_EMBED_MIN_SCORE=0.40 \
+node --import tsx src/eval/retrieval-fusion.ts
+```
+
+The comparison enables decomposition in both modes and fusion only in the
+second. It shows strict passes, passage recall, false positives, denied cases,
+embedding failures and changed queries. Use `--json` for detailed traces.
+The inspected holdout is a regression corpus, not unseen validation; do not
+promote this routing heuristic or cutoff solely because it improves this suite.

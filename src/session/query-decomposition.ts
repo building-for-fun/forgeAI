@@ -1,7 +1,9 @@
-export type DiscoveryOptions = { decompose?: boolean };
+export type DiscoveryOptions = { decompose?: boolean; fusion?: boolean };
 
 export function discoveryOptionsFromEnv(env = process.env): DiscoveryOptions | undefined {
-  return env.FORGE_QUERY_DECOMPOSITION === "1" ? { decompose:true } : undefined;
+  const decompose = env.FORGE_QUERY_DECOMPOSITION === "1";
+  const fusion = env.FORGE_RETRIEVAL_FUSION === "1";
+  return decompose || fusion ? {...(decompose?{decompose:true}:{}), ...(fusion?{fusion:true}:{})} : undefined;
 }
 
 /** Deliberately narrow, model-free parser for explicitly coordinated questions.
