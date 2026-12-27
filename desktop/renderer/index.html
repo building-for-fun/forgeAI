@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Forge</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><div class="mark">F</div><div><strong>Forge</strong><small>Desktop preview</small></div></div>
+    <button id="new-chat" class="new-chat"><span>＋</span> New conversation</button>
+    <section class="side-section"><span class="eyebrow">WORKSPACE</span>
+      <button id="choose-folder" class="folder"><span class="folder-icon">▱</span><span><strong id="folder-name">Open a folder</strong><small id="folder-path">Choose files to work with</small></span><span class="chevron">›</span></button>
+    </section>
+    <section class="side-section history"><span class="eyebrow">CONVERSATIONS</span><div id="chat-list"></div></section>
+    <div class="side-bottom"><span class="status-dot"></span> Local workspace <span class="muted">·</span> Read tools only</div>
+  </aside>
+  <main class="chat-panel">
+    <header class="toolbar">
+      <div class="toolbar-title"><strong id="chat-title">New conversation</strong><small id="chat-subtitle">No workspace selected</small></div>
+      <div class="toolbar-actions"><label class="sr-only" for="profile">Profile</label><select id="profile"><option value="general">General</option><option value="code">Coding</option></select>
+      <button id="toggle-inspector" class="icon-button" title="Toggle context inspector" aria-label="Toggle context inspector" aria-pressed="true">◫</button></div>
+    </header>
+    <div id="conversation" class="conversation" aria-live="polite" aria-busy="false"></div>
+    <div class="compose-area">
+      <div id="run-status" class="run-status" role="status"></div>
+      <form id="composer" class="composer">
+        <label for="prompt" class="sr-only">Message Forge</label>
+        <textarea id="prompt" placeholder="Ask Forge about your workspace…" rows="3" maxlength="32000"></textarea>
+        <div class="compose-controls"><div class="compose-options">
+          <label class="model-label" for="model"><span>Model</span><input id="model" placeholder="Configured default" maxlength="128" autocomplete="off"></label>
+          <label class="toggle"><input type="checkbox" id="intelligence"><span>Context intelligence</span></label>
+        </div><button id="stop" type="button" class="stop" hidden>Stop</button><button id="send" class="send" type="submit" title="Send (Ctrl or Cmd + Enter)">Send <span>↑</span></button></div>
+      </form>
+      <p class="composer-foot">Uses your existing Forge provider configuration. Local or hosted, depending on your settings.</p>
+    </div>
+  </main>
+  <aside id="inspector" class="inspector">
+    <header><div><h2>Context inspector</h2><small>Current turn</small></div><span class="live-dot" id="inspector-dot"></span></header>
+    <div class="inspector-body">
+      <section class="info-section"><h3>Runtime</h3><div class="metric-row"><span>Route</span><strong id="route">—</strong></div><div class="metric-row"><span>Model calls</span><strong id="calls">—</strong></div><div class="metric-row"><span>Elapsed</span><strong id="elapsed">—</strong></div><div class="metric-row"><span>Model</span><strong id="active-model">—</strong></div></section>
+      <section class="info-section"><h3>Context budget</h3><div class="meter"><div id="context-bar"></div></div><div class="meter-label"><span id="context-used">—</span><span id="context-limit">—</span></div><div class="metric-row"><span>Prompt tokens</span><strong id="prompt-tokens">—</strong></div><div class="metric-row"><span>Completion tokens</span><strong id="completion-tokens">—</strong></div></section>
+      <section class="info-section"><h3>Selected evidence <span id="source-count" class="count">0</span></h3><div id="sources" class="detail-list"><p class="empty-detail">Source excerpts appear here when Forge selects evidence.</p></div></section>
+      <section class="info-section"><h3>Tool activity <span id="tool-count" class="count">0</span></h3><div id="tools" class="detail-list"><p class="empty-detail">No tools called yet.</p></div></section>
+      <section class="info-section"><h3>Verification</h3><div id="verification" class="empty-detail">No citation or checklist report yet.</div></section>
+    </div>
+  </aside>
+</div>
+</body>
+</html>

@@ -1,0 +1,70 @@
+export function newTurn() {
+  return {route:"",trace:null,calls:0,model:"",elapsed:null,usage:null,tools:[],sources:[],verification:null,status:"",answer:"",received:false,error:false};
+}
+const n = value => Number.isFinite(value) && value >= 0 ? value : null;
+export function applyEvent(turn, event) {
+  if (!event || typeof event.type !== "string") return;
+  switch(event.type) {
+    case "message.delta":
+      if (typeof event.text === "string" && !turn.received) turn.answer += event.text;
+      break;
+    case "model.progress":
+      turn.model=event.model||turn.model;
+      turn.status=event.phase==="waiting"?"Waiting for the first model chunk…":event.phase==="idle"?"Model stream idle…":"Generating response…";
+      break;
+    case "model.finished":
+      turn.calls++;
+      turn.model=event.model||turn.model;
+      turn.status="Processing response…";
+      break;
+    case "context.selected": {
+      turn.trace=event.trace||null;
+      turn.route=event.trace?.route||turn.route;
+      const selected = event.trace?.toolResults;
+      if (Array.isArray(selected)) {
+        const sources = new Map();
+        for (const item of selected) {
+          const e=item.evidence;
+          if (!e?.sourcePath) continue;
+          sources.set(e.sourcePath,{path:e.sourcePath,representation:e.representation,
+            ranges:Array.isArray(e.relevance?.selected)?e.relevance.selected:[],truncated:!!e.truncated});
+        }
+        turn.sources=[...sources.values()];
+      }
+      break;
+    }
+    case "tool.started":
+      turn.tools.push({name:event.name,status:"running"});
+      turn.status="Running "+String(event.name)+"…";
+      break;
+    case "tool.completed": {
+      const row=turn.tools.findLast(t=>t.name===event.name&&t.status==="running");
+      if(row) row.status=event.status;
+      else turn.tools.push({name:event.name,status:event.status});
+      break;
+    }
+    case "citations.verified": turn.verification={kind:"citations",value:event.verification};break;
+    case "response.verified": turn.verification={kind:"checklist",value:event.verification};break;
+    case "notice": turn.status=String(event.text||"");break;
+    case "result":
+      turn.received=true;turn.error=event.is_error===true;
+      turn.answer=String(event.result??"");
+      turn.usage=event.usage||null;turn.elapsed=n(event.duration_ms);
+      if (Array.isArray(event.model_metrics)) turn.calls=event.model_metrics.length;
+      if (event.citation_verification) turn.verification={kind:"citations",value:event.citation_verification};
+      else if(event.verification)turn.verification={kind:"checklist",value:event.verification};
+      if(Array.isArray(event.tools))turn.tools=event.tools.map(t=>({name:t.name,status:t.status}));
+      turn.status=turn.error?"Forge returned an error.": "Finishing…";
+      break;
+    case "desktop.error": turn.answer=String(event.text||"Runtime error.");turn.error=true;break;
+    case "desktop.exit":
+      if(event.cancelled) {
+        turn.status="Stopped. Interrupted turns may not be saved.";
+        if(!turn.answer)turn.answer="Response stopped.";
+      } else if(!turn.received || event.code!==0 || turn.error) {
+        turn.error=true;turn.status="Runtime stopped with an error.";
+        if(!turn.answer)turn.answer="Forge exited before returning a result. Check the provider configuration and CLI installation.";
+      } else turn.status="Response complete";
+      break;
+  }
+}

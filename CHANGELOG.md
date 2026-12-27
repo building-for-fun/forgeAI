@@ -6,6 +6,10 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 ## [Unreleased]
 
+### Added
+
+- **Forge Desktop development preview.** Separate cross-platform Tauri 2 application with a native folder picker, general/coding chat, streaming replies, model override, cancellable read-tool turns, in-window session resume, and live evidence/context/usage inspector. Uses the existing Forge CLI and configuration via a narrow native IPC bridge; no Electron, new model dependencies, CLI npm changes, shell or write tools. Experimental context policies stay opt-in. Run from the repo with `cd desktop && npm install && npm run dev` after root `npm ci` and platform prerequisites. Native builds and distribution remain pending; see [desktop distribution roadmap](docs/desktop-distribution.md).
+
 ## [0.7.0] — Agent Intelligence (experimental)
 
 This release improves how Forge routes general-purpose tasks, selects evidence,

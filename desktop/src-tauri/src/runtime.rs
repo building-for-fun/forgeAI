@@ -1,0 +1,132 @@
+use serde::Deserialize;
+use serde_json::Value;
+use std::io::{self, BufRead};
+
+pub const READ_TOOLS: &str = "read_file,list_files,glob_files,search_files";
+pub const EXPERIMENTS: [&str; 4] = [
+    "FORGE_TASK_PLANNING", "FORGE_CITATION_VERIFY", "FORGE_DISCOVERY_EXPAND", "FORGE_TOOL_RECOVERY",
+];
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Request {
+    pub chat_id: String,
+    pub prompt: String,
+    pub profile: String,
+    pub model: String,
+    pub intelligent: bool,
+}
+
+pub fn valid_session(id: &str) -> bool {
+    id.len() == 8 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+impl Request {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.chat_id.is_empty() || self.chat_id.len() > 64 ||
+            !self.chat_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+            return Err("Invalid chat ID.".into());
+        }
+        if self.prompt.trim().is_empty() || self.prompt.len() > 128_000 {
+            return Err("Enter a nonempty prompt (maximum 128 KB).".into());
+        }
+        if !matches!(self.profile.as_str(), "general" | "code") {
+            return Err("Unknown profile.".into());
+        }
+        if !self.model.is_empty() && (self.model.len() > 128 ||
+            !self.model.as_bytes()[0].is_ascii_alphanumeric() ||
+            !self.model.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.:/-".contains(&b))) {
+            return Err("Invalid model name.".into());
+        }
+        Ok(())
+    }
+
+    pub fn args(&self, session: Option<&str>) -> Result<Vec<String>, String> {
+        self.validate()?;
+        let mut args: Vec<String> = [
+            "-p", "--output-format", "stream-json", "--trace-context",
+            "--profile", &self.profile, "--allowed-tools", READ_TOOLS, "--max-turns", "8",
+        ].iter().map(|s| s.to_string()).collect();
+        if !self.model.is_empty() {
+            args.extend(["--model".into(), self.model.clone()]);
+        }
+        if let Some(id) = session {
+            if !valid_session(id) { return Err("Invalid saved session ID.".into()); }
+            args.extend(["--resume".into(), id.into()]);
+        }
+        // Prompt is passed over stdin, never as a CLI flag.
+        Ok(args)
+    }
+}
+
+// Bound each NDJSON record; discard a malformed/oversized line and continue.
+// Reading complete byte lines preserves multi-byte UTF-8 across buffer chunks.
+pub fn read_records<R: BufRead>(
+    mut reader: R, limit: usize, mut on_record: impl FnMut(Value),
+) -> io::Result<()> {
+    let mut line = Vec::new();
+    let mut dropping = false;
+    loop {
+        let bytes = reader.fill_buf()?;
+        if bytes.is_empty() {
+            if !dropping && !line.is_empty() { parse(&line, &mut on_record); }
+            return Ok(());
+        }
+        let newline = bytes.iter().position(|&b| b == b'\n');
+        let end = newline.unwrap_or(bytes.len());
+        if !dropping {
+            if line.len().saturating_add(end) <= limit {
+                line.extend_from_slice(&bytes[..end]);
+            } else {
+                line.clear();
+                dropping = true;
+            }
+        }
+        let used = end + if newline.is_some() { 1 } else { 0 };
+        reader.consume(used);
+        if newline.is_some() {
+            if !dropping { parse(&line, &mut on_record); }
+            line.clear();
+            dropping = false;
+        }
+    }
+}
+
+fn parse(line: &[u8], on_record: &mut impl FnMut(Value)) {
+    if let Ok(record) = serde_json::from_slice::<Value>(line) {
+        if record.get("type").and_then(Value::as_str).is_some() { on_record(record); }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufReader, Cursor};
+    fn request() -> Request {
+        Request {chat_id:"chat-1".into(),prompt:"--yes --resume malicious".into(),profile:"general".into(),model:"qwen3:4b".into(),intelligent:true}
+    }
+    #[test]
+    fn arguments_are_read_only_and_prompt_is_not_a_flag() {
+        let r = request();
+        let args = r.args(Some("abc123ef")).unwrap();
+        assert!(!args.contains(&"--yes".into()));
+        assert!(!args.contains(&r.prompt));
+        assert!(args.contains(&READ_TOOLS.into()));
+        assert!(r.args(Some("../../secret")).is_err());
+    }
+    #[test]
+    fn rejects_arbitrary_model_and_profile() {
+        let mut r = request();
+        r.model = "--yes".into(); assert!(r.args(None).is_err());
+        r.model = "".into(); r.profile = "shell".into(); assert!(r.args(None).is_err());
+    }
+    #[test]
+    fn records_handle_fragmentation_oversize_and_bad_json() {
+        let content = format!("{{\"type\":\"delta\",\"text\":\"é\"}}\n{}\ninvalid\n{{\"type\":\"result\"}}", "x".repeat(120));
+        let mut result = vec![];
+        read_records(BufReader::with_capacity(3,Cursor::new(content)),64,|v| result.push(v)).unwrap();
+        assert_eq!(result.len(),2);
+        assert_eq!(result[0]["text"],"é");
+        assert_eq!(result[1]["type"],"result");
+    }
+}

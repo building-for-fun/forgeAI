@@ -101,3 +101,12 @@ entries up to date as part of normal development.
 - [x] MCP client, hooks, user slash commands, multi-provider + model picker
 - [x] `glob_files`, `multi_edit_file`, background shells, diagnostics tool
 - [x] Git write ops (`git_commit`, `git_branch`, `git_push`) and `gh` integration
+
+## Desktop milestone (v0.8.0)
+
+- [x] Add a separate Tauri source preview with native workspace picker, read-tool chat, streaming events, model/profile controls and context inspector.
+- [x] Add separate path-filtered desktop CI (macOS, Windows, Linux) with frontend checks and native bridge compilation/tests; does not run during CLI package releases.
+- [ ] Validate native dev launch, cancellation and sessions on all three platforms; commit resolved lockfiles.
+- [ ] Add persisted history UI, interactive write approvals and extensible action surfaces after validating the read-only preview.
+- [ ] Package versioned standalone Forge runtime and native installers; sign, checksum and publish platform release assets.
+- [ ] Add a Homebrew cask through a Building For Fun tap when real signed macOS DMGs exist. See docs/desktop-distribution.md.

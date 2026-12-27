@@ -1,0 +1,78 @@
+# Forge Desktop — development preview
+
+Forge Desktop is a separate Tauri 2 app using the system webview, a small Rust
+process bridge, and the existing Forge headless CLI. No Electron, browser
+extension, local HTTP server, or second agent. The CLI npm distribution and
+current package version remain unchanged.
+
+## Run from source
+
+Install Node 22+, Rust (the stable toolchain), and the platform dependencies
+from [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+- **macOS (Intel and Apple Silicon):** Xcode Command Line Tools (xcode-select --install).
+- **Windows:** Visual Studio C++ Build Tools (Desktop development with C++)
+  and Microsoft Edge WebView2. Use the MSVC Rust toolchain.
+- **Linux:** WebKitGTK 4.1 and native build dependencies for your distribution,
+  as listed in the Tauri prerequisites.
+
+From the Forge repository root:
+
+```sh
+npm ci
+cd desktop
+npm install
+npm run dev
+```
+
+Run from a terminal with your existing Forge configuration and Node on PATH.
+The app uses the Node executable provided by npm when available. It launches
+the existing Forge source checkout; this is **not yet a standalone installer**.
+The desktop manifest is separate, and npm/Cargo lockfiles should be generated
+and committed after the first successful dependency resolution on a native
+development machine. No runtime dependencies were added to the CLI package.
+
+Choose a workspace, select General or Coding, optionally enter an existing
+model name, and ask a question. Leave the model blank to use Forge's configured
+default. The Context intelligence checkbox controls the four opt-in agent
+flags for that turn. No model download, endpoint override or account is
+performed by the desktop app. If Forge is configured with a hosted provider,
+the existing provider will still be used.
+
+The right-hand inspector presents actual streamed route, context character
+budget, selected source ranges, tool status, model calls, token usage and
+citation/checklist reports. References are checked structurally; they are
+not a guarantee that every factual claim is correct.
+
+## Boundaries
+
+- Native folder picker; one active turn. No raw command, arbitrary executable,
+  workspace path or session ID is accepted from the renderer.
+- Only read_file, list_files, glob_files and search_files are offered to
+  the model. No auto-approval, shell or write tools are exposed. Forge's
+  existing configuration, trust, hooks, MCP startup, permissions and provider
+  behavior still apply. **This is not an OS-level read-only sandbox.**
+  Choose trusted workspaces and review any existing hooks or MCP settings.
+- Prompt enters the CLI via stdin, not flags. UI displays output as text, never
+  HTML. The local webview uses a narrow IPC surface and no shell/fs permissions.
+- Chats are in-window, with session resume delegated to Forge for the same
+  workspace/profile. History browsing across app restarts comes later; Forge's
+  normal session persistence remains in effect. Switching folders resets the
+  visible conversations; it does not delete saved Forge sessions.
+- Stop terminates the active process tree on Unix and attempts tree termination
+  on Windows. Interrupted turns may not be saved. No concurrent agents yet.
+- This preview does not bundle a Node runtime, sign installers, handle updates
+  or automatically start Ollama. Platform build/tests remain required.
+
+## Checks
+
+```sh
+npm run check
+cargo test --manifest-path src-tauri/Cargo.toml
+npm run tauri -- build --no-bundle
+```
+
+The separate Forge Desktop CI workflow compiles and tests the native bridge on macOS, Windows and Linux for desktop changes; it does not run during CLI package releases. Initial lockfiles and launch validation remain pending.
+
+See [desktop distribution roadmap](../docs/desktop-distribution.md) for
+macOS, Windows, Linux and Homebrew release plans.

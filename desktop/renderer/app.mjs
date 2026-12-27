@@ -1,0 +1,152 @@
+import {newTurn,applyEvent} from "./state.mjs";
+const $=id=>document.getElementById(id);
+const api=window.__TAURI__;
+let workspace=null, chats=[], activeId=null, runningId=null, counter=0;
+let renderQueued=false;
+const createChat=()=>{
+  const chat={id:"chat-"+Date.now()+"-"+(++counter),title:"New conversation",profile:$("profile").value,messages:[],turn:newTurn()};
+  chats.unshift(chat);activeId=chat.id;return chat;
+};
+const active=()=>chats.find(c=>c.id===activeId);
+const busy=()=>runningId!==null;
+const text=(id,value)=>{$(id).textContent=value??"—"};
+const num=value=>typeof value==="number"&&Number.isFinite(value)?value.toLocaleString():"—";
+const node=(tag,className,content)=>{const e=document.createElement(tag);if(className)e.className=className;if(content!==undefined)e.textContent=String(content);return e};
+const setNote=(message)=>{active().turn.status=message;scheduleRender()};
+const shortcuts=[
+  ["Explore this folder","Summarize the notes in this directory","Understand what is in your workspace."],
+  ["Ask about a project","What is this project about?","Find and explain relevant documentation."],
+  ["Find a reference","Search this repository for an identifier and explain what you find.","Locate files and exact matches."],
+  ["Review the roadmap","What are the next priorities in this project?","Turn documentation into next steps."],
+];
+function renderWelcome(){
+  const section=node("div","welcome");
+  section.append(node("div","hero-mark","F"),node("h1","","What are we working on?"),
+    node("p","",workspace?"Ask a question about your files. Forge can inspect your workspace, find relevant evidence and explain what it finds.":"Open a workspace to start a conversation with Forge."));
+  const cards=node("div","suggestions");
+  for(const [label,prompt,description] of shortcuts){
+    const button=node("button","suggestion");button.type="button";
+    button.append(node("strong","",label),node("small","",description));
+    button.disabled=busy();button.addEventListener("click",()=>{$("prompt").value=prompt;$("prompt").focus()});
+    cards.append(button);
+  }
+  section.append(cards);return section;
+}
+function renderMessages(){
+  const chat=active(), area=$("conversation");
+  const nearBottom=area.scrollHeight-area.clientHeight-area.scrollTop<100;
+  if(!chat.messages.length)area.replaceChildren(renderWelcome());
+  else{
+    const list=document.createDocumentFragment();
+    for(const message of chat.messages){
+      const article=node("article","message "+message.role+(message.turn?.error?" error":""));
+      article.append(node("div","message-label",message.role==="user"?"You":"Forge"),
+        node("div","message-body",message.turn?(message.turn.answer||"Working…"):message.text));
+      list.append(article);
+    }
+    area.replaceChildren(list);
+  }
+  area.setAttribute("aria-busy",String(runningId===activeId));
+  if(nearBottom||busy())area.scrollTop=area.scrollHeight;
+}
+function renderSidebar(){
+  const list=$("chat-list");list.replaceChildren();
+  for(const chat of chats){
+    const b=node("button","chat-item"+(chat.id===activeId?" active":""),chat.title);
+    b.type="button";b.title=chat.title;b.disabled=busy()&&chat.id!==activeId;
+    b.addEventListener("click",()=>{if(busy())return;activeId=chat.id;$("profile").value=chat.profile;render()});
+    list.append(b);
+  }
+  text("folder-name",workspace?workspace.split(/[\\/]/).filter(Boolean).at(-1)||workspace:"Open a folder");
+  text("folder-path",workspace||"Choose files to work with");
+  $("choose-folder").title=workspace||"Choose workspace";
+  text("chat-title",active().title);text("chat-subtitle",workspace||"No workspace selected");
+}
+function renderInspector(){
+  const t=active().turn, stats=t.trace?.stats;
+  text("route",t.route||"—");text("calls",t.calls||"—");
+  text("elapsed",t.elapsed===null?"—":(t.elapsed/1000).toFixed(1)+"s");text("active-model",t.model||"—");
+  const used=stats?.estimatedContextChars,limit=stats?.contextBudgetChars;
+  text("context-used",typeof used==="number"?num(used)+" chars":"—");
+  text("context-limit",typeof limit==="number"?num(limit)+" budget":"—");
+  $("context-bar").style.width=typeof used==="number"&&limit>0?Math.min(100,used/limit*100)+"%":"0%";
+  text("prompt-tokens",num(t.usage?.promptTokens));text("completion-tokens",num(t.usage?.completionTokens));
+  const sources=$("sources");sources.replaceChildren();text("source-count",t.sources.length);
+  if(!t.sources.length)sources.append(node("p","empty-detail","No selected source excerpts for this turn."));
+  for(const source of t.sources){
+    const row=node("div","detail",source.path);
+    const ranges=source.ranges.map(r=>"L"+r.startLine+"–"+r.endLine).join(", ");
+    row.append(node("small","", [source.representation,ranges,source.truncated?"Partial evidence":""].filter(Boolean).join(" · ")));
+    sources.append(row);
+  }
+  const tools=$("tools");tools.replaceChildren();text("tool-count",t.tools.length);
+  if(!t.tools.length)tools.append(node("p","empty-detail","No tools called yet."));
+  for(const tool of t.tools){
+    const row=node("div","detail",tool.name);
+    row.append(node("small",tool.status==="success"?"success":tool.status==="running"?"":"failure",tool.status));
+    tools.append(row);
+  }
+  const v=$("verification");v.replaceChildren();
+  if(t.verification){
+    const {kind,value}=t.verification;
+    v.append(node("div","detail",value?.status||"Report"));
+    if(kind==="citations")v.append(node("p","empty-detail",num(value?.validCitations)+" valid · "+num(value?.invalidCitations)+" invalid references. Reference checks do not prove factual correctness."));
+    else v.append(node("p","empty-detail","Checklist reference coverage; not semantic proof."));
+  }else v.append(node("p","empty-detail","No citation or checklist report yet."));
+  $("inspector-dot").classList.toggle("active",busy());
+}
+function renderControls(){
+  const chat=active();
+  for(const id of ["new-chat","choose-folder","model","intelligence"])$(id).disabled=busy()||!api;
+  $("profile").disabled=busy()||chat.messages.length>0||!api;
+  $("send").disabled=busy()||!workspace||!api;
+  $("stop").hidden=!busy();
+  $("prompt").disabled=busy()||!api;
+  text("run-status",api?(chat.turn.status||(workspace?"":"Choose a folder to begin.")):"Run this preview using npm run dev in desktop.");
+}
+function render(){renderSidebar();renderMessages();renderInspector();renderControls()}
+function scheduleRender(){if(!renderQueued){renderQueued=true;requestAnimationFrame(()=>{renderQueued=false;render()})}}
+createChat();render();
+$("new-chat").addEventListener("click",()=>{if(busy())return;createChat();$("prompt").value="";render();$("prompt").focus()});
+$("profile").addEventListener("change",()=>{if(!active().messages.length)active().profile=$("profile").value});
+$("choose-folder").addEventListener("click",async()=>{
+  if(!api||busy())return;
+  $("choose-folder").disabled=true;
+  try{
+    const chosen=await api.core.invoke("choose_workspace");
+    if(chosen&&chosen!==workspace){workspace=chosen;chats=[];createChat();$("prompt").value=""}
+  }catch(error){setNote(String(error))}
+  render();
+});
+$("toggle-inspector").addEventListener("click",()=>{
+  const hidden=document.querySelector(".shell").classList.toggle("inspector-hidden");
+  $("toggle-inspector").setAttribute("aria-pressed",String(!hidden));
+});
+$("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();$("composer").requestSubmit()}});
+$("composer").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const prompt=$("prompt").value.trim();
+  if(!prompt||!api||!workspace||busy())return;
+  const chat=active();chat.turn=newTurn();chat.turn.status="Starting Forge…";
+  if(!chat.messages.length)chat.title=prompt.replace(/\s+/g," ").slice(0,60);
+  chat.messages.push({role:"user",text:prompt},{role:"assistant",turn:chat.turn});
+  runningId=chat.id;$("prompt").value="";render();
+  try{
+    await api.core.invoke("run_turn",{request:{chatId:chat.id,prompt,profile:chat.profile,model:$("model").value.trim(),intelligent:$("intelligence").checked}});
+  }catch(error){chat.turn.error=true;chat.turn.answer=String(error);chat.turn.status="Could not start Forge.";runningId=null;render()}
+});
+$("stop").addEventListener("click",async()=>{if(!busy())return;try{await api.core.invoke("stop_turn");setNote("Stopping Forge…")}catch(error){setNote(String(error))}});
+if(api){
+  // Do not allow sending until the event listener is attached.
+  $("send").disabled=true;
+  try{
+    await api.event.listen("forge-event",({payload})=>{
+      const chat=chats.find(c=>c.id===payload?.chatId);
+      if(!chat||runningId!==chat.id)return;
+      applyEvent(chat.turn,payload.record);
+      if(payload.record.type==="desktop.exit"){runningId=null;render();$("prompt").focus()}
+      else scheduleRender();
+    });
+    render();
+  }catch(error){setNote("Unable to subscribe to Forge events: "+String(error));$("send").disabled=true}
+}
