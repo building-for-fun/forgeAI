@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { evaluateRetrieval } from "./retrieval";
-import { holdoutCases, holdoutDocuments } from "./retrieval-holdout-fixtures";
+import { holdoutCases, holdoutDocuments, type HoldoutCase } from "./retrieval-holdout-fixtures";
 import { semanticFromEnv, type SemanticOptions } from "../session/semantic";
 import { discoveryOptionsFromEnv, type DiscoveryOptions } from "../session/query-decomposition";
 
@@ -9,10 +9,15 @@ import { discoveryOptionsFromEnv, type DiscoveryOptions } from "../session/query
  * Recall alone does not penalize irrelevant selected sources. Add source
  * precision, a stricter pass criterion, and disaggregated negative outcomes. */
 export async function evaluateHoldout(semantic?: SemanticOptions, options?: DiscoveryOptions) {
+  return evaluateSuite(holdoutCases,holdoutDocuments,semantic,options);
+}
+
+export async function evaluateSuite(fixtures:readonly HoldoutCase[],documents:Readonly<Record<string,string>>,
+  semantic?:SemanticOptions, options?:DiscoveryOptions) {
   // Independent evaluation must not read or write the persistent project cache.
-  const report = await evaluateRetrieval(holdoutCases,holdoutDocuments,semantic ? {...semantic,openCache:undefined} : undefined,options);
+  const report = await evaluateRetrieval(fixtures,documents,semantic ? {...semantic,openCache:undefined} : undefined,options);
   const cases = report.results.map((r,i) => {
-    const category = holdoutCases[i].category;
+    const category = fixtures[i].category;
     const extras = r.selected.filter(path => !r.expectedPaths.includes(path));
     const sourcePrecision = r.expectedPaths.length ?
       (r.selected.length ? (r.selected.length-extras.length)/r.selected.length : 0) : null;
@@ -59,4 +64,5 @@ if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)
     console.log("Separate synthetic corpus, no default changes or persistent cache.");
   }
 }
+
 

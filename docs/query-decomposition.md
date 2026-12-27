@@ -287,3 +287,6 @@ scores may differ. Anchor matching does not establish entailment and can admit
 irrelevant chunks with a shared anchor; the negative cases and a fresh corpus
 must be evaluated before changing defaults. No chat model calls or persistent
 cache are used by this benchmark.
+
+
+The subsequent user-reported live Nomic run at 0.40 confirmed 19/22 strict passes, 80% passage recall, zero false-positive queries, 100% negative abstention, and no embedding failures. See [post-freeze validation](retrieval-validation.md) for the next separate corpus.
