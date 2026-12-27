@@ -1,6 +1,6 @@
 import type { LexicalIndex, IndexedChunk } from "./lexical-index";
 import type { OpenEmbeddingIndex } from "./embedding-index";
-import { retrievalConcepts, hasConceptSupport, MIN_QUERY_CONCEPTS } from "./retrieval-concepts";
+import { retrievalConcepts, recoveryConcepts, hasConceptSupport, MIN_QUERY_CONCEPTS } from "./retrieval-concepts";
 import { cosine, unitVectors, SEMANTIC_BATCH, SEMANTIC_MAX_CHUNKS, type SemanticOptions, type SemanticTrace, type SemanticCandidate } from "./semantic";
 
 /** Lightweight local ranking of already-authorized, redacted source text. */
@@ -21,7 +21,7 @@ type Chunk = { text: string; searchText: string; heading: string; startLine: num
 const MAX_SCAN_CHARS = 500_000;
 const STOP = new Set("a an the of in on at to for with and or but is are was were be been being do does did how what where when why who which can could would should will about from by this that these those me please explain tell answer using according say says".split(" "));
 
-function terms(text: string): string[] {
+export function terms(text: string): string[] {
   return (text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
     .filter(word => word.length > 1 && !STOP.has(word));
 }
@@ -164,8 +164,8 @@ function prepareSource(text: string, queryTerms: readonly string[], budget: numb
   return { trace, documents };
 }
 
-export type RankedEvidence = { message?: string; trace: RelevanceTrace };
-function selectExcerpts(ranked: ScoredChunk[], trace: RelevanceTrace, budget: number): RankedEvidence {
+export type RankedEvidence = { message?: string; trace: RelevanceTrace; passages?: readonly string[] };
+function selectExcerpts(ranked: ScoredChunk[], trace: RelevanceTrace, budget: number, capturePassages = false): RankedEvidence {
   if (!trace.queryTermCount) return { trace: { ...trace, fallback: "no-query-terms" } };
   trace.matchedChunks = ranked.length;
   if (!ranked.length) return { trace: { ...trace, fallback: trace.method === "cosine-fallback-v1" ? "no-semantic-match" : "no-lexical-match" } };
@@ -195,7 +195,7 @@ function selectExcerpts(ranked: ScoredChunk[], trace: RelevanceTrace, budget: nu
     startLine: doc.chunk.startLine, endLine: doc.chunk.endLine,
     score: Math.round(doc.score * 1000) / 1000, matchedTerms: doc.matchedTerms,
   }));
-  return { message: header + selected.map(render).join("\n\n"), trace };
+  return { message: header + selected.map(render).join("\n\n"), trace, ...(capturePassages ? { passages: selected.map(doc => doc.chunk.searchText) } : {}) };
 }
 
 function queryKeys(query: string, index?: LexicalIndex): string[] {
@@ -213,7 +213,7 @@ export function rankSourceEvidence(text: string, query: string, maxChars: number
  * shared document frequency refers to chunks, not file count; no cached
  * source text, outside files or previous candidate sets contribute.
  */
-export function rankCorpusEvidence(texts: readonly string[], query: string, maxChars: number, index?: LexicalIndex): {
+export function rankCorpusEvidence(texts: readonly string[], query: string, maxChars: number, index?: LexicalIndex, capturePassages = false): {
   results: RankedEvidence[];
   ranking: { method: "bm25-corpus-v1"; documents: number; chunks: number; matchedChunks: number };
 } {
@@ -222,7 +222,7 @@ export function rankCorpusEvidence(texts: readonly string[], query: string, maxC
   const sources = texts.map(text => prepareSource(text, keys, budget, index, "bm25-corpus-v1"));
   const all = sources.flatMap(source => source.documents);
   const stats = corpusStatistics(all, keys);
-  const results = sources.map(source => selectExcerpts(scoreChunks(source.documents, keys, stats), source.trace, budget));
+  const results = sources.map(source => selectExcerpts(scoreChunks(source.documents, keys, stats), source.trace, budget, capturePassages));
   return { results, ranking: {
     method: "bm25-corpus-v1", documents: texts.length, chunks: all.length,
     matchedChunks: results.reduce((sum, result) => sum + result.trace.matchedChunks, 0),
@@ -234,7 +234,7 @@ export function rankCorpusEvidence(texts: readonly string[], query: string, maxC
  * and retain original authorized source lines. Round-robin sampling gives
  * each scanned document a share of the bounded embedding work. */
 export async function rankSemanticEvidence(
-  texts: readonly string[], query: string, maxChars: number, options: SemanticOptions
+  texts: readonly string[], query: string, maxChars: number, options: SemanticOptions, capturePassages = false
 ): Promise<{ results: RankedEvidence[]; trace: SemanticTrace }> {
   const budget = Math.max(0, Math.floor(maxChars));
   const queryTerms = queryKeys(query);
@@ -250,10 +250,19 @@ export async function rankSemanticEvidence(
     return { chunks, relevance, scored: [] as ScoredChunk[] };
   });
   const concepts = options.grounding ? retrievalConcepts(query) : [];
+  // One concept alone is insufficient. For weak lexical hits only, allow
+  // an experimental second independent signal: a non-concept literal anchor.
+  const recovery = options.grounding && options.anchorRecovery && concepts.length < MIN_QUERY_CONCEPTS;
+  const recoveryRequired = recovery ? recoveryConcepts(query) : [];
+  const genericAnchors = new Set("must need needs needed require requires required someone anyone give given get gets use uses used using make makes made take takes provide provides provided please".split(" "));
+  const anchors = recoveryRequired.length === 1 ? queryTerms.filter(term =>
+    term.length >= 4 && !genericAnchors.has(term) && !recoveryConcepts(term).length) : [];
   if (options.grounding) trace.grounding = {
     method: "concept-support-v1", status: concepts.length < MIN_QUERY_CONCEPTS ? "insufficient-query-concepts" : "no-supported-chunks",
     requiredConcepts: concepts, eligibleChunks: 0, rejectedChunks: 0,
+    ...(recovery ? { recovery:{method:"single-concept-anchor-v1",requiredConcepts:recoveryRequired,queryAnchors:anchors.length,eligibleChunks:0} } : {}),
   };
+  const cap = Math.max(1, Math.min(SEMANTIC_MAX_CHUNKS, Math.floor(options.maxChunks ?? SEMANTIC_MAX_CHUNKS)));
   let eligibleChunks = 0;
   const candidates: { document: number; index: number; chunk: Chunk; input: string }[] = [];
   for (let index = 0; documents.some(doc => index < doc.chunks.length); index++) {
@@ -263,13 +272,18 @@ export async function rankSemanticEvidence(
       trace.candidateChunks++;
       // Support must come from the same masked chunk, not an unrelated heading
       // or another passage in the same file. Do not send unsupported chunks.
-      if (trace.grounding && !hasConceptSupport(concepts, chunk.searchText)) {
+      const standardSupport = !trace.grounding || hasConceptSupport(concepts, chunk.searchText);
+      const recovered = !standardSupport && anchors.length > 0 &&
+        recoveryRequired.every(concept=>recoveryConcepts(chunk.searchText).includes(concept)) &&
+        anchors.some(anchor=>terms(chunk.searchText).includes(anchor));
+      if (recovered && trace.grounding?.recovery) trace.grounding.recovery.eligibleChunks++;
+      if (trace.grounding && !standardSupport && !recovered) {
         trace.grounding.rejectedChunks++;
         continue;
       }
       eligibleChunks++;
       if (trace.grounding) trace.grounding.eligibleChunks++;
-      if (candidates.length < SEMANTIC_MAX_CHUNKS) candidates.push({ document, index, chunk,
+      if (candidates.length < cap) candidates.push({ document, index, chunk,
         input: (maskPromptExamples(chunk.heading).text + "\n" + chunk.searchText).trim() });
     }
   }
@@ -336,9 +350,10 @@ export async function rankSemanticEvidence(
   scores.sort((a,b) => b.score-a.score || a.documentIndex-b.documentIndex || a.startLine-b.startLine);
   trace.topCandidates = scores.slice(0, 5).map(candidate => ({ ...candidate, score: Math.round(candidate.score * 1e6) / 1e6 }));
   trace.bestScore = trace.topCandidates[0]?.score;
-  const results = documents.map(doc => selectExcerpts(doc.scored.sort((a,b) => b.score-a.score || a.index-b.index), doc.relevance, budget));
+  const results = documents.map(doc => selectExcerpts(doc.scored.sort((a,b) => b.score-a.score || a.index-b.index), doc.relevance, budget, capturePassages));
   trace.status = results.some(result => result.message !== undefined) ? "matched" : "no-match";
   return { results, trace };
 }
+
 
 

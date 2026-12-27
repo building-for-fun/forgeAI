@@ -57,7 +57,8 @@
     "prepublishOnly": "npm run check",
     "eval:retrieval": "tsx src/eval/retrieval.ts",
     "eval:retrieval:calibrate": "tsx src/eval/retrieval-calibration.ts",
-    "eval:retrieval:holdout": "tsx src/eval/retrieval-holdout.ts"
+    "eval:retrieval:holdout": "tsx src/eval/retrieval-holdout.ts",
+    "eval:retrieval:validation": "tsx src/eval/retrieval-validation.ts"
   },
   "keywords": [
     "ai",

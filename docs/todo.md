@@ -17,6 +17,10 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [ ] Verify loop for plain JS (no tsconfig): catch ReferenceError/missing imports (e.g. `extract-constant` failures) with a syntax/lint check
 - [ ] Repo map: tree-sitter parsing, Python/Go import edges, personalize ranking to files mentioned in the prompt
 
+- [x] Experimental adaptive retrieval: decomposition, guarded fusion, evidence coverage trace and guarded recovery; frozen synthetic validation documented in `docs/retrieval-validation.md` (all opt-in).
+- [ ] Evaluate end-to-end answer quality and citation support on representative real-project tasks, including unsupported claims, ambiguous questions, and permission denial; report retrieval vs generation failures, latency and resource use.
+- [ ] Improve evidence sufficiency beyond concept/anchor overlap and cosine similarity; validate against another frozen corpus before considering default promotion. Keep the inspected gallery corpus as a regression suite. Do not tune its score and report it as unseen validation.
+
 ## P2 — Headless / SDK / CI
 
 - [x] `forge -p` with `--output-format text|json|stream-json`, `--yes`, `--plan`, `--allowed-tools`, `--model` (`docs/headless.md`)

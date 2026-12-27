@@ -6,6 +6,67 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 ## [Unreleased]
 
+### Added
+
+- **Fresh post-freeze retrieval validation.** `npm run eval:retrieval:validation` compares lexical, adaptive, guarded fusion and guarded recovery on a new 25-case synthetic gallery workspace, including six hard negatives, two unrelated queries and a denied read. No retriever settings, thresholds or default behavior changed. The offline lexical baseline is 14/25 strict passes with five false-positive queries; the user-reported live Nomic validation at 0.40 found adaptive, fusion and recovery each at 15/25 strict passes. Recovery regained three answerable cases versus fusion but introduced three false positives; passage recall was 59.375% versus 43.75% for fusion and 87.5% for adaptive. Defaults remain unchanged; no corpus-specific retuning. See [retrieval validation](docs/retrieval-validation.md).
+
+- **Experimental evidence recovery.** Opt in with `FORGE_EVIDENCE_RECOVERY=1` alongside grounded semantic retrieval and guarded fusion. Weak lexical hits with one recognized concept and an independent literal anchor in the same masked passage may enter the existing embedding gate; temporal vocabulary is scoped to this recovery route. Coordinated shared requirements can be split when decomposition is enabled. The cosine cutoff, scan and embedding budgets, permission checks and defaults remain unchanged. In mock-vector regression, guarded fusion improved from 16/22 to 19/22 strict passes with zero false-positive queries; user-reported live Nomic scores confirmed the 19/22 result at 0.40 (no false positives, 80% passage recall, 100% negative abstention, zero embedding failures, four embedded chunks). Fresh-corpus validation did not reproduce the improvement in strict pass count; see the validation results above. The fusion benchmark compares all three modes when recovery is enabled.
+
+- **Opt-in evidence coverage diagnostics.** `FORGE_EVIDENCE_ASSESSMENT=1` compares lexical candidates and selected excerpts, per query or facet, exposing exact-term gaps, concept coverage and best-passage versus union coverage. It makes no retrieval or synthesis decisions and performs no extra reads, embedding or chat calls. See [adaptive retrieval](docs/query-decomposition.md). The reported Nomic 0.40 guarded-fusion comparison removed all three false positives (negative abstention 50% → 100%) but lost three valid matches (passage recall 80% → 66.7%); both modes passed 16/22. Fusion remains opt-in.
+
+- **Experimental guarded source-level rank fusion.** With
+  `FORGE_RETRIEVAL_FUSION=1` plus grounded semantic retrieval, weak multi-term
+  lexical matches receive a bounded semantic pass; only accepted semantic
+  sources are reranked using both ranks (RRF k=60). Weak unsupported evidence
+  is withheld, which may increase false negatives. Strong lexical matches,
+  permissions, scan limits, excerpt budgets and defaults are unchanged.
+  Compare both modes using `node --import tsx src/eval/retrieval-fusion.ts`.
+  Eight targeted offline tests passed (including mock embeddings); live
+  fusion comparison reported below and in the adaptive retrieval documentation. The user-reported calibration at 0.25–0.40
+  passed 4/4 focused and 16/22 holdout cases with three holdout false positives;
+  0.45 remains the default. See [adaptive retrieval](docs/query-decomposition.md).
+
+- **Adaptive query decomposition (experimental).** Enable
+  `FORGE_QUERY_DECOMPOSITION=1` to independently rank two explicit facets of
+  a supported project-documentation question and assemble their evidence.
+  The same permission-checked candidate scan is reused; there are no extra
+  file reads or chat calls for decomposed questions. Embedding requests
+  occur only for eligible lexical misses when explicitly enabled.
+  The combined excerpt budget is bounded by one normal source budget.
+  Context traces expose each facet, selected source, line ranges, scores,
+  and missing evidence. Unsupported questions retain the existing route;
+  semantic fallback is applied independently on missing facets when enabled.
+  See [query decomposition](docs/query-decomposition.md).
+- **Adaptive retrieval evaluation.** The unchanged 22-case synthetic
+  holdout compares lexical and opt-in adaptive retrieval. Offline,
+  decomposition alone improved strict passes from 13 to 14 and multi-source
+  passes from 2/3 to 3/3; false positives remained 3 and denied reads remained
+  blocked. These are retrieval-only fixture results, not answer-quality or
+  live-model measurements.
+- **Bounded per-facet semantic fallback.** With both
+  `FORGE_QUERY_DECOMPOSITION=1` and `FORGE_SEMANTIC=1`, a lexical miss on
+  one facet no longer prevents that facet from using local embeddings just
+  because another facet has lexical evidence. The two facets share one
+  configured embedding timeout and a 64-document-chunk cap; the existing
+  grounding and cache options remain available. Traces identify the
+  retrieval method and semantic outcome per facet. Focused offline mock
+  tests confirm mixed lexical/semantic selection, two misses, cap enforcement,
+  same-file merging and failure handling. Frozen holdout metrics are unchanged
+  in lexical-only mode; a local Nomic run now reports 16/22 strict holdout passes (15/22 in
+  the earlier grounded-semantic-only run), with 3/3 multi-source passes and
+  3 false-positive queries unchanged. The focused corpus remains 2/4 passed,
+  but passage recall improved from 25% to 50%; the mutation/journal facet still
+  returned no-match. See the documented run for settings and limitations.
+  The separate focused benchmark
+  (`node --import tsx src/eval/retrieval-adaptive.ts`, with semantic settings
+  enabled) exercises mixed and two-miss facets without changing the holdout.
+  Its text output now exposes per-facet similarity, cutoff, candidate counts
+  and top source to help distinguish threshold and excerpt-budget misses.
+  The observed ledger score (0.400286) was below the 0.45 cutoff despite
+  correct concept grounding. Added a bounded, non-persistent adaptive
+  cutoff sweep over both focused and holdout corpora; the default is unchanged.
+
+
 ### Documentation
 
 - Slimmed the project README into a quick-start landing page and introduced

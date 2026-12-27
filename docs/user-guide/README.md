@@ -24,6 +24,7 @@ on GitHub or in a checkout without running a documentation server.
 ## Context and retrieval
 
 - [Retrieval evaluation](../retrieval-evaluation.md) — lexical evidence ranking, metrics and reproducible fixture benchmarks.
+- [Query decomposition and adaptive retrieval](../query-decomposition.md) — multi-facet retrieval, bounded fallback and traces.
 - [Experimental semantic retrieval](../semantic-retrieval.md) — local embeddings, semantic fallback, grounding, cache and calibration.
 - [Retrieval holdout](../retrieval-holdout.md) — separate evaluation corpus, baseline and known retrieval limitations.
 - [Context tracing](usage.md#context-diagnostics) — inspecting retrieved evidence in real Forge sessions.
