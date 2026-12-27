@@ -42,6 +42,7 @@ import { discoveryOptionsFromEnv } from "./query-decomposition";
 import { gatherDirectorySummary } from "./directory-summary";
 import { routeIntent, type TurnIntent } from "./intent";
 import { planDirectTask } from "./task-plan";
+import { canonicalReadArgs, ReadRecovery, type ReadOutcome } from "./tool-recovery";
 import { redact } from "../security/redact";
 import { graphAvailable } from "../graph";
 import { repoMapWorthwhile } from "../repomap";
@@ -140,9 +141,10 @@ function detectLoop(
   name: string,
   rawArgs: string,
   seen: Set<string>,
-  fileReads: Map<string, number>
+  fileReads: Map<string, number>,
+  normalizeRead = false
 ): string | null {
-  const key = `${name}:${rawArgs}`;
+  const key = `${name}:${normalizeRead ? canonicalReadArgs(name, rawArgs) : rawArgs}`;
 
   if (seen.has(key)) {
     return (
@@ -550,6 +552,9 @@ export class AgentSession {
       images.length === 0 ? routeIntent(prompt) : { kind: "agent" };
     const bounded = intent.kind !== "agent";
     const route = directPlan?.kind ?? intent.kind;
+    const recovery = process.env.FORGE_TOOL_RECOVERY === "1" &&
+      this.getProfile() === "general" && mode === "build" && route === "agent" &&
+      images.length === 0 && !this.plan ? new ReadRecovery() : undefined;
     if (directPlan) tools = [];
     const auditCitations = process.env.FORGE_CITATION_VERIFY === "1" &&
       (intent.kind === "project-question" || (intent.kind === "source-analysis" && intent.focus === "question"));
@@ -699,13 +704,16 @@ export class AgentSession {
           : maxIterations - 1;
 
       const wrapUp = iteration >= Math.max(1, wrapUpAt) || iteration === maxIterations - 1;
-      let iterationTools = wrapUp ? [] : tools;
-      let forceFinal = wrapUp || bounded || !!directPlan;
+      const recoveryFinal = recovery?.shouldFinalize() === true && !wrapUp;
+      let iterationTools = wrapUp || recoveryFinal ? [] : tools;
+      let forceFinal = wrapUp || bounded || !!directPlan || recoveryFinal;
 
       const finalPrompt = (): Message => ({
         role: "user",
         content:
-          directPlan
+          recoveryFinal
+            ? "The last two read-tool batches made no progress. Stop investigating and answer from evidence already gathered. Explicitly report what remains unresolved; do not claim unverified work succeeded."
+            : directPlan
             ? "Answer the original request directly, following its requested output format. No tools are available. If the task requires unavailable external or local evidence, acknowledge that limitation; do not pretend to have inspected it."
             : bounded
             ? "Answer the original read-only request from the selected evidence. Be explicit about any missing evidence."
@@ -746,7 +754,7 @@ export class AgentSession {
       this.lastContext = context.stats;
       this.emit({
         type: "context.selected",
-        trace: { ...traceContext(iteration + 1, false, context.stats, context.activeMessages, iterationTools, turn, route, discovery), ...(directPlan ? { taskPlan: directPlan } : {}) },
+        trace: { ...traceContext(iteration + 1, false, context.stats, context.activeMessages, iterationTools, turn, route, discovery), ...(directPlan ? { taskPlan: directPlan } : {}), ...(recovery ? { toolRecovery: recovery.snapshot(recoveryFinal) } : {}) },
       });
 
       this.emit({
@@ -813,7 +821,7 @@ export class AgentSession {
             this.lastContext = context.stats;
             this.emit({
               type: "context.selected",
-              trace: { ...traceContext(iteration + 1, true, context.stats, context.activeMessages, iterationTools, turn, route, discovery), ...(directPlan ? { taskPlan: directPlan } : {}) },
+              trace: { ...traceContext(iteration + 1, true, context.stats, context.activeMessages, iterationTools, turn, route, discovery), ...(directPlan ? { taskPlan: directPlan } : {}), ...(recovery ? { toolRecovery: recovery.snapshot(recoveryFinal) } : {}) },
             });
             stream = await request(images.length > 0);
           } else {
@@ -1027,6 +1035,7 @@ export class AgentSession {
       turn.push(assistantMessage);
 
       let rejectedResult: string | null = null;
+      const recoveryBatch: ReadOutcome[] = [];
 
       // Leading read-only calls cannot affect each other, so start them
       // together. Results are still consumed in order below; the first
@@ -1054,7 +1063,8 @@ export class AgentSession {
           call.function.name,
           call.function.arguments,
           seenCalls,
-          fileReads
+          fileReads,
+          !!recovery
         );
 
         prefetched.set(index, {
@@ -1108,7 +1118,8 @@ export class AgentSession {
               name,
               call.function.arguments,
               seenCalls,
-              fileReads
+              fileReads,
+              !!recovery
             );
 
         // Defense in depth: do not execute a tool
@@ -1133,6 +1144,8 @@ export class AgentSession {
           name,
           status: result.status,
         });
+
+        if (recovery) recoveryBatch.push({name,status:result.status,message:result.message,loopBlocked:!!loopMessage});
 
         if (EDIT_TOOLS.has(name) && result.status === "success") {
           editedSinceVerify = true;
@@ -1167,6 +1180,8 @@ export class AgentSession {
           rejectedResult = result.message;
         }
       }
+
+      recovery?.observe(recoveryBatch);
 
       if (rejectedResult !== null) {
         const answer =

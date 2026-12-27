@@ -8,7 +8,7 @@ type AgentOutput = {
   tools?: {name:string;status:string}[];
   usage?: {promptTokens?:number;completionTokens?:number};
   model_metrics?: {model?:string;metrics?:{outcome?:string}}[];
-  context_trace?: {route?:string}[];
+  context_trace?: {route?:string;toolRecovery?:import("../session/tool-recovery").ToolRecoveryTrace}[];
   verification?: {status?:string};
   citation_verification?: import("../session/citation-verification").CitationVerification;
 };
@@ -91,6 +91,7 @@ export function judgeGeneral(task:GeneralTask,out:AgentOutput,unchanged:boolean)
 
 export function agentMetrics(out:AgentOutput) {
   const finite=(n:unknown)=>typeof n==="number"&&Number.isFinite(n)&&n>=0?n:null;
+  const toolRecovery = out.context_trace?.filter(t=>t.toolRecovery).at(-1)?.toolRecovery;
   return {
     modelCalls:Array.isArray(out.model_metrics)?out.model_metrics.length:null,
     promptTokens:finite(out.usage?.promptTokens),completionTokens:finite(out.usage?.completionTokens),
@@ -99,5 +100,6 @@ export function agentMetrics(out:AgentOutput) {
     failedTools:Array.isArray(out.tools)?out.tools.filter(t=>t.status!=="success").length:null,
     truncated:out.truncated===true,
     ...(out.citation_verification ? { citationVerification: out.citation_verification } : {}),
+    ...(toolRecovery ? { toolRecovery } : {}),
   };
 }

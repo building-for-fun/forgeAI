@@ -26,7 +26,9 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [x] Opt-in direct-answer live regression 7/7; prompt tokens 903 → 417 for the direct-answer task, no extra model calls.
 - [x] Experimental selected-evidence citation audit for named-source and project questions; structural diagnostics, no semantic guarantee or automatic retry.
 - [x] First live citation audit: 7/7 task checks, two incomplete answerable citation reports and one abstention-only; accept numeric range syntax and add opt-in bounded discovery expansion for weak initial coverage.
-- [ ] Revalidate citation audit and discovery expansion live; extend evidence sufficiency and claim-level checks, broaden task planning and intelligent tool selection before changing defaults.
+- [x] Live revalidation: 7/7 task checks, both answerable citation audits checked, one abstention-only; real-project discovery expanded to 20 reads with four valid references.
+- [x] First opt-in read-tool recovery: canonical JSON repeat detection and two-stalled-batch early wrap-up, with mock-provider tests and trace.
+- [ ] Validate broader tool recovery and representative tasks; extend evidence sufficiency and claim-level checks before changing defaults.
 
 ## P2 — Headless / SDK / CI
 

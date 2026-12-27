@@ -192,8 +192,59 @@ FORGE_TASK_PLANNING=1 FORGE_CITATION_VERIFY=1 FORGE_DISCOVERY_EXPAND=1 \
 npm run eval -- --suite general --json
 ```
 
-Live revalidation pending; inspect both task outcomes and citation reports.
-Multiple-source comparison and claim-level entailment are follow-up work.
+### Live revalidation (maintainer report)
+
+With all three opt-in flags, the real-project question expanded from 8 to
+20 document reads (12 additional reads, all successful). The selected
+evidence was user-guide/usage.md and safety.md. Four factual bullets had
+four valid range references, zero invalid or uncited lines, one declared
+abstention and a normal provider stop. Prompt tokens increased from 2392 to
+2608 (+216), completion tokens from 198 to 255; elapsed time was 106.4s
+versus 69.2s in the previous run. The result is better sourced, not evidence
+of a speedup: most elapsed time was in model inference and timing varies.
+
+The seven frozen general tasks again passed 7/7. Both answerable audited
+tasks had `references-checked` (one valid reference each); unsupported
+detail had `abstention-only`; the other four tasks were outside audit
+scope. This is structural validation only; the cited lines may not fully
+support a bullet. For example, the answer said a sandbox is required by default and missing
+sandbox blocks operations; the cited safety.md lines 78–84 say hooks and
+stdio MCP are sandboxed by default, but fail when a sandbox is *required*
+and unavailable, with per-entry opt-outs. Valid ranges did not detect this
+conditional-scope error.
+
+## Phase 4: experimental read-tool recovery
+
+`FORGE_TOOL_RECOVERY=1` enables a conservative early-wrap-up policy for
+ordinary general build turns with no images or approved plan. After two
+consecutive model tool batches in which every call is a failed or empty
+built-in read (read_file, list_files, search_files, glob_files), withdraw
+model tools on the next iteration and ask for an honest final answer.
+A successful read, a non-read operation or rejection resets the streak;
+existing rejection handling and permission checks remain authoritative.
+Truncated empty search results do not count as empty.
+
+For these four read tools, normalize JSON key order and whitespace for
+the existing repeat guard only. The actual arguments sent to the registry
+do not change. No new retries, extra model calls, permission bypass,
+write optimizations or deadline changes. A failed or blocked call remains
+an error. This can end an exploratory task before another useful attempt;
+it is opt-in and never claims the task was completed.
+
+The context trace reports `toolRecovery` with stalled batch count, cumulative
+failed read outcomes (including loop blocks), empty searches, loop-blocked
+calls and whether the policy caused early wrap-up. The existing turn cap
+still applies. Bounded prefetch routes and direct answers do not use this
+policy. Run the deterministic fake-provider session test:
+
+```bash
+npm test -- tool-recovery
+```
+
+Then run a live exploratory prompt or the frozen suite as a regression
+check. The seven original cases alone do not exercise a stalled agent loop.
+Multiple-source comparison, claim-level entailment, broader tool recovery
+and representative live task validation remain follow-up work.
 
 ## Subsequent increments
 
