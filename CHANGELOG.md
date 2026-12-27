@@ -27,6 +27,13 @@ across documents, without a separate database service or an embedding model.
   priority breaks ties rather than overriding stronger content scores.
   The trace reports the ranking method and document/chunk counts.
 
+- **Offline retrieval evaluation.** Run `npm run eval:retrieval` (or append
+  `-- --json`) to score the production document-discovery path against a
+  frozen, labeled 13-case fixture corpus. Reports top-1 hit rate, recall@3,
+  reciprocal rank, passage coverage and abstention accuracy, with per-case
+  misses. No LLM, embeddings, network or SQLite service is required.
+  The offline test runner checks baseline regressions.
+
 ### Security and resilience
 
 - Candidates still pass permission-aware reads, redaction and byte limits on
@@ -56,6 +63,11 @@ Run twice with the same documents and context budget. Look for
 - Each query still reads bounded authorized candidates. The index caches
   derived lexical statistics, not full document content. Hashed lexical
   statistics can be vulnerable to dictionary guessing; hashing is not encryption.
+- The initial retrieval fixture baseline passed 12/13 cases, with 90.9%
+  top-1 hit rate, recall@3, MRR and passage recall on 11 answerable cases,
+  and correct abstention on both negative cases. The vocabulary-mismatch
+  case is a known lexical failure, not excluded from scoring. See
+  [retrieval evaluation](docs/retrieval-evaluation.md).
 - Semantic embeddings, vector and hybrid retrieval are not yet included.
   Model inference remains dependent on hardware and provider.
 

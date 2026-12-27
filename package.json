@@ -1,4 +1,3 @@
-
 {
   "name": "@building-for-fun/forge",
   "version": "0.3.0",
@@ -55,7 +54,8 @@
     "model:inspect": "ollama show --modelfile forge-fast",
     "install:global": "./install.sh",
     "pack:check": "npm pack --dry-run",
-    "prepublishOnly": "npm run check"
+    "prepublishOnly": "npm run check",
+    "eval:retrieval": "tsx src/eval/retrieval.ts"
   },
   "keywords": [
     "ai",
