@@ -47,6 +47,7 @@ export async function evaluateRetrieval(
       passed: expectedPaths.length ? missingPassages.length === 0 : abstentionCorrect,
       error: found.error ?? null,
       ...(found.trace.semantic ? { semantic: found.trace.semantic } : {}),
+      ...(found.trace.assessment ? { assessment: found.trace.assessment } : {}),
       ...(found.trace.fusion ? { fusion: found.trace.fusion } : {}),
       ...(found.trace.decomposition ? { decomposition: found.trace.decomposition } : {}),
     });

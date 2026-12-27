@@ -8,6 +8,8 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 ### Added
 
+- **Opt-in evidence coverage diagnostics.** `FORGE_EVIDENCE_ASSESSMENT=1` compares lexical candidates and selected excerpts, per query or facet, exposing exact-term gaps, concept coverage and best-passage versus union coverage. It makes no retrieval or synthesis decisions and performs no extra reads, embedding or chat calls. See [adaptive retrieval](docs/query-decomposition.md). The reported Nomic 0.40 guarded-fusion comparison removed all three false positives (negative abstention 50% → 100%) but lost three valid matches (passage recall 80% → 66.7%); both modes passed 16/22. Fusion remains opt-in.
+
 - **Experimental guarded source-level rank fusion.** With
   `FORGE_RETRIEVAL_FUSION=1` plus grounded semantic retrieval, weak multi-term
   lexical matches receive a bounded semantic pass; only accepted semantic
@@ -16,7 +18,7 @@ why it matters, how to try it, and the limitations that remain. Changes under
   permissions, scan limits, excerpt budgets and defaults are unchanged.
   Compare both modes using `node --import tsx src/eval/retrieval-fusion.ts`.
   Eight targeted offline tests passed (including mock embeddings); live
-  fusion validation pending. The user-reported calibration at 0.25–0.40
+  fusion comparison reported below and in the adaptive retrieval documentation. The user-reported calibration at 0.25–0.40
   passed 4/4 focused and 16/22 holdout cases with three holdout false positives;
   0.45 remains the default. See [adaptive retrieval](docs/query-decomposition.md).
 

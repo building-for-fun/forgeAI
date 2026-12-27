@@ -212,3 +212,34 @@ second. It shows strict passes, passage recall, false positives, denied cases,
 embedding failures and changed queries. Use `--json` for detailed traces.
 The inspected holdout is a regression corpus, not unseen validation; do not
 promote this routing heuristic or cutoff solely because it improves this suite.
+
+
+### Reported fusion comparison (Nomic, cutoff 0.40)
+
+| Mode | Strict passes | Passage recall | False positives | Negative abstention |
+|---|---:|---:|---:|---:|
+| Adaptive | 16/22 | 80% | 3 | 50% |
+| Guarded fusion | 16/22 | 66.7% | 0 | 100% |
+
+Fusion rejected the three hard negatives (Redis, audit encryption, cloud),
+but lost consent and parts of the approval and lifetime questions. Both
+modes blocked the denied read and had no embedding failures. This is a
+user-reported run on the already-inspected synthetic corpus, not a new
+validation set. Neither the cutoff nor fusion is promoted to a default.
+
+### Observational evidence assessment
+
+Set `FORGE_EVIDENCE_ASSESSMENT=1` and use `--trace-context` for project
+questions, or add that environment flag to the fusion benchmark above.
+The trace reports separate exact-term and vocabulary-concept coverage for
+lexical candidates (even when rejected by fusion) and selected passages,
+independently for each decomposed facet. It includes union coverage and the
+best individual passage per returned candidate. Missing-term labels derive
+from the redacted query, not source text; at most 16 labels of 64 characters
+are returned per coverage record. The assessment uses actual selected masked
+passages, excluding synthetic excerpt labels and masked CLI prompt examples.
+It makes no ranking, routing, or answerability decisions, adds no file reads
+or model calls, and is disabled by default. Coverage is neither a confidence
+score nor semantic validation; negation and relationships are not understood.
+The fusion benchmark prints coverage gaps for changed cases; use `--json`
+for the full comparison. A denied read never produces an assessment.
