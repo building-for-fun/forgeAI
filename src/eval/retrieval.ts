@@ -76,11 +76,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       passageRecall: result.passageRecall, passed: result.passed,
       ...(semantic ? { semantic: result.semantic?.status ?? "-", bestScore: result.semantic?.bestScore ?? null,
         topSource: result.semantic?.topCandidates?.[0]?.sourcePath ?? "-",
-        ...(semantic.grounding ? { grounded: result.semantic?.grounding?.eligibleChunks ?? null } : {}) } : {}),
+        ...(semantic.grounding ? { grounded: result.semantic?.grounding?.eligibleChunks ?? null } : {}),
+        ...(semantic.openCache ? { cacheHits: result.semantic?.cache?.hits ?? null, cacheMisses: result.semantic?.cache?.misses ?? null } : {}) } : {}),
     })));
     console.log(report.metrics);
     console.log(semantic ? "Fixture benchmark with local embedding fallback; no chat model calls." : "Fixture benchmark only; no model calls. Known misses are reported, not hidden.");
   }
 }
+
 
 

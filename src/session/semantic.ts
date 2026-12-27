@@ -1,5 +1,6 @@
 /** Opt-in embeddings from a trusted local Ollama server only.
- * No automatic model downloads, remote endpoints or persisted vectors. */
+ * No automatic model downloads or remote endpoints. Vector caching is opt-in. */
+import { openEmbeddingIndex, type OpenEmbeddingIndex } from "./embedding-index";
 export type EmbeddingRole = "query" | "document";
 export type SemanticOptions = {
   embed: (inputs: readonly string[], signal: AbortSignal, role: EmbeddingRole) => Promise<unknown>;
@@ -8,6 +9,7 @@ export type SemanticOptions = {
   signal?: AbortSignal;
   model?: string;
   grounding?: boolean;
+  openCache?: (signal: AbortSignal) => Promise<OpenEmbeddingIndex>;
 };
 export type SemanticCandidate = {
   documentIndex: number;
@@ -25,6 +27,7 @@ export type SemanticTrace = {
   capped: boolean;
   model?: string;
   bestScore?: number;
+  cache?: { mode: OpenEmbeddingIndex["mode"]; hits: number; misses: number; stored: number; notStored: number };
   topCandidates?: SemanticCandidate[];
   grounding?: {
     method: "concept-support-v1";
@@ -105,8 +108,34 @@ export function semanticFromEnv(signal?: AbortSignal, env = process.env, request
   const minScore = Number.isFinite(configuredScore) && configuredScore >= 0.1 && configuredScore <= 1 ? configuredScore : 0.45;
   const configuredTimeout = Number(env.FORGE_EMBED_TIMEOUT_MS ?? "60000");
   const timeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout >= 1000 && configuredTimeout <= 180000 ? Math.floor(configuredTimeout) : 60000;
+  const openCache = async (abort: AbortSignal): Promise<OpenEmbeddingIndex> => {
+    if (!validPort || !validModel) return { mode: "unavailable" };
+    try {
+      // A model name can point to different weights after a pull. Require an
+      // exact installed tag and a valid digest before reading or writing vectors.
+      const response = await request("http://127.0.0.1:" + port + "/api/tags", {
+        method: "GET", redirect: "error", signal: AbortSignal.any([abort, AbortSignal.timeout(2000)]),
+      });
+      const body = await boundedJson(response) as { models?: unknown };
+      const tag = model.includes(":") ? model : model + ":latest";
+      if (!Array.isArray(body.models)) return { mode:"unavailable" };
+      const matches = body.models.filter(item => item && (item.name === tag || item.model === tag));
+      if (matches.length !== 1 || typeof matches[0].digest !== "string" ||
+          !/^(?:sha256:)?[a-f0-9]{64}$/i.test(matches[0].digest)) return { mode:"unavailable" };
+      const digest: string = matches[0].digest.toLowerCase().replace(/^sha256:/,"");
+      const opened = await openEmbeddingIndex(JSON.stringify([port,tag,digest]), process.cwd(), env.FORGE_HOME);
+      if (!opened.index) return opened;
+      const inner = opened.index;
+      return {mode:opened.mode,index:{
+        get: (input,dimensions) => inner.get(formatEmbeddingInput(model,"document",input),dimensions),
+        put: (input,vector) => inner.put(formatEmbeddingInput(model,"document",input),vector),
+        close: () => inner.close(),
+      }};
+    } catch { return { mode:"unavailable" }; }
+  };
   return {
-    minScore, timeoutMs, signal, ...(validModel ? { model } : {}),
+    minScore, timeoutMs, signal,
+    ...(env.FORGE_EMBED_CACHE === "1" ? { openCache } : {}), ...(validModel ? { model } : {}),
     ...(env.FORGE_SEMANTIC_GROUNDING === "1" ? { grounding: true } : {}),
     async embed(inputs, abort, role) {
       if (!validPort || !validModel || !inputs.length || inputs.length > SEMANTIC_BATCH) {
@@ -122,4 +151,5 @@ export function semanticFromEnv(signal?: AbortSignal, env = process.env, request
     },
   };
 }
+
 

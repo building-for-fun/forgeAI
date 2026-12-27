@@ -1,4 +1,5 @@
 import type { LexicalIndex, IndexedChunk } from "./lexical-index";
+import type { OpenEmbeddingIndex } from "./embedding-index";
 import { retrievalConcepts, hasConceptSupport, MIN_QUERY_CONCEPTS } from "./retrieval-concepts";
 import { cosine, unitVectors, SEMANTIC_BATCH, SEMANTIC_MAX_CHUNKS, type SemanticOptions, type SemanticTrace, type SemanticCandidate } from "./semantic";
 
@@ -278,14 +279,45 @@ export async function rankSemanticEvidence(
   const scores: SemanticCandidate[] = [];
   const deadline = AbortSignal.timeout(options.timeoutMs);
   const abort = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
+  let opened: OpenEmbeddingIndex | undefined;
   try {
+    abort.throwIfAborted();
+    if (options.openCache) {
+      try { opened = await options.openCache(abort); } catch { opened = { mode:"unavailable" }; }
+      trace.cache = { mode: opened.mode, hits:0, misses:0, stored:0, notStored:0 };
+    }
     abort.throwIfAborted();
     const [question] = unitVectors(await options.embed([query.slice(0, 1024)], abort, "query"), 1);
     for (let start = 0; start < candidates.length; start += SEMANTIC_BATCH) {
       abort.throwIfAborted();
       const batch = candidates.slice(start, start + SEMANTIC_BATCH);
-      const vectors = unitVectors(await options.embed(batch.map(item => item.input), abort, "document"), batch.length);
-      trace.embeddedChunks += batch.length;
+      const rawVectors: number[][] = [];
+      const missing: number[] = [];
+      for (const [i,item] of batch.entries()) {
+        const hit = opened?.index?.get(item.input,question.length);
+        if (hit) {
+          rawVectors[i] = hit;
+          if (trace.cache) trace.cache.hits++;
+        } else {
+          missing.push(i);
+          if (opened?.index && trace.cache) trace.cache.misses++;
+        }
+      }
+      if (missing.length) {
+        const raw = await options.embed(missing.map(i=>batch[i].input),abort,"document");
+        const normalized = unitVectors(raw,missing.length);
+        if (normalized.some(vector=>vector.length !== question.length)) throw new Error("Inconsistent embedding dimensions");
+        const validated = raw as number[][];
+        for (const [j,i] of missing.entries()) {
+          rawVectors[i] = validated[j];
+          if (opened?.index && trace.cache) {
+            if (opened.index.put(batch[i].input,validated[j])) trace.cache.stored++;
+            else trace.cache.notStored++;
+          }
+        }
+        trace.embeddedChunks += missing.length;
+      }
+      const vectors = unitVectors(rawVectors,batch.length);
       for (const [i, item] of batch.entries()) {
         const score = cosine(question, vectors[i]);
         scores.push({ documentIndex: item.document, startLine: item.chunk.startLine, endLine: item.chunk.endLine, score });
@@ -299,7 +331,7 @@ export async function rankSemanticEvidence(
     // An incomplete or malformed embedding response must not supply evidence.
     options.signal?.throwIfAborted();
     return { results: [], trace: { ...trace, status: "failed" } };
-  }
+  } finally { opened?.index?.close(); }
   // Score diagnostics use metadata only and include rejected candidates, not raw text or vectors.
   scores.sort((a,b) => b.score-a.score || a.documentIndex-b.documentIndex || a.startLine-b.startLine);
   trace.topCandidates = scores.slice(0, 5).map(candidate => ({ ...candidate, score: Math.round(candidate.score * 1e6) / 1e6 }));
@@ -308,4 +340,5 @@ export async function rankSemanticEvidence(
   trace.status = results.some(result => result.message !== undefined) ? "matched" : "no-match";
   return { results, trace };
 }
+
 

@@ -43,11 +43,19 @@ why it matters, how to try it, and the limitations that remain. Changes under
   passage before embedding it. Cosine ranking and cutoff still apply.
   Context traces report the required concepts and eligible/rejected chunks.
 
+- **Optional persistent document embedding cache.** Set
+  `FORGE_EMBED_CACHE=1` with semantic retrieval enabled. A project-local
+  namespace in a private SQLite cache reuses validated document vectors
+  across requests, keyed by the installed Ollama model digest and exact
+  formatted document input. Queries are always embedded fresh. Traces
+  expose cache mode, hits, misses, stores and failed stores.
+
 ### Safety and limitations
 
 - Embeddings are off by default, disabled when redaction is off, and requested
   only from a trusted loopback Ollama server. No hosted chat credentials,
-  redirects, automatic downloads or persistent vectors. Rejected reads still
+  redirects or automatic downloads. Vector persistence is separately opt-in.
+  Rejected reads still
   abort discovery before embeddings are requested.
 - Fallback samples up to 64 chunks in batches of eight, with a shared request
   deadline and a provisional cosine threshold. This is not hybrid fusion:
@@ -72,8 +80,18 @@ why it matters, how to try it, and the limitations that remain. Changes under
   across 37 values each. Both reused 364 requests after six actual embedding
   requests per sweep. Grounding is an optional, conservative domain heuristic,
   not a general semantic entailment check. Mock-vector tests pass the 13-case
-  corpus and independent concept examples; real grounded model results and
-  broader held-out question evaluation remain pending.
+  corpus and independent concept examples; broader held-out question
+  evaluation remains pending.
+- Live grounded Nomic replay passed all 13 development fixtures: 100% top-1,
+  recall@3, passage recall and abstention. The audit query embedded 1 of 26
+  chunks (25 rejected); the unrelated query embedded none. This validates
+  the development fixture, not general retrieval accuracy.
+- The persistent cache is bounded to 256 document vectors of at most 4096
+  dimensions each. Vectors and content hashes may expose information about
+  documents; they are not encrypted. Permission-aware reads and redaction
+  still run before cached vectors can be consulted; a missing digest or
+  unavailable database falls back to live embeddings. Query vectors are never
+  cached. Calibration intentionally does not use the persistent cache.
 
 ## [0.4.0] — Local knowledge engine
 

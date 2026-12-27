@@ -25,6 +25,7 @@ export async function calibrateRetrieval(
   let requests = 0, reusedRequests = 0, cachedVectors = 0, failedRequests = 0;
   const memoized: SemanticOptions = {
     ...semantic,
+    openCache: undefined, // calibration intentionally never persists vectors
     async embed(inputs, signal, role) {
       signal.throwIfAborted();
       const key = JSON.stringify([role, inputs]);
@@ -96,4 +97,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     }
   }
 }
+
 

@@ -122,7 +122,7 @@ server or proxy never forwards data. No chat provider API key is used.
 - Select up to three files with the original line ranges and existing evidence
   budget. Discard the entire semantic result on a transport or vector error.
 
-No vectors or raw excerpts are persisted by this feature. Embedding inference
+By default, no vectors or raw excerpts are persisted. Embedding inference
 may load a second model, which costs RAM and time. Lexical hits remain unchanged,
 so this cannot correct an irrelevant lexical hit yet. Bounded sampling can miss
 later chunks. Cosine thresholding is experimental and does not prove that a
@@ -130,8 +130,8 @@ passage answers a question. Real model quality must be measured with the
 evaluation command, including incorrect retrieval on negative cases.
 
 The offline test uses controlled synthetic vectors to verify the mechanics,
-not the quality of an actual embedding model. Embedding caching and fusion
-of lexical and semantic results are separate planned milestones.
+not the quality of an actual embedding model. Persistent vector caching is separately opt-in; general fusion of lexical
+and semantic results remains a planned milestone.
 
 
 ## Experimental concept grounding
@@ -164,3 +164,42 @@ single-concept negatives, split concepts, and masked examples. Keep the
 feature optional until broader and live-model evaluation is complete.
 This is a constrained hybrid fallback, not general BM25/vector rank fusion.
 Grounding does not change the default raw semantic fallback mode.
+
+
+## Optional persistent document embedding cache
+
+The live grounded Nomic development run passed 13/13 cases. It embedded a
+single answer-bearing chunk for the paraphrased audit query and no chunks
+for the unrelated query. This is not independent held-out accuracy.
+
+To reuse document vectors between CLI processes, run the same command twice:
+
+```sh
+FORGE_SEMANTIC=1 FORGE_SEMANTIC_GROUNDING=1 FORGE_EMBED_CACHE=1 \
+FORGE_EMBED_MODEL=nomic-embed-text npm run eval:retrieval -- --json
+```
+
+Inspect the `semantic-gap` result under `semantic.cache`: a cold run should
+miss and store the eligible chunk; a warm run should hit it and report zero
+freshly embedded document chunks. The query is still embedded each time.
+The result and source ranges should remain unchanged. The fixture benchmark
+uses synthetic documents; real project queries access authorized project
+documents. The calibration command never uses this persistent cache.
+
+The cache lives under `$FORGE_HOME/embeddings` (default
+`~/.forge/embeddings`), in a working-directory-namespaced SQLite database.
+It stores hashed keys and finite Float64 document vectors only, with a
+logical limit of 256 vectors per namespace and 4096 dimensions per vector
+(8 MiB of maximum vector payload, excluding SQLite overhead). It checks
+the installed model tag and digest through the loopback Ollama model-list
+API before accessing the cache. Modified formatted input or a changed
+model digest cannot hit the previous key. Changing a model during an
+in-flight request is not atomic: avoid doing so.
+
+No raw source or query texts are stored by this cache. Vector values and
+hashes can nevertheless reveal information about source material and are
+not encrypted. Keep the local Forge home private; opt out for sensitive
+projects. This feature refuses unsafe cache file locations and disables
+itself when redaction is off. SQLite or model metadata failures fall back
+to fresh embeddings rather than failing the query. Cache hits do not
+bypass file reads, permission checks, grounding, or the evidence budget.
