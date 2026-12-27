@@ -1,7 +1,7 @@
 
 {
   "name": "@building-for-fun/forge",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": false,
   "description": "A local-first agentic AI coding assistant, runtime, and development ecosystem.",
   "type": "module",

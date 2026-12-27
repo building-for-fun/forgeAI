@@ -4,13 +4,16 @@ import type { AgentProfile } from "../profiles";
 import type { ContextTrace } from "./evidence";
 import type { ChecklistVerification } from "./response-verification";
 
+import type { ModelProgress, ModelMetrics } from "./model-request";
+
 export type AgentEvent =
   | {
       type: "iteration.started";
       iteration: number;
       maxIterations: number;
     }
-  | { type: "model.progress"; model: string; iteration: number; elapsedMs: number; receiving: boolean }
+  | ({ type: "model.progress"; model: string; iteration: number } & ModelProgress)
+  | { type: "model.finished"; model: string; iteration: number; metrics: ModelMetrics }
   | { type: "message.delta"; text: string }
   | { type: "message.end" }
   | { type: "notice"; text: string }

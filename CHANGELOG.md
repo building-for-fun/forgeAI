@@ -4,6 +4,35 @@ This project uses versioned, tag-based releases. Minor versions introduce
 substantial capabilities while patch versions fix defects or refine existing behavior.
 Versions below are release checkpoints, not a promise of a particular schedule.
 
+## [0.3.0] — Intelligent context engine
+
+### Added
+- Heading-aware local BM25 ranking with selected line ranges, lexical scores,
+  bounded excerpt budgets and traceable no-match fallbacks.
+- Focused questions about a named source and automatic project-question
+  documentation discovery through permission-aware tools. Discovery examines
+  up to eight text documents (128 KiB each) and selects up to three; irrelevant
+  sources do not enter the synthesis request.
+- Metadata-only context discovery traces and inference metrics in headless
+  output and SDK events, including first chunk and visible-content latency,
+  idle detection, provider usage and cancellation/deadline outcomes.
+- Optional byte-limited file reads for bounded discovery.
+
+### Fixed
+- Exclude quoted CLI example questions from lexical scoring while preserving
+  original excerpts and source line references.
+- Report insufficient evidence rather than guessing when discovery finds no
+  lexical matches; respect tool allowlists and rejected reads.
+- Keep project-question synthesis focused on selected evidence with concise
+  source citations and explicit evidence limitations.
+
+### Limitations
+- Document-only lexical discovery is bounded and not exhaustive; no embedding
+  retrieval, persistent index or implementation-wide code audit yet.
+- Citation and checklist coverage are not semantic or factual verification.
+  Models may still misinterpret evidence.
+- Local inference latency depends on model, hardware and runtime conditions.
+
 ## [0.2.0] — General runtime and context foundations
 
 ### Added

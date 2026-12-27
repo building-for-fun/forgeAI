@@ -21,10 +21,13 @@ export const readFile = defineTool({
     endLine: z.number().int().min(1).optional().describe(
       "Last line to read (inclusive)"
     ),
+    maxBytes: z.number().int().min(1).max(262144).optional().describe(
+      "Reject files larger than this byte limit instead of reading them (optional)"
+    ),
   }),
 
-  async execute({ path, startLine, endLine }) {
+  async execute({ path, startLine, endLine, maxBytes }) {
     console.log(`[Forge] Reading: ${path}`);
-    return success(await readFileTool(path, startLine, endLine));
+    return success(await readFileTool(path, startLine, endLine, maxBytes));
   },
 });

@@ -146,14 +146,68 @@ try {
   assert.equal(partial.truncated, true);
   assert.equal(partial.result, "Podcast launches on Friday.");
   assert.equal(partial.verification, undefined);
+  assert.equal(partial.modelMetrics.length, 1);
+  assert.equal(partial.modelMetrics[0].metrics.outcome, "completed");
+  assert.equal(partial.modelMetrics[0].metrics.finishReason, "length");
+  assert.equal(partial.modelMetrics[0].metrics.contentChars, fakeContent.length);
   cutOff = false;
+
+  // Focused source questions rank before the single synthesis call.
+  writeFileSync("docs/long.md", [
+    "# Flowers",
+    ...Array.from({ length: 600 }, () => "Orchids are flowers."),
+    "# Sandbox",
+    "Commands require sandbox approval.",
+  ].join("\n"));
+  const beforeRank = completionRequests;
+  const relevantTraces: string[] = [];
+  const focused = createAgentSession({
+    profile: "general",
+    onEvent: event => {
+      if (event.type === "context.selected") relevantTraces.push(
+        ...event.trace.toolResults.map(result => result.evidence?.representation ?? ""));
+    },
+  });
+  await focused.send("What does docs/long.md say about sandbox approval?");
+  assert.equal(completionRequests, beforeRank + 1);
+  assert.deepEqual(relevantTraces, ["ranked-excerpts"]);
+  assert.match(JSON.stringify(received.messages), /Commands require sandbox approval/);
+  assert.match(JSON.stringify(received.messages), /Lines 602-603; heading: Sandbox/);
+  assert.doesNotMatch(JSON.stringify(received.messages), /Orchids are flowers/);
+  assert.equal(received.tools, undefined);
+
+  // Project questions discover local docs before requesting synthesis.
+  writeFileSync("docs/safety.md", "# Command permissions\nCommands require approval and sandbox confinement.");
+  writeFileSync("docs/unrelated.md", "# Gardening\nA rose is a flower.");
+  const beforeDiscovery = completionRequests;
+  const discovered: import("../session/source-discovery").DiscoveryTrace[] = [];
+  const project = createAgentSession({ profile: "general", onEvent: event => {
+    if (event.type === "context.selected" && event.trace.discovery) discovered.push(event.trace.discovery);
+  } });
+  await project.send("How does Forge enforce command permissions?");
+  assert.equal(completionRequests, beforeDiscovery + 1);
+  assert.ok(discovered[0]?.selected.some(source => source.path === "docs/safety.md"));
+  assert.match(JSON.stringify(received.messages), /sandbox confinement/);
+  assert.doesNotMatch(JSON.stringify(received.messages), /A rose is a flower/);
+  assert.equal(received.tools, undefined);
+  await project.send("How does Forge handle zeppelinxyz?");
+  assert.equal(completionRequests, beforeDiscovery + 1);
+  assert.equal(discovered.at(-1)?.selected.length, 0);
+  const deniedDiscovery = createAgentSession({ profile: "general", allowedTools: ["read_file"] });
+  assert.match(await deniedDiscovery.send("How does Forge enforce command permissions?"), /not available/);
+  assert.equal(completionRequests, beforeDiscovery + 1);
 
   // A connection that has started streaming but never ends must be aborted.
   stall = true;
   process.env.FORGE_MODEL_DEADLINE_MS = "350";
   try {
-    const slow = createAgentSession({ profile: "general", maxTurns: 1 });
+    let metrics: import("../session/model-request").ModelMetrics | undefined;
+    const slow = createAgentSession({ profile: "general", maxTurns: 1, onEvent: event => {
+      if (event.type === "model.finished") metrics = event.metrics;
+    } });
     await assert.rejects(slow.send("hello"), /Model response exceeded/);
+    assert.equal(metrics?.outcome, "deadline");
+    assert.ok((metrics?.chunks ?? 0) > 0);
   } finally {
     delete process.env.FORGE_MODEL_DEADLINE_MS;
   }

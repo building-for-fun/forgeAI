@@ -84,6 +84,38 @@ answers incomplete. The router recognizes conservative, explicit relative
 text-file requests, not every possible paraphrase. Ambiguous, compound and
 write requests stay in the agent loop. Tool allowlists apply to both paths.
 
+## Local relevance ranking
+
+For focused questions with an explicit relative text source, Forge can rank
+chunks before the synthesis request:
+
+```bash
+forge --profile general -p "What does docs/todo.md say about sandbox?" --trace-context --output-format json
+forge --profile general -p "Using docs/safety.md, answer: How are command permissions enforced?" --trace-context
+```
+
+This first version uses BM25 lexical scoring with a heading-match boost,
+camel-case token splitting, source line ranges and a strict excerpt character
+budget. It uses the existing permission-aware read tool and redacts its output
+before ranking. It makes no embedding calls, model calls for ranking, persistent
+index or repository-wide scan. The source question is still synthesized using
+the selected model.
+
+The trace reports `ranked-excerpts` and `evidence.relevance` with chunk counts,
+selected source line ranges, scores and matched-term counts. Scores are relative
+relevance weights, not probabilities or factual confidence. Quoted question
+arguments to `-p` or `--print` in CLI examples do not contribute to lexical
+scores (the original source text and line ranges are preserved); the trace
+reports `ignoredPromptExamples` when present. The ranker scans
+at most a 500,000-character prefix of the retrieved source; if no lexical match
+is found or no chunk fits, Forge falls back to raw or clipped prefix evidence
+with a reason in the trace. Unselected text is not evidence of absence.
+
+Whole-document summaries and checklist action plans retain their previous
+selection behavior. This is a lexical retrieval foundation, not semantic
+embedding search, and the initial question router expects an explicit named
+source.
+
 ## Response verification
 
 For an explicit checklist action plan in the general profile, Forge asks the
@@ -165,3 +197,38 @@ If the [graphify](https://github.com/Graphify-Labs/graphify) CLI is installed an
 
 `--max-turns` caps model iterations after context calibration (including the final response). Forge reports model waiting/streaming progress every 15 seconds to stderr, or as `model.progress` events with `--output-format stream-json`. JSON stdout stays machine-readable. `FORGE_MODEL_DEADLINE_MS` limits each model iteration including stream consumption (default 600000 ms); it is separate from the provider connection timeout (`LLM_TIMEOUT_MS`). A deadline cancels the request and returns an error rather than reporting a partial answer as success. It is not a wall-clock cap on the entire workflow or external tools.
 
+
+## Inference telemetry
+
+Headless model progress distinguishes waiting for the first stream chunk,
+receiving chunks, and stream idle (no chunk for 30 seconds). Idle is informational;
+only the existing model deadline or cancellation aborts a request.
+The final JSON result includes `model_metrics` per model iteration, including on
+errors. Stream-JSON also emits `model.progress` and `model.finished` events;
+the SDK exposes `modelMetrics` and the same events via `onEvent`.
+Metrics include wall-clock elapsed time, time to first chunk and first visible
+content, ages of the last chunk/content, chunk count, visible content characters,
+maximum observed gap between chunks, outcome, finish reason, and provider token
+counts when supplied. A context retry shares the same iteration deadline and
+metrics. No response text, tool arguments, or hidden reasoning is logged in these
+metrics. A chunk is not a token; these measurements cannot distinguish model
+loading, prompt evaluation, transport delay, hardware contention, or sleep.
+
+## Automatic local documentation discovery (general profile)
+
+Example: `forge --profile general -p "How does Forge enforce command permissions?" --trace-context --output-format json`.
+
+Single questions explicitly about Forge or this project/repository/codebase use
+the permission-aware file registry before synthesis. Discovery considers the
+bounded `list_files` result, ranks visible text-document paths (prioritizing
+topic matches and docs), reads up to eight documents of at most 128 KiB each,
+then selects at most three using matched query-term coverage and BM25 excerpt
+scores. Single-term matches are excluded when stronger multi-term matches exist. Oversized documents are skipped; rejected reads stop discovery.
+Only selected redacted excerpts enter the model context. Trace route
+`project-question` includes discovery counts, ignored question-example counts and selected paths and scores,
+including when no evidence is found. No extra inference call is used for
+retrieval. No match returns an explicit lack-of-evidence message, not a guess.
+
+This is a bounded documentation search, not a full code audit; generic questions
+and compound requests keep the normal agent route. Scores are heuristic and
+lexical matches do not guarantee semantic relevance or correctness.
