@@ -317,8 +317,38 @@ The citation prompt explicitly discourages trailing summaries and detached
 references; the audit and strict evaluation checks are unchanged.
 Use `--show-answers` with `--json` to retain raw general-task answers and
 discovery metadata for diagnosis. This is opt-in; review output before
-sharing if a provider produced sensitive content. Live revalidation remains
-pending; the 1/6 baseline is not overwritten.
+sharing if a provider produced sensitive content. The 1/6 baseline is not overwritten.
+
+### Live revalidation and manual answer review
+
+Maintainer reported typecheck and 77/77 offline tests passing, then **6/6**
+under the original representative judge with all four flags enabled.
+All four audited answers had checked reference ranges (13 valid citations,
+zero invalid or uncited lines). Total elapsed time was 304.9s versus
+432.8s previously; model calls fell from 14 to 7 and prompt tokens from
+18,212 to 10,731. These are individual runs, not a speed guarantee. The
+real-document fixtures changed as documentation evolved. The three
+named-source cases now use one model call each; the permission discovery
+expanded to 20 authorized reads and selected the safety source first.
+
+Manual review found two clear false passes: the sandbox answer attached
+the fallback to the wrong condition before giving the correct unset case,
+and the release answer omitted manual dispatch against an existing tag while
+claiming only tag push triggers it. The permission answer also omitted the
+explicit allow override when describing the built-in ask for git push.
+Valid ranges do not prove claims. These are limitations of generation and
+the approximate judge, not missing runtime permission enforcement.
+
+The regression judge now excludes explicit abstention lines from positive
+condition checks, requires separate document-supported conditions for the
+sandbox fallback, and checks positive manual dispatch against an existing
+tag. The previously accepted sandbox and release answers are negative
+fixtures. The citation prompt asks for conditions, exceptions and alternate
+triggers explicitly and discourages irrelevant extras. These checks are
+still heuristic and can reject valid paraphrases or miss semantic errors.
+The two changed checks require targeted live revalidation; the original
+reported 6/6 is retained as a result under its prior judge, not a new
+semantic pass. All runtime flags remain off by default.
 
 ## Subsequent increments
 

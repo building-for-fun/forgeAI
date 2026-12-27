@@ -31,7 +31,8 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [x] Live recovery observation: 2/2 offline tests and one exact search with empty-search telemetry; model stopped naturally, no forced final.
 - [x] Add a separate six-case representative general-validation suite with real documentation, synthetic non-code tasks and stricter optional citation checks.
 - [x] First representative live run: 1/6; diagnose source routing, weak discovery coverage and citation formatting. Add offline regression replay and opt-in diagnostic answers.
-- [ ] Re-run representative live validation, validate broader tool recovery and extend evidence sufficiency and claim-level checks before changing defaults.
+- [x] Representative live rerun: 77/77 offline, 6/6 under original judge; manual review revealed conditional sandbox and manual-release false passes. Add negative regression fixtures and tighten scoped checks.
+- [ ] Targeted live revalidation with revised conditional checks; validate broader tool recovery and extend evidence sufficiency and claim-level checks before changing defaults.
 
 ## P2 — Headless / SDK / CI
 
