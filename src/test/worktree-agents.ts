@@ -28,14 +28,14 @@ const runner = async (dir: string, task: string) => {
 };
 
 const out = await runInWorktrees(repo, ["a", "b", "noop", "boom"], 2, runner);
-assert.deepEqual(out.map((o) => o.status), ["merged", "merged", "unchanged", "failed"]);
+assert.deepEqual(out.map((o) => o.status), ["merged", "merged", "unchanged", "failed"], JSON.stringify(out));
 assert.equal(readFileSync(join(repo, "a.txt"), "utf8"), "A\n");
 assert.equal(readFileSync(join(repo, "b.txt"), "utf8"), "B\n");
 assert.match(out[3].detail ?? "", /agent crashed/);
 
 // Conflicting edits: first lands, second keeps its branch and leaves the tree clean.
 const clash = await runInWorktrees(repo, ["c1", "c2"], 2, runner);
-assert.deepEqual(clash.map((o) => o.status), ["merged", "conflict"]);
+assert.deepEqual(clash.map((o) => o.status), ["merged", "conflict"], JSON.stringify(clash));
 assert.equal(sh(repo, "status", "--porcelain"), "");
 await cleanupBranches(repo, [...out, ...clash]);
 const branches = sh(repo, "branch", "--list", "forge/*");

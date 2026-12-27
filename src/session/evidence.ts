@@ -1,3 +1,5 @@
+import type { ToolRecoveryTrace } from "./tool-recovery";
+import type { DirectTaskPlan } from "./task-plan";
 import type { LexicalIndex } from "./lexical-index";
 import type { DiscoveryTrace } from "./source-discovery";
 import type { ToolResult } from "../tools/types";
@@ -147,7 +149,9 @@ export function trimToolEvidence(content: string, limit: number): string {
 export type ContextTrace = {
   iteration: number;
   retry: boolean;
-  route: "agent" | "directory-summary" | "source-analysis" | "project-question";
+  route: "agent" | "directory-summary" | "source-analysis" | "project-question" | "direct-answer";
+  taskPlan?: DirectTaskPlan;
+  toolRecovery?: ToolRecoveryTrace;
   discovery?: DiscoveryTrace;
   stats: ContextStats;
   offeredTools: string[];

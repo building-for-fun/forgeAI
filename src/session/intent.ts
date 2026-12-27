@@ -11,7 +11,7 @@ export type TurnIntent =
  * Unrecognized or compound instructions stay in the ordinary agent loop.
  * Named-source requests remain explicit. Project questions can discover local docs.
  */
-export function routeIntent(prompt: string): TurnIntent {
+export function routeIntent(prompt: string, expanded = false): TurnIntent {
   const input = prompt.trim().replace(/^please\s+/i, "");
   if (isDirectorySummaryRequest(input)) return { kind: "directory-summary" };
   const path = "([A-Za-z0-9_][A-Za-z0-9_./-]*\\.(?:md|markdown|txt|org|rst))";
@@ -23,6 +23,17 @@ export function routeIntent(prompt: string): TurnIntent {
     new RegExp("^what does " + file + " say about ([^?\\n]+)\\?$", "i"),
     new RegExp("^using " + file + ", answer: ([^?\\n]+)\\?$", "i"),
   ];
+  if (expanded) questionPatterns.push(
+    // Natural named-source question forms; no implicit path guessing.
+    new RegExp("^using " + file + ", (?:answer: )?((?:what|how|when|where|why|which|does|is|are|can)\\b[^?\\n]+)\\?$", "i"),
+  );
+  if (expanded) {
+    const match = new RegExp("^((?:what|which|how many)\\b[^?\\n]{1,160}?) does " + file + " (?:document|describe|list|specify|support|mention)\\?$", "i").exec(input);
+    if (match) {
+      const source = match[2] ?? match[3];
+      if (safe(source)) return {kind:"source-analysis",sources:[source],focus:"question",query:match[1]};
+    }
+  }
   for (const re of questionPatterns) {
     const match = re.exec(input);
     if (!match) continue;
@@ -36,6 +47,11 @@ export function routeIntent(prompt: string): TurnIntent {
     { re: new RegExp("^create an action plan based on " + file + "[.!]?$", "i"), focus: "action-plan" },
     { re: new RegExp("^read " + file + " and create an action plan using only its open checklist items[.!]?(?: Do not investigate implementation files[.!]?)?$", "i"), focus: "checklist" },
   ];
+  if (expanded && !/\b(?:and|then)\s+(?:then\s+)?(?:edit|write|delete|remove|modify|create|run|execute|install|publish|commit|push)\b/i.test(input)) patterns.push({
+    re: new RegExp("^compare " + file + " (?:with|and|to) " + file +
+      "\\. (?:Identify|Describe|Explain|List|Summari[sz]e) [^.!?;\\n]+[.!]?$", "i"),
+    focus:"document",
+  });
   for (const { re, focus } of patterns) {
     const match = re.exec(input);
     if (!match) continue;

@@ -7,6 +7,7 @@ import { startMcp, stopMcp } from "./mcp/client";
 import { projectTrust } from "./permissions/trust";
 import type { TokenUsage } from "./session/agent-session";
 import type { AgentEvent } from "./session/events";
+import type { CitationVerification } from "./session/citation-verification";
 import type { ChecklistVerification } from "./session/response-verification";
 import { listSessions, newSessionId, saveSession } from "./session/store";
 import { toolRegistry } from "./tools";
@@ -42,6 +43,7 @@ export type RunResult = {
   finishReason?: string;
   truncated?: boolean;
   verification?: ChecklistVerification;
+  citationVerification?: CitationVerification;
   modelMetrics: Extract<AgentEvent, { type: "model.finished" }>[];
 };
 
@@ -92,6 +94,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
     let finishReason: string | undefined;
     let truncated = false;
     let verification: ChecklistVerification | undefined;
+    let citationVerification: CitationVerification | undefined;
 
     toolRegistry.setApprovalHandler(async (request) => {
       if (options.yes) return "yolo";
@@ -123,6 +126,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
 
           if (event.type === "model.finished") modelMetrics.push(event);
           if (event.type === "response.verified") verification = event.verification;
+          if (event.type === "citations.verified") citationVerification = event.verification;
           if (event.type === "turn.completed") {
             finishReason = event.finishReason;
             truncated = event.truncated === true;
@@ -173,6 +177,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
         ...(finishReason ? { finishReason } : {}),
         ...(truncated ? { truncated: true } : {}),
         ...(verification ? { verification } : {}),
+        ...(citationVerification ? { citationVerification } : {}),
       };
     } finally {
       await stopMcp();

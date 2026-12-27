@@ -6,6 +6,52 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 ## [Unreleased]
 
+## [0.7.0] — Agent Intelligence (experimental)
+
+This release improves how Forge routes general-purpose tasks, selects evidence,
+and responds to stalled tool calls on local models. Coding remains the default
+profile, and the new runtime policies are opt-in. No new model dependencies or
+permission grants.
+
+### Validation highlights
+
+- Maintainer typecheck and offline tests: 77/77 passed on the previous regression commit; PR CI also passed after tightening the checks.
+- Representative regression: 1/6 → 6/6 under the original judge; one observed comparison consumed 7 rather than 14 model calls, 10,731 rather than 18,212 prompt tokens, and 304.9 rather than 432.8 seconds. These are single runs on forge-fast with evolving documentation, not a general performance guarantee.
+- Manual review found two clear conditional-claim errors despite checked references. Revised targeted sandbox/release checks passed 2/2 (26.0s and 61.2s; seven valid references, zero invalid or uncited lines). This is not a fresh full-suite run under the revised judge or semantic entailment validation.
+
+### Try it
+
+```sh
+FORGE_TASK_PLANNING=1 FORGE_CITATION_VERIFY=1 FORGE_DISCOVERY_EXPAND=1 FORGE_TOOL_RECOVERY=1 \
+forge --profile general -p "How does Forge enforce command permissions?" --trace-context --output-format json
+```
+
+### Fixed
+
+- **General-agent validation regressions.** First representative live run passed 1/6; three named-source prompts missed the intended route, one discovery scan missed the needed document, and one response failed citation formatting. Opt-in task planning recognizes additional explicit named-source questions and focused comparisons. Opt-in discovery expansion now requires 60% distinct-term coverage (at least two when possible) before stopping early. Offline real-document replay checks selection and routing; strict citation checks remain unchanged. Use `--show-answers` with general eval JSON for diagnostics. Maintainer rerun passed 77/77 offline and 6/6 under the prior judge (304.9s vs 432.8s; seven vs fourteen model calls). Manual review found remaining conditional sandbox and release-trigger mistakes despite valid references; stricter task-specific checks and captured negative fixtures added. Targeted revalidation subsequently passed both revised cases (2/2); the earlier full-suite result remains a prior-judge result.
+
+### Added
+
+- **Representative end-to-end agent validation.** Run `npm run eval -- --suite general-validation` for six cases covering real Forge permission, sandbox, release and headless documentation plus event-plan comparison and an absent-identifier search. Isolated read-only fixtures, snapshot digests, existing model/tool metrics and stricter citation checks when enabled. The original seven-task general suite is unchanged. These are inspected regression cases with approximate fact checks, not unseen validation; the live results and remaining semantic limitations are documented in `docs/agent-intelligence.md`.
+
+- **Experimental read-tool recovery.** Opt in with `FORGE_TOOL_RECOVERY=1` for ordinary general build turns. After two consecutive entirely failed/empty built-in read batches, withdraw tools and request an honest answer from available evidence within the existing turn budget. Canonicalize JSON spelling for repeat detection on four built-in read tools, not execution. Trace stalled batches and blocked/failed reads. No additional model calls, default changes, writes, or permission grants. Mock-provider and pure policy tests added. Maintainer reported 2/2 offline tests and a live missing-identifier search that ended normally after one empty result and two model calls; forced wrap-up did not trigger.
+
+- **Experimental discovery expansion.** `FORGE_DISCOVERY_EXPAND=1` allows one additional bounded scan (eight initial reads, up to 24 total) when more listed documents remain and initial lexical coverage is weak. Trace the reason, coverage, additional reads and unread candidates. Existing permissions and per-file/selection budgets remain unchanged. In an inspected nine-document replay of the maintainer's failure, the expanded scan selected safety.md; maintainer live revalidation inspected 20 documents and selected safety.md plus user-guide/usage.md with four structurally valid citations.
+
+- **Experimental selected-evidence citation audit.** Opt in with `FORGE_CITATION_VERIFY=1` for named-source and project questions. Requests per-bullet citations or explicit abstention, then audits reference paths and bounds against actual retained successful read evidence. Reports incomplete citations, checked references or abstention-only via SDK, CLI JSON and stream events. No additional model calls or retries; no semantic entailment claim or default changes. Existing checklist verification remains separate. First live run passed the task judge 7/7 but both answerable audited tasks had incomplete citation reports; one abstention-only case. After numeric citation parsing and opt-in discovery expansion, a live rerun passed 7/7, both answerable citation audits checked, one abstention-only.
+
+- **Experimental direct-answer task planning.** Opt in with `FORGE_TASK_PLANNING=1` in general build mode. A conservative zero-extra-model-call policy removes model tools for standalone calculations and explicit single-line no-tools requests, records the route and reason in the context trace, and retains existing routes for ambiguous tasks, approved plans and attachments. No new dependencies or changes to default behavior. Maintainer live comparison passed 7/7; direct-answer prompt tokens 903 → 417 (53.8% reduction), one model call, zero tools. Latency varied across runs. See [agent intelligence](docs/agent-intelligence.md).
+
+- **General-agent end-to-end baseline.** Extend the existing evaluation runner with `--suite general` (seven read-only synthetic workspace tasks), `--list`, and a configurable per-task timeout. Validate expected fact/citation checks, unsupported-detail abstention, checklist verification, missing-tool behavior, direct answers without unnecessary tools, and unchanged workspace contents. Collect per-run tool counts, observed routes, model calls, token use and elapsed time from headless JSON. Read-only allowlist, no auto-approval, no trusted fixture grants; isolated temporary Forge home. Existing coding suite remains the default. Checks are deterministic proxies, not semantic entailment judgments. Offline checker and mock runner tested; maintainer live baseline 7/7 on forge-fast, six model calls, no failed tools or truncated responses. See [agent intelligence](docs/agent-intelligence.md).
+
+### Fixed
+
+- Citation parsing accepts numeric ranges such as `[docs/headless.md:35-40]` as well as L-prefixed ranges. Unknown paths, omitted passages and invalid bounds still fail; the verifier does not infer factual correctness.
+
+- Correct TypeScript control-flow narrowing in two direct-route mock test assertions (CI typecheck failure).
+
+- **Parallel writers:** serialize Git worktree setup against one captured base commit, then retain bounded parallel agent execution and sequential merges. Improve the offline worktree test's failure details. This addresses a possible Git metadata contention failure observed in CI; the original job did not include the underlying Git error.
+
 ## [0.6.0] — Adaptive Context Engine (experimental)
 
 This release adds opt-in adaptive retrieval and evidence diagnostics. Default

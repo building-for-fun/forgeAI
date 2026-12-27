@@ -86,13 +86,27 @@ export async function runInWorktrees(
   const root = await mkdtemp(join(tmpdir(), "forge-worktrees-"));
 
   try {
-    const outcomes = await mapLimit(tasks, limit, async (task, i) => {
+    // Worktree creation mutates shared repository metadata. Serialize setup
+    // to avoid Git lock contention, then run the independent agents in parallel.
+    const base = await run(repo, ["rev-parse", "HEAD"]);
+    const prepared: { dir: string; outcome: WriterOutcome; ready: boolean }[] = [];
+    for (const [i, task] of tasks.entries()) {
       const branch = `forge/${id}-${i + 1}`;
       const dir = join(root, String(i + 1));
       const outcome: WriterOutcome = { task, branch, answer: "", status: "failed" };
-
+      let ready = false;
       try {
-        await run(repo, ["worktree", "add", "-q", "-b", branch, dir, "HEAD"]);
+        await run(repo, ["worktree", "add", "-q", "-b", branch, dir, base]);
+        ready = true;
+      } catch (error) {
+        outcome.detail = error instanceof Error ? error.message : String(error);
+      }
+      prepared.push({ dir, outcome, ready });
+    }
+    const outcomes = await mapLimit(prepared, limit, async ({ dir, outcome, ready }) => {
+      if (!ready) return outcome;
+      const task = outcome.task;
+      try {
         outcome.answer = await runner(dir, task);
 
         if ((await run(dir, ["status", "--porcelain"])) === "") {

@@ -18,8 +18,10 @@ writeFileSync(".env", "SECRET_TEST=not-for-the-model");
 let completionRequests = 0;
 let stall = false;
 let cutOff = false;
+let unsolicitedTool = false;
 let fakeContent = 'Podcast launches on Friday.';
 let received: Record<string, unknown> = {};
+const hasOfferedTools = (request: Record<string, unknown>) => Array.isArray(request.tools) && request.tools.length > 0;
 const server = createServer((req, res) => {
   if (!req.url?.endsWith("/chat/completions")) {
     req.resume();
@@ -37,7 +39,7 @@ const server = createServer((req, res) => {
     res.write("data: " + JSON.stringify({
       id: "summary", object: "chat.completion.chunk", created: 0,
       model: "fake", choices: [{
-        index: 0, delta: { content: fakeContent },
+        index: 0, delta: { content: fakeContent, ...(unsolicitedTool ? { tool_calls: [{ index: 0, id: "unexpected", type: "function", function: { name: "read_file", arguments: JSON.stringify({path:"docs/notes.md"}) } }] } : {}) },
         finish_reason: stall ? null : cutOff ? "length" : "stop",
       }],
     }) + "\n\n");
@@ -212,6 +214,82 @@ try {
   const deniedDiscovery = createAgentSession({ profile: "general", allowedTools: ["read_file"] });
   assert.match(await deniedDiscovery.send("How does Forge enforce command permissions?"), /not available/);
   assert.equal(completionRequests, beforeDiscovery + 1);
+
+  // Opt-in planning only removes tools for explicit or self-contained requests.
+  const runDirect = async (prompt: string) => {
+    const calls: string[] = [];
+    const traces: import("../session/evidence").ContextTrace[] = [];
+    const before = completionRequests;
+    const session = createAgentSession({ profile: "general", maxTurns: 4,
+      allowedTools: ["read_file", "list_files"], onEvent: event => {
+        if (event.type === "tool.started") calls.push(event.name);
+        if (event.type === "context.selected") traces.push(event.trace);
+      } });
+    const answer = await session.send(prompt);
+    assert.equal(completionRequests, before + 1);
+    return { answer, calls, traces };
+  };
+  const savedPlanning = process.env.FORGE_TASK_PLANNING;
+  try {
+    delete process.env.FORGE_TASK_PLANNING;
+    fakeContent = "42";
+    const original = await runDirect("Compute 17 + 25. Reply with only the number.");
+    assert.equal(original.traces[0]?.route, "agent");
+    assert.ok(hasOfferedTools(received));
+    process.env.FORGE_TASK_PLANNING = "1";
+    unsolicitedTool = true;
+    const direct = await runDirect("Compute 17 + 25. Reply with only the number.");
+    assert.equal(direct.answer, "42");
+    assert.deepEqual(direct.calls, []);
+    assert.equal(received.tools, undefined);
+    assert.equal(direct.traces[0]?.route, "direct-answer");
+    assert.equal(direct.traces[0]?.taskPlan?.reason, "self-contained-calculation");
+    const explicit = await runDirect("Without using tools, explain a queue.");
+    assert.deepEqual(explicit.calls, []);
+    assert.equal(explicit.traces[0]?.taskPlan?.reason, "explicit-no-tools");
+    unsolicitedTool = false;
+    const compound = await runDirect("Compute 17 + 25 and write notes.md.");
+    assert.equal(compound.traces[0]?.route, "agent");
+    assert.ok(hasOfferedTools(received));
+    const named = await runDirect("What does docs/notes.md say about the podcast?");
+    assert.equal(named.traces[0]?.route, "source-analysis");
+    assert.deepEqual(named.calls, ["read_file"]);
+  } finally {
+    unsolicitedTool = false;
+    fakeContent = "Podcast launches on Friday.";
+    if (savedPlanning === undefined) delete process.env.FORGE_TASK_PLANNING;
+    else process.env.FORGE_TASK_PLANNING = savedPlanning;
+  }
+
+  // Citation diagnostics use only selected active evidence and no extra model calls.
+  const savedCitationVerify = process.env.FORGE_CITATION_VERIFY;
+  try {
+    process.env.FORGE_CITATION_VERIFY = "1";
+    fakeContent = "- Podcast launches on Friday. [docs/notes.md:L1]";
+    const beforeAudit = completionRequests;
+    const cited = await runForge({ prompt: "What does docs/notes.md say about the podcast?", profile: "general", persist: false });
+    assert.equal(completionRequests, beforeAudit + 1);
+    assert.equal(cited.citationVerification?.status, "references-checked");
+    assert.equal(cited.citationVerification?.validCitations, 1);
+    assert.equal(cited.citationVerification?.semanticValidation, false);
+    assert.equal(cited.verification, undefined);
+    fakeContent = "- Podcast launches on Friday. [docs/notes.md:L999]";
+    const incorrect = await runForge({ prompt: "What does docs/notes.md say about the podcast?", profile: "general", persist: false });
+    assert.equal(completionRequests, beforeAudit + 2);
+    assert.equal(incorrect.citationVerification?.status, "incomplete");
+    assert.equal(incorrect.citationVerification?.invalidCitations, 1);
+    assert.equal(incorrect.result, fakeContent);
+    fakeContent = "- Insufficient evidence: No date for the second episode is documented.";
+    const absent = await runForge({ prompt: "What does docs/notes.md say about the second episode?", profile: "general", persist: false });
+    assert.equal(absent.citationVerification?.status, "abstention-only");
+    delete process.env.FORGE_CITATION_VERIFY;
+    const disabled = await runForge({ prompt: "What does docs/notes.md say about the podcast?", profile: "general", persist: false });
+    assert.equal(disabled.citationVerification, undefined);
+  } finally {
+    fakeContent = "Podcast launches on Friday.";
+    if (savedCitationVerify === undefined) delete process.env.FORGE_CITATION_VERIFY;
+    else process.env.FORGE_CITATION_VERIFY = savedCitationVerify;
+  }
 
   // A connection that has started streaming but never ends must be aborted.
   stall = true;

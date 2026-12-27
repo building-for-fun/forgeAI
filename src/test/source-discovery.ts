@@ -54,4 +54,40 @@ const priorityResult = await discoverSources("sandbox", async (name,args) => nam
   {status:"success",message:priorityDocs[String(args.path)]}, x=>x,1600);
 assert.equal(priorityResult.sources[0].path,"docs/rules.md");
 assert.ok(priorityResult.sources[0].score > priorityResult.sources[1].score);
+// Reproduce a generic late-document failure without hardcoding Forge paths.
+const late: Record<string,string> = Object.fromEntries(Array.from({length:20},(_,i)=>[
+  "docs/chapter-"+String(i).padStart(2,"0")+".md",
+  i===15 ? "# Operational settings\nExpiration intervals govern archived sessions." : "# Introduction\nGeneral sessions are available."
+]));
+const runLate = (expand:boolean, files=late, rejectPath?:string)=>discoverSources("archived sessions expiration intervals",async(name,args)=>{
+  if(name==="list_files") return {status:"success",message:JSON.stringify({files:Object.keys(files),truncated:true})};
+  if(args.path===rejectPath) return {status:"rejected",message:"Denied"};
+  return {status:"success",message:files[String(args.path)]};
+},x=>x,1600,{mode:"disabled"},undefined,{expand});
+const original = await runLate(false);
+assert.equal(original.trace.attemptedReads,8);
+assert.ok(!original.sources.some(source=>source.path==="docs/chapter-15.md"));
+const expanded = await runLate(true);
+assert.equal(expanded.trace.attemptedReads,20);
+assert.equal(expanded.trace.expansion?.triggered,true);
+assert.equal(expanded.trace.expansion?.additionalReads,12);
+assert.equal(expanded.trace.expansion?.unreadCandidates,0);
+assert.equal(expanded.sources[0]?.path,"docs/chapter-15.md");
+const strong = await runLate(true,{...late,"docs/chapter-00.md":late["docs/chapter-15.md"]});
+assert.equal(strong.trace.attemptedReads,8);
+assert.equal(strong.trace.expansion?.reason,"adequate-coverage");
+const capped = await runLate(true,Object.fromEntries(Array.from({length:30},(_,i)=>["docs/chapter-"+String(i).padStart(2,"0")+".md","General sessions."])));
+assert.equal(capped.trace.attemptedReads,24);
+assert.equal(capped.trace.expansion?.unreadCandidates,6);
+const rejected = await runLate(true,late,"docs/chapter-09.md");
+assert.match(rejected.error??"",/rejected/);
+assert.equal(rejected.sources.length,0);
+assert.equal(rejected.trace.attemptedReads,10);
+assert.equal(rejected.trace.expansion?.additionalReads,2);
 console.log("source-discovery: ok");
+
+const partial = await runLate(true,{...late,"docs/chapter-00.md":"# Archived sessions\nArchived sessions are available."});
+assert.equal(partial.trace.expansion?.initialBestCoverage,2);
+assert.equal(partial.trace.expansion?.triggered,true);
+assert.equal(partial.trace.attemptedReads,20);
+assert.equal(partial.sources[0]?.path,"docs/chapter-15.md");

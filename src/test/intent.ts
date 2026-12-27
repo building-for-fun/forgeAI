@@ -44,3 +44,22 @@ assert.match(evidence.message, /L3 \[P1\]: first/);
 assert.match(evidence.message, /L5 \[P2\]: second/);
 assert.doesNotMatch(evidence.message, /completed/);
 console.log("intent: ok");
+
+assert.deepEqual(routeIntent("Using docs/safety.md, what happens to a command if no working sandbox exists with FORGE_SANDBOX_REQUIRED=1, versus when it is unset?",true), {
+  kind:"source-analysis",sources:["docs/safety.md"],focus:"question",query:"what happens to a command if no working sandbox exists with FORGE_SANDBOX_REQUIRED=1, versus when it is unset",
+});
+assert.deepEqual(routeIntent("What three --output-format values does docs/headless.md document?",true), {
+  kind:"source-analysis",sources:["docs/headless.md"],focus:"question",query:"What three --output-format values",
+});
+assert.deepEqual(routeIntent("Compare notes/draft.md with notes/confirmed.md. Identify the changed venue, capacity and opening time, and which plan is current.",true), {
+  kind:"source-analysis",sources:["notes/draft.md","notes/confirmed.md"],focus:"document",
+});
+assert.deepEqual(routeIntent("What three --output-format values does docs/headless.md document?"),{kind:"agent"});
+for (const prompt of [
+  "Using ../notes.md, what is retention?",
+  "What values does ../notes.md document?",
+  "Compare a.md with b.md. Identify the changes. Then edit b.md.",
+  "Compare a.md with b.md. Delete b.md.",
+  "Compare a.md with b.md. Identify differences and edit b",
+  "Using docs/safety.md, run the installer.",
+]) assert.deepEqual(routeIntent(prompt,true),{kind:"agent"},prompt);

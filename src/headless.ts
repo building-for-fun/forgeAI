@@ -224,6 +224,13 @@ export async function runHeadless(
       else if (options.output === "text" && options.traceContext) console.error("[Forge model]", JSON.stringify(event));
       return;
     }
+    if (event.type === "citations.verified") {
+      if (options.output === "stream-json") emit(event);
+      else if (options.traceContext || event.verification.status === "incomplete") {
+        console.error("[Forge citations]", JSON.stringify(event.verification));
+      }
+      return;
+    }
     if (event.type === "response.verified") {
       if (options.output === "stream-json") emit(event);
       else if (options.traceContext || event.verification.status === "incomplete") {
@@ -274,6 +281,7 @@ export async function runHeadless(
         ...(run.finishReason ? { finish_reason: run.finishReason } : {}),
         ...(run.truncated ? { truncated: true } : {}),
         ...(run.verification ? { verification: run.verification } : {}),
+        ...(run.citationVerification ? { citation_verification: run.citationVerification } : {}),
         session_id: run.sessionId,
         tools: run.tools,
         usage: run.usage,

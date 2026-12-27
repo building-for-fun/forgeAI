@@ -17,6 +17,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { GENERAL_TASKS, READ_TOOLS, snapshotWorkspace, judgeGeneral, agentMetrics, type GeneralTask } from "./general-agent";
+import { loadGeneralValidationTasks } from "./general-validation";
 
 type EvalTask = {
   name: string;
@@ -289,6 +291,20 @@ const filter = args.includes("--filter")
   ? args[args.indexOf("--filter") + 1]
   : "";
 const asJson = args.includes("--json");
+const showAnswers = args.includes("--show-answers");
+const suite = args.includes("--suite") ? args[args.indexOf("--suite")+1] : "code";
+if (suite !== "code" && suite !== "general" && suite !== "general-validation") throw Error("Choose --suite code, general or general-validation.");
+const general = suite !== "code";
+const generalTasks = suite === "general-validation"
+  ? loadGeneralValidationTasks(join(here,"../.."), process.env.FORGE_CITATION_VERIFY === "1") : GENERAL_TASKS;
+const selected: (EvalTask | GeneralTask)[] = [...(general ? generalTasks : TASKS)].filter(t=>t.name.includes(filter));
+if (!selected.length) throw Error("No matching evaluation tasks.");
+if (args.includes("--list")) {
+  console.log(selected.map(t=>t.name).join("\n"));
+  process.exit(0);
+}
+const timeoutMs = args.includes("--timeout-ms") ? Number(args[args.indexOf("--timeout-ms")+1]) : general ? 600_000 : 300_000;
+if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) throw Error("--timeout-ms must be a positive integer.");
 const runsArg = Number.parseInt(
   args.includes("--runs") ? args[args.indexOf("--runs") + 1] : "1",
   10
@@ -305,9 +321,13 @@ const results: {
   reason: string | null;
   seconds: number;
   tools: number;
+  metrics?: ReturnType<typeof agentMetrics>;
+  fixtureDigest?: string;
+  answer?: string;
+  discovery?: unknown;
 }[] = [];
 
-for (const task of TASKS.filter((t) => t.name.includes(filter)).flatMap(
+for (const task of selected.flatMap(
   (t) => Array.from({ length: runs }, () => t)
 )) {
   const dir = mkdtempSync(join(tmpdir(), `forge-eval-${task.name}-`));
@@ -322,29 +342,35 @@ for (const task of TASKS.filter((t) => t.name.includes(filter)).flatMap(
   }
 
   // Fixtures are trusted so project-level features (test verification) apply.
-  if (process.env.FORGE_EVAL_TRUST !== "0") writeFileSync(
+  if (!general && process.env.FORGE_EVAL_TRUST !== "0") writeFileSync(
     join(forgeHome, "trust.json"),
     JSON.stringify({
       projects: { [realpathSync(dir)]: { trusted: true, grants: [] } },
     })
   );
 
+  const generalTask = general ? generalTasks.find(t=>t.name===task.name) : undefined;
+  const snapshot = generalTask ? snapshotWorkspace(dir) : undefined;
+  if (generalTask) console.error("[Forge eval] Running",task.name);
   const start = Date.now();
   const proc = spawnSync(
     process.execPath,
-    [bin, "-p", task.prompt, "--output-format", "json", "--yes"],
+    [bin, "-p", task.prompt.trim(), "--output-format", "json", ...(generalTask ?
+      ["--profile","general","--allowed-tools",(generalTask.allowedTools??READ_TOOLS).join(","),"--max-turns","4","--trace-context"] : ["--yes"])],
     {
       cwd: dir,
       encoding: "utf8",
-      timeout: 300_000,
+      timeout: timeoutMs,
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, FORGE_HOME: forgeHome },
     }
   );
 
   let answer = "";
+  let discovery: unknown;
   let tools = 0;
   let reason: string | null = null;
+  let metrics: ReturnType<typeof agentMetrics> | undefined;
 
   try {
     const line = proc.stdout.trim().split("\n").pop() ?? "";
@@ -352,18 +378,26 @@ for (const task of TASKS.filter((t) => t.name.includes(filter)).flatMap(
     answer = String(out.result ?? "");
     tools = out.tools?.length ?? 0;
 
-    if (out.is_error) reason = `forge error: ${answer}`;
+    if (generalTask) {
+      metrics = agentMetrics(out);
+      if (showAnswers && Array.isArray(out.context_trace)) discovery = out.context_trace.find((t: {discovery?:unknown}) => t.discovery)?.discovery;
+      reason = proc.error || proc.status!==0 ? "Forge subprocess failed or timed out" :
+        judgeGeneral(generalTask,out,snapshot===snapshotWorkspace(dir));
+    } else if (out.is_error) reason = `forge error: ${answer}`;
   } catch {
     reason = `no result (exit ${proc.status}): ${proc.stderr.slice(-200)}`;
   }
 
-  reason ??= task.check(dir, answer);
+  if (!generalTask) reason ??= (task as EvalTask).check(dir, answer);
   results.push({
     name: task.name,
     passed: reason === null,
     reason,
     seconds: Math.round((Date.now() - start) / 100) / 10,
     tools,
+    ...(metrics?{metrics}:{}),
+    ...(suite === "general-validation" ? {fixtureDigest: snapshot} : {}),
+    ...(generalTask && showAnswers ? {answer, ...(discovery ? {discovery} : {})} : {}),
   });
   rmSync(dir, { recursive: true, force: true });
 }
@@ -388,7 +422,7 @@ if (outFile) {
   writeFileSync(
     outFile,
     JSON.stringify(
-      { model: process.env.LLM_MODEL ?? "forge-fast", date: new Date().toISOString(), passed, total: results.length, results },
+      { ...(general?{suite}:{}), model: process.env.LLM_MODEL ?? "forge-fast", date: new Date().toISOString(), passed, total: results.length, results },
       null,
       2
     ) + "\n"
@@ -396,7 +430,7 @@ if (outFile) {
 }
 
 if (asJson) {
-  console.log(JSON.stringify({ passed, total: results.length, results }));
+  console.log(JSON.stringify({ ...(general?{suite}:{}), passed, total: results.length, results }));
 } else if (runs > 1) {
   for (const [name, rate] of rates) {
     console.log(
@@ -418,6 +452,9 @@ if (asJson) {
   }
 
   console.log(`\n${passed}/${results.length} passed`);
+  if(general) console.table(results.map(r=>({task:r.name,passed:r.passed,seconds:r.seconds,tools:r.tools,modelCalls:r.metrics?.modelCalls??null,
+    promptTokens:r.metrics?.promptTokens??null,completionTokens:r.metrics?.completionTokens??null,route:r.metrics?.routes.join(",")??"-"})));
 }
 
 process.exit(passed === results.length ? 0 : 1);
+

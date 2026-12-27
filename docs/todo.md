@@ -21,6 +21,20 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [ ] Evaluate end-to-end answer quality and citation support on representative real-project tasks, including unsupported claims, ambiguous questions, and permission denial; report retrieval vs generation failures, latency and resource use.
 - [ ] Improve evidence sufficiency beyond concept/anchor overlap and cosine similarity; validate against another frozen corpus before considering default promotion. Keep the inspected gallery corpus as a regression suite. Do not tune its score and report it as unseen validation.
 
+- [x] General-agent synthetic end-to-end baseline runner (`npm run eval -- --suite general`): read-only fixture checks and model/tool metrics; maintainer live baseline 7/7 (one run). See `docs/agent-intelligence.md`.
+- [x] First opt-in task-planning policy: direct-answer route for narrow self-contained calculations and explicit no-tool requests; trace and offline tests.
+- [x] Opt-in direct-answer live regression 7/7; prompt tokens 903 → 417 for the direct-answer task, no extra model calls.
+- [x] Experimental selected-evidence citation audit for named-source and project questions; structural diagnostics, no semantic guarantee or automatic retry.
+- [x] First live citation audit: 7/7 task checks, two incomplete answerable citation reports and one abstention-only; accept numeric range syntax and add opt-in bounded discovery expansion for weak initial coverage.
+- [x] Live revalidation: 7/7 task checks, both answerable citation audits checked, one abstention-only; real-project discovery expanded to 20 reads with four valid references.
+- [x] First opt-in read-tool recovery: canonical JSON repeat detection and two-stalled-batch early wrap-up, with mock-provider tests and trace.
+- [x] Live recovery observation: 2/2 offline tests and one exact search with empty-search telemetry; model stopped naturally, no forced final.
+- [x] Add a separate six-case representative general-validation suite with real documentation, synthetic non-code tasks and stricter optional citation checks.
+- [x] First representative live run: 1/6; diagnose source routing, weak discovery coverage and citation formatting. Add offline regression replay and opt-in diagnostic answers.
+- [x] Representative live rerun: 77/77 offline, 6/6 under original judge; manual review revealed conditional sandbox and manual-release false passes. Add negative regression fixtures and tighten scoped checks.
+- [x] Targeted live revalidation with revised conditional checks: both sandbox and manual release cases passed (2/2; seven valid citation references). Original 6/6 remains a prior-judge result.
+- [ ] Validate broader tool recovery, repeated live tasks, fresh corpora and claim-level evidence sufficiency before changing defaults.
+
 ## P2 — Headless / SDK / CI
 
 - [x] `forge -p` with `--output-format text|json|stream-json`, `--yes`, `--plan`, `--allowed-tools`, `--model` (`docs/headless.md`)
