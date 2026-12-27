@@ -206,10 +206,22 @@ export async function runHeadless(
   };
 
   const traces: ContextTrace[] = [];
+  const modelMetrics: Extract<AgentEvent, { type: "model.finished" }>[] = [];
   const onEvent = (event: AgentEvent): void => {
     if (event.type === "model.progress") {
       if (options.output === "stream-json") emit(event);
-      else console.error(`[Forge] Model ${event.model}, iteration ${event.iteration}: ${event.receiving ? "receiving response" : "waiting for response"} (${Math.round(event.elapsedMs / 1000)}s)`);
+      else {
+        const state = event.phase === "waiting" ? "waiting for first chunk"
+          : event.phase === "idle" ? "stream idle" : "receiving response";
+        const age = event.sinceLastChunkMs === null ? "" : `, last chunk ${Math.round(event.sinceLastChunkMs / 1000)}s ago`;
+        console.error(`[Forge] Model ${event.model}, iteration ${event.iteration}: ${state} (${Math.round(event.elapsedMs / 1000)}s, ${event.contentChars} content chars${age})`);
+      }
+      return;
+    }
+    if (event.type === "model.finished") {
+      modelMetrics.push(event);
+      if (options.output === "stream-json") emit(event);
+      else if (options.output === "text" && options.traceContext) console.error("[Forge model]", JSON.stringify(event));
       return;
     }
     if (event.type === "response.verified") {
@@ -266,6 +278,7 @@ export async function runHeadless(
         tools: run.tools,
         usage: run.usage,
         duration_ms: run.durationMs,
+        model_metrics: run.modelMetrics,
         ...(options.traceContext && options.output === "json" ? { context_trace: traces } : {}),
       });
     }
@@ -280,6 +293,7 @@ export async function runHeadless(
 
     if (machine) {
       emit({ type: "result", is_error: true, result: message,
+        model_metrics: modelMetrics,
         ...(options.traceContext && options.output === "json" ? { context_trace: traces } : {}),
       });
     } else {

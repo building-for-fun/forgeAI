@@ -194,3 +194,19 @@ If the [graphify](https://github.com/Graphify-Labs/graphify) CLI is installed an
 
 `--max-turns` caps model iterations after context calibration (including the final response). Forge reports model waiting/streaming progress every 15 seconds to stderr, or as `model.progress` events with `--output-format stream-json`. JSON stdout stays machine-readable. `FORGE_MODEL_DEADLINE_MS` limits each model iteration including stream consumption (default 600000 ms); it is separate from the provider connection timeout (`LLM_TIMEOUT_MS`). A deadline cancels the request and returns an error rather than reporting a partial answer as success. It is not a wall-clock cap on the entire workflow or external tools.
 
+
+## Inference telemetry
+
+Headless model progress distinguishes waiting for the first stream chunk,
+receiving chunks, and stream idle (no chunk for 30 seconds). Idle is informational;
+only the existing model deadline or cancellation aborts a request.
+The final JSON result includes `model_metrics` per model iteration, including on
+errors. Stream-JSON also emits `model.progress` and `model.finished` events;
+the SDK exposes `modelMetrics` and the same events via `onEvent`.
+Metrics include wall-clock elapsed time, time to first chunk and first visible
+content, ages of the last chunk/content, chunk count, visible content characters,
+maximum observed gap between chunks, outcome, finish reason, and provider token
+counts when supplied. A context retry shares the same iteration deadline and
+metrics. No response text, tool arguments, or hidden reasoning is logged in these
+metrics. A chunk is not a token; these measurements cannot distinguish model
+loading, prompt evaluation, transport delay, hardware contention, or sleep.

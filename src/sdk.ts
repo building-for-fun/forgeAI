@@ -42,6 +42,7 @@ export type RunResult = {
   finishReason?: string;
   truncated?: boolean;
   verification?: ChecklistVerification;
+  modelMetrics: Extract<AgentEvent, { type: "model.finished" }>[];
 };
 
 /**
@@ -87,6 +88,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
     }
 
     const tools: RunResult["tools"] = [];
+    const modelMetrics: RunResult["modelMetrics"] = [];
     let finishReason: string | undefined;
     let truncated = false;
     let verification: ChecklistVerification | undefined;
@@ -119,6 +121,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
             tools.push({ name: event.name, status: event.status });
           }
 
+          if (event.type === "model.finished") modelMetrics.push(event);
           if (event.type === "response.verified") verification = event.verification;
           if (event.type === "turn.completed") {
             finishReason = event.finishReason;
@@ -164,6 +167,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
         result,
         sessionId,
         tools,
+        modelMetrics,
         usage: session.getUsage(),
         durationMs: Date.now() - started,
         ...(finishReason ? { finishReason } : {}),

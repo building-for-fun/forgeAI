@@ -33,6 +33,7 @@ import { fitTools } from "./tool-budget";
 import { verifyChecklistResponse, type ChecklistExpectation } from "./response-verification";
 import { formatEvidence, openChecklist, traceContext } from "./evidence";
 import { guardModelRequest, modelDeadlineMs } from "./model-request";
+import type { ModelMetrics, ModelProgress } from "./model-request";
 import { gatherDirectorySummary } from "./directory-summary";
 import { routeIntent, type TurnIntent } from "./intent";
 import { redact } from "../security/redact";
@@ -704,11 +705,13 @@ export class AgentSession {
           : this.getModel(mode)
       );
 
-      const progress = (elapsedMs: number, receiving: boolean) => this.emit({
-        type: "model.progress", model: target.model, iteration: iteration + 1, elapsedMs, receiving,
+      const progress = (_elapsedMs: number, _receiving: boolean, metrics: ModelProgress) => this.emit({
+        type: "model.progress", model: target.model, iteration: iteration + 1, ...metrics,
       });
-      progress(0, false);
       const guard = guardModelRequest(signal, modelDeadlineMs(), progress);
+      progress(0, false, guard.snapshot());
+      let completed = false;
+      let providerUsage: ModelMetrics["providerUsage"];
       let streamed = "";
       let finishReason: string | null = null;
       const toolCallParts = new Map<number, { id: string; name: string; arguments: string }>();
@@ -771,9 +774,10 @@ export class AgentSession {
         }
 
         for await (const chunk of stream) {
-          guard.signal.throwIfAborted();
-          guard.receivedChunk();
+          guard.checkDeadline();
+          guard.receivedChunk(chunk.choices[0]?.delta?.content?.length ?? 0);
           if (chunk.usage) {
+            providerUsage = { promptTokens: chunk.usage.prompt_tokens, completionTokens: chunk.usage.completion_tokens };
             this.usage.lastPrompt = chunk.usage.prompt_tokens;
             this.usage.promptTokens += chunk.usage.prompt_tokens;
             this.usage.completionTokens += chunk.usage.completion_tokens;
@@ -804,12 +808,18 @@ export class AgentSession {
           }
         }
 
-        guard.signal.throwIfAborted();
+        guard.checkDeadline();
+        completed = true;
       } catch (error) {
         guard.signal.throwIfAborted();
         throw error;
       } finally {
         guard.close();
+        this.emit({
+          type: "model.finished", model: target.model, iteration: iteration + 1,
+          metrics: { ...guard.snapshot(), outcome: guard.outcome(completed), finishReason,
+            ...(providerUsage ? { providerUsage } : {}) },
+        });
       }
       this.emit({ type: "message.end" });
 

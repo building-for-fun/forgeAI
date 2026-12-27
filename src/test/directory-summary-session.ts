@@ -146,6 +146,10 @@ try {
   assert.equal(partial.truncated, true);
   assert.equal(partial.result, "Podcast launches on Friday.");
   assert.equal(partial.verification, undefined);
+  assert.equal(partial.modelMetrics.length, 1);
+  assert.equal(partial.modelMetrics[0].metrics.outcome, "completed");
+  assert.equal(partial.modelMetrics[0].metrics.finishReason, "length");
+  assert.equal(partial.modelMetrics[0].metrics.contentChars, fakeContent.length);
   cutOff = false;
 
   // Focused source questions rank before the single synthesis call.
@@ -171,8 +175,13 @@ try {
   stall = true;
   process.env.FORGE_MODEL_DEADLINE_MS = "350";
   try {
-    const slow = createAgentSession({ profile: "general", maxTurns: 1 });
+    let metrics: import("../session/model-request").ModelMetrics | undefined;
+    const slow = createAgentSession({ profile: "general", maxTurns: 1, onEvent: event => {
+      if (event.type === "model.finished") metrics = event.metrics;
+    } });
     await assert.rejects(slow.send("hello"), /Model response exceeded/);
+    assert.equal(metrics?.outcome, "deadline");
+    assert.ok((metrics?.chunks ?? 0) > 0);
   } finally {
     delete process.env.FORGE_MODEL_DEADLINE_MS;
   }
