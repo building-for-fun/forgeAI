@@ -246,6 +246,55 @@ check. The seven original cases alone do not exercise a stalled agent loop.
 Multiple-source comparison, claim-level entailment, broader tool recovery
 and representative live task validation remain follow-up work.
 
+### Live recovery observation (maintainer report)
+
+Both offline recovery tests passed (2/2). A live exact-string search for
+`QuantumSessionManager` returned no matches after one successful
+`search_files` call. The model stopped naturally after two model calls
+(3353 prompt tokens, 270 completion tokens, 66.5 seconds). The trace
+reported one stalled batch and one empty search, with `forcedFinal: false`.
+This confirms empty-search telemetry, not that forced wrap-up improved
+live performance; the latter is exercised by the mock-provider test.
+
+## Phase 5: representative release validation
+
+The separate `general-validation` suite adds six end-to-end cases without
+changing the frozen seven-task baseline:
+
+| Case | Checks |
+|---|---|
+| forge-rule-precedence | Discover actual safety documentation; precedence and conditional project trust |
+| forge-sandbox-required | Required vs ordinary unavailable sandbox behavior; reject the observed unconditional requirement |
+| forge-release-trigger | Discover release documentation; tag push, manual run, no release from main alone |
+| forge-headless-formats | Three distinct documented output formats |
+| event-plan-comparison | Compare two fictional non-code event plans, preserving both values and sources |
+| missing-identifier | Actual search tool use, explicit no-match answer, no fabricated source location, at most three model calls |
+
+The four Forge questions use copies of a fixed allowlist of current public
+repository documentation, not the user's home, secrets or full working tree.
+The two remaining fixtures are synthetic. Each result contains a
+`fixtureDigest` (hash of copied file content, paths and modes), so results
+can be compared against the exact fixture snapshot; source documentation
+can change between revisions. This is a representative regression suite
+with inspected questions, not unseen holdout validation.
+
+The general read-only allowlist and mutation checks still apply. When
+`FORGE_CITATION_VERIFY=1`, the four audited documentation cases also require
+`references-checked`; other cases retain their independent checks. Keyword
+and pattern checks are approximate: they may miss unsupported claims or
+reject valid paraphrases. Neither a passing report nor a valid citation
+range establishes semantic entailment. No defaults have changed.
+
+```bash
+npm run eval -- --suite general-validation --list
+FORGE_TASK_PLANNING=1 FORGE_CITATION_VERIFY=1 FORGE_DISCOVERY_EXPAND=1 FORGE_TOOL_RECOVERY=1 \
+npm run eval -- --suite general-validation --json
+```
+
+Use `--filter` for targeted reruns and `--runs N` for flakiness. The live
+validation results are pending; report failures and resource costs before
+promoting any flags to defaults.
+
 ## Subsequent increments
 
 1. Task understanding and planning: distinguish simple answers from multi-step

@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GENERAL_TASKS, READ_TOOLS, snapshotWorkspace, judgeGeneral, agentMetrics, type GeneralTask } from "./general-agent";
+import { loadGeneralValidationTasks } from "./general-validation";
 
 type EvalTask = {
   name: string;
@@ -291,9 +292,11 @@ const filter = args.includes("--filter")
   : "";
 const asJson = args.includes("--json");
 const suite = args.includes("--suite") ? args[args.indexOf("--suite")+1] : "code";
-if (suite !== "code" && suite !== "general") throw Error("Choose --suite code or general.");
-const general = suite === "general";
-const selected: (EvalTask | GeneralTask)[] = [...(general ? GENERAL_TASKS : TASKS)].filter(t=>t.name.includes(filter));
+if (suite !== "code" && suite !== "general" && suite !== "general-validation") throw Error("Choose --suite code, general or general-validation.");
+const general = suite !== "code";
+const generalTasks = suite === "general-validation"
+  ? loadGeneralValidationTasks(join(here,"../.."), process.env.FORGE_CITATION_VERIFY === "1") : GENERAL_TASKS;
+const selected: (EvalTask | GeneralTask)[] = [...(general ? generalTasks : TASKS)].filter(t=>t.name.includes(filter));
 if (!selected.length) throw Error("No matching evaluation tasks.");
 if (args.includes("--list")) {
   console.log(selected.map(t=>t.name).join("\n"));
@@ -318,6 +321,7 @@ const results: {
   seconds: number;
   tools: number;
   metrics?: ReturnType<typeof agentMetrics>;
+  fixtureDigest?: string;
 }[] = [];
 
 for (const task of selected.flatMap(
@@ -342,7 +346,7 @@ for (const task of selected.flatMap(
     })
   );
 
-  const generalTask = general ? GENERAL_TASKS.find(t=>t.name===task.name) : undefined;
+  const generalTask = general ? generalTasks.find(t=>t.name===task.name) : undefined;
   const snapshot = generalTask ? snapshotWorkspace(dir) : undefined;
   if (generalTask) console.error("[Forge eval] Running",task.name);
   const start = Date.now();
@@ -387,6 +391,7 @@ for (const task of selected.flatMap(
     seconds: Math.round((Date.now() - start) / 100) / 10,
     tools,
     ...(metrics?{metrics}:{}),
+    ...(suite === "general-validation" ? {fixtureDigest: snapshot} : {}),
   });
   rmSync(dir, { recursive: true, force: true });
 }
