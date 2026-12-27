@@ -30,7 +30,8 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [x] First opt-in read-tool recovery: canonical JSON repeat detection and two-stalled-batch early wrap-up, with mock-provider tests and trace.
 - [x] Live recovery observation: 2/2 offline tests and one exact search with empty-search telemetry; model stopped naturally, no forced final.
 - [x] Add a separate six-case representative general-validation suite with real documentation, synthetic non-code tasks and stricter optional citation checks.
-- [ ] Run representative live validation, validate broader tool recovery and extend evidence sufficiency and claim-level checks before changing defaults.
+- [x] First representative live run: 1/6; diagnose source routing, weak discovery coverage and citation formatting. Add offline regression replay and opt-in diagnostic answers.
+- [ ] Re-run representative live validation, validate broader tool recovery and extend evidence sufficiency and claim-level checks before changing defaults.
 
 ## P2 — Headless / SDK / CI
 

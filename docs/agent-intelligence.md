@@ -164,10 +164,11 @@ baseline. A real project question exposed two independent issues:
 ### Experimental bounded discovery expansion
 
 Set `FORGE_DISCOVERY_EXPAND=1` to enable one coverage-gated expansion.
-Read the original eight candidates first. If more eligible candidates were
-listed and the best retained lexical passage matches fewer than two
-distinct query terms (or one for a single-term question), read up to 24
-candidates total. Then rank the full authorized scan as usual. The existing
+Read the original eight candidates first. The initial implementation expanded
+when fewer than two distinct query terms matched (one for a single-term
+question). The regression fix below also requires proportional coverage.
+When triggered, read up to 24 candidates total and rank the full authorized
+scan as usual. The existing
 128 KiB per-file cap, rejection handling, selected-source and context
 budgets remain unchanged. No new tool types or model calls; extra local
 reads and one lexical preview may add latency. The flag is off by default.
@@ -291,9 +292,33 @@ FORGE_TASK_PLANNING=1 FORGE_CITATION_VERIFY=1 FORGE_DISCOVERY_EXPAND=1 FORGE_TOO
 npm run eval -- --suite general-validation --json
 ```
 
-Use `--filter` for targeted reruns and `--runs N` for flakiness. The live
-validation results are pending; report failures and resource costs before
-promoting any flags to defaults.
+Use `--filter` for targeted reruns and `--runs N` for flakiness. First live run (maintainer report, all four flags enabled): **1/6** in
+432.8 seconds total. The missing-identifier task passed; three named-source
+tasks missed their intended route, one discovery case omitted the safety
+source, and the release case failed strict citation formatting (five valid
+references, one uncited factual line and one malformed line). No full
+answers were retained in that report, so routing failures are not evidence
+that those answers were factually wrong.
+
+### Regression fixes
+
+With task planning enabled, recognize natural named-source question forms
+and a comparison followed by a descriptive focus sentence. The same read
+permission checks and bounded synthesis path apply; default routing is
+unchanged. With discovery expansion enabled, require at least 60% of
+distinct query terms in the best passage (and two when possible) before
+stopping at the first eight documents. The first scan of the precedence
+question matched two of nine terms; an offline replay expanded to twenty
+documents and retained the authoritative rules and trust passage. This is
+a lexical heuristic, not a proof of sufficient evidence. The offline
+validation test now also checks the real task routes and selected evidence.
+
+The citation prompt explicitly discourages trailing summaries and detached
+references; the audit and strict evaluation checks are unchanged.
+Use `--show-answers` with `--json` to retain raw general-task answers and
+discovery metadata for diagnosis. This is opt-in; review output before
+sharing if a provider produced sensitive content. Live revalidation remains
+pending; the 1/6 baseline is not overwritten.
 
 ## Subsequent increments
 

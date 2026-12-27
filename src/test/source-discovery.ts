@@ -85,3 +85,9 @@ assert.equal(rejected.sources.length,0);
 assert.equal(rejected.trace.attemptedReads,10);
 assert.equal(rejected.trace.expansion?.additionalReads,2);
 console.log("source-discovery: ok");
+
+const partial = await runLate(true,{...late,"docs/chapter-00.md":"# Archived sessions\nArchived sessions are available."});
+assert.equal(partial.trace.expansion?.initialBestCoverage,2);
+assert.equal(partial.trace.expansion?.triggered,true);
+assert.equal(partial.trace.attemptedReads,20);
+assert.equal(partial.sources[0]?.path,"docs/chapter-15.md");

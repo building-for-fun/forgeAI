@@ -168,7 +168,7 @@ export async function discoverSources(
   const safeQuery = redact(query);
   // A fixed alphabetical prefix can omit the right document as a repository grows.
   // Expand once, only if a bounded scan left candidates unread and the best
-  // retained lexical passage has weak exact-term coverage. No new permissions,
+  // retained lexical passage has weak exact-term coverage (at least 60%\n  // of distinct terms, and at least two when possible, are needed to stop). No new permissions,
   // model calls, embeddings, or persistent index writes in this preview.
   if (options?.expand) {
     const queryTerms = new Set(terms(safeQuery)).size;
@@ -178,7 +178,7 @@ export async function discoverSources(
       : undefined;
     const best = preview ? Math.max(0,...preview.results.flatMap(r=>r.trace.selected.map(c=>c.matchedTerms))) : null;
     const reason = !more ? "within-initial-budget" : !queryTerms ? "no-query-terms"
-      : (best ?? 0) < Math.min(2,queryTerms) ? "weak-coverage" : "adequate-coverage";
+      : (best ?? 0) < Math.max(Math.min(2,queryTerms),Math.ceil(queryTerms * 0.6)) ? "weak-coverage" : "adequate-coverage";
     const triggered = reason === "weak-coverage";
     trace.expansion = {method:"coverage-gated-v1",initialReadLimit:MAX_READS,maxReadLimit:MAX_EXPANDED_READS,
       triggered,reason,queryTerms,initialBestCoverage:best,additionalReads:0,unreadCandidates:candidates.length-trace.attemptedReads};

@@ -549,7 +549,7 @@ export class AgentSession {
     // Route only unambiguous read-only general requests. The normal
     // agent remains responsible for ambiguous, compound and write tasks.
     const intent: TurnIntent = !directPlan && this.getProfile() === "general" &&
-      images.length === 0 ? routeIntent(prompt) : { kind: "agent" };
+      images.length === 0 ? routeIntent(prompt, process.env.FORGE_TASK_PLANNING === "1") : { kind: "agent" };
     const bounded = intent.kind !== "agent";
     const route = directPlan?.kind ?? intent.kind;
     const recovery = process.env.FORGE_TOOL_RECOVERY === "1" &&

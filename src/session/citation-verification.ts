@@ -23,7 +23,7 @@ export const CITATION_INSTRUCTION =
   "Use one '- ' bullet per factual point, each with an inline citation [relative/path.md:3] or [relative/path.md:3-5] from the selected evidence. " +
   "For raw evidence count lines from 1; for ranked excerpts use only their displayed ranges. Do not cite clipped, unnumbered excerpts. " +
   "For details that are not established, use a separate '- Insufficient evidence: ...' bullet. " +
-  "Do not add headings, introductions, or unsupported claims. Citations are evidence coordinates, not proof of entailment.";
+  "Start directly with a bullet. End after the last bullet. Do not add headings, introductions, concluding summaries, standalone citation lines, or unsupported claims. Keep each bullet and its citation on the same line. Citations are evidence coordinates, not proof of entailment.";
 
 const validRange = ({startLine,endLine}: Range) =>
   Number.isSafeInteger(startLine) && Number.isSafeInteger(endLine) && startLine > 0 && endLine >= startLine;

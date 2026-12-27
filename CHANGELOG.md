@@ -6,6 +6,10 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 ## [Unreleased]
 
+### Fixed
+
+- **General-agent validation regressions.** First representative live run passed 1/6; three named-source prompts missed the intended route, one discovery scan missed the needed document, and one response failed citation formatting. Opt-in task planning recognizes additional explicit named-source questions and focused comparisons. Opt-in discovery expansion now requires 60% distinct-term coverage (at least two when possible) before stopping early. Offline real-document replay checks selection and routing; strict citation checks remain unchanged. Use `--show-answers` with general eval JSON for diagnostics. Live revalidation pending.
+
 ### Added
 
 - **Representative end-to-end agent validation.** Run `npm run eval -- --suite general-validation` for six cases covering real Forge permission, sandbox, release and headless documentation plus event-plan comparison and an absent-identifier search. Isolated read-only fixtures, snapshot digests, existing model/tool metrics and stricter citation checks when enabled. The original seven-task general suite is unchanged. These are inspected regression cases with approximate fact checks, not unseen validation; live results pending.

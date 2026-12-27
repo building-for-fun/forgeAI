@@ -291,6 +291,7 @@ const filter = args.includes("--filter")
   ? args[args.indexOf("--filter") + 1]
   : "";
 const asJson = args.includes("--json");
+const showAnswers = args.includes("--show-answers");
 const suite = args.includes("--suite") ? args[args.indexOf("--suite")+1] : "code";
 if (suite !== "code" && suite !== "general" && suite !== "general-validation") throw Error("Choose --suite code, general or general-validation.");
 const general = suite !== "code";
@@ -322,6 +323,8 @@ const results: {
   tools: number;
   metrics?: ReturnType<typeof agentMetrics>;
   fixtureDigest?: string;
+  answer?: string;
+  discovery?: unknown;
 }[] = [];
 
 for (const task of selected.flatMap(
@@ -364,6 +367,7 @@ for (const task of selected.flatMap(
   );
 
   let answer = "";
+  let discovery: unknown;
   let tools = 0;
   let reason: string | null = null;
   let metrics: ReturnType<typeof agentMetrics> | undefined;
@@ -376,6 +380,7 @@ for (const task of selected.flatMap(
 
     if (generalTask) {
       metrics = agentMetrics(out);
+      if (showAnswers && Array.isArray(out.context_trace)) discovery = out.context_trace.find((t: {discovery?:unknown}) => t.discovery)?.discovery;
       reason = proc.error || proc.status!==0 ? "Forge subprocess failed or timed out" :
         judgeGeneral(generalTask,out,snapshot===snapshotWorkspace(dir));
     } else if (out.is_error) reason = `forge error: ${answer}`;
@@ -392,6 +397,7 @@ for (const task of selected.flatMap(
     tools,
     ...(metrics?{metrics}:{}),
     ...(suite === "general-validation" ? {fixtureDigest: snapshot} : {}),
+    ...(generalTask && showAnswers ? {answer, ...(discovery ? {discovery} : {})} : {}),
   });
   rmSync(dir, { recursive: true, force: true });
 }
