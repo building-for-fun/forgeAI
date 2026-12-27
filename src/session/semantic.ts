@@ -1,7 +1,8 @@
 /** Opt-in embeddings from a trusted local Ollama server only.
  * No automatic model downloads, remote endpoints or persisted vectors. */
+export type EmbeddingRole = "query" | "document";
 export type SemanticOptions = {
-  embed: (inputs: readonly string[], signal: AbortSignal) => Promise<unknown>;
+  embed: (inputs: readonly string[], signal: AbortSignal, role: EmbeddingRole) => Promise<unknown>;
   minScore: number;
   timeoutMs: number;
   signal?: AbortSignal;
@@ -70,6 +71,19 @@ async function boundedJson(response: Response): Promise<unknown> {
   }
 }
 
+/** Apply the embedding model's documented retrieval task instructions.
+ * MiniLM uses the unchanged input; role must be explicit even for a one-chunk batch. */
+export function formatEmbeddingInput(model: string, role: EmbeddingRole, text: string): string {
+  switch (model.split(":")[0]) {
+    case "nomic-embed-text":
+      return (role === "query" ? "search_query: " : "search_document: ") + text;
+    case "embeddinggemma":
+      return (role === "query" ? "task: search result | query: " : "title: none | text: ") + text;
+    default:
+      return text;
+  }
+}
+
 /** Explicit opt-in. Never reuse a hosted chat provider or its credentials.
  * Local server trust is required: Forge cannot attest what a proxy does. */
 export function semanticFromEnv(signal?: AbortSignal, env = process.env, request = fetch): SemanticOptions | undefined {
@@ -85,14 +99,14 @@ export function semanticFromEnv(signal?: AbortSignal, env = process.env, request
   const timeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout >= 1000 && configuredTimeout <= 180000 ? Math.floor(configuredTimeout) : 60000;
   return {
     minScore, timeoutMs, signal, ...(validModel ? { model } : {}),
-    async embed(inputs, abort) {
+    async embed(inputs, abort, role) {
       if (!validPort || !validModel || !inputs.length || inputs.length > SEMANTIC_BATCH) {
         throw new Error("Invalid local embedding configuration");
       }
       const response = await request("http://127.0.0.1:" + port + "/api/embed", {
         method: "POST", redirect: "error", signal: abort,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model, input: inputs, truncate: false, keep_alive: "30s" }),
+        body: JSON.stringify({ model, input: inputs.map(text => formatEmbeddingInput(model, role, text)), truncate: false, keep_alive: "30s" }),
       });
       const body = await boundedJson(response) as { embeddings?: unknown };
       return body.embeddings;

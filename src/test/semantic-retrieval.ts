@@ -6,10 +6,12 @@ import { evaluateRetrieval } from "../eval/retrieval";
 import { documents, retrievalCases } from "../eval/retrieval-fixtures";
 
 const inputsSeen: string[] = [];
+const rolesSeen: string[] = [];
 const options: SemanticOptions = {
   minScore: 0.8, timeoutMs: 1000,
   // Deliberately synthetic vectors to test wiring, not embedding accuracy.
-  async embed(inputs) {
+  async embed(inputs, _signal, role) {
+    rolesSeen.push(role);
     assert.ok(inputs.length <= SEMANTIC_BATCH);
     inputsSeen.push(...inputs);
     return inputs.map(text => /record of mutations|audit log/i.test(text) ? [1,0] : [0,1]);
@@ -27,6 +29,8 @@ const execute = async (name: "list_files" | "read_file", args: Record<string,str
 const redact = (text: string) => text.replaceAll("SECRET_VALUE", "[REDACTED]");
 const found = await discoverSources("Where is the record of mutations kept?", execute, redact, 1600, { mode: "disabled" }, options);
 assert.equal(found.trace.semantic?.status, "matched");
+assert.equal(rolesSeen[0], "query");
+assert.ok(rolesSeen.slice(1).every(role => role === "document"));
 assert.equal(found.trace.semantic?.bestScore, 1);
 assert.equal(found.trace.semantic?.topCandidates?.[0].sourcePath, "docs/safety.md");
 assert.equal(found.trace.semantic?.topCandidates?.[0].startLine, 2);
@@ -87,10 +91,25 @@ const client = semanticFromEnv(undefined, {FORGE_SEMANTIC:"1",LLM_BASE_URL:"http
   assert.deepEqual(JSON.parse(String(init?.body)), { model:"all-minilm",input:["hi"],truncate:false,keep_alive:"30s" });
   return new Response(JSON.stringify({embeddings:[[1,0]]}));
 });
-assert.deepEqual(await client!.embed(["hi"], AbortSignal.timeout(1000)), [[1,0]]);
+assert.deepEqual(await client!.embed(["hi"], AbortSignal.timeout(1000), "query"), [[1,0]]);
 const bad = semanticFromEnv(undefined, {FORGE_SEMANTIC:"1",FORGE_EMBED_MODEL:"remote:cloud"}, async () => { throw new Error("unexpected request"); });
-await assert.rejects(bad!.embed(["hi"], AbortSignal.timeout(1000)), /Invalid local embedding configuration/);
+await assert.rejects(bad!.embed(["hi"], AbortSignal.timeout(1000), "query"), /Invalid local embedding configuration/);
 assert.equal(requested, 1);
+for (const [model, query, doc] of [
+  ["nomic-embed-text:latest", "search_query: hi", "search_document: hi"],
+  ["embeddinggemma", "task: search result | query: hi", "title: none | text: hi"],
+  ["all-minilm:22m", "hi", "hi"],
+]) {
+  const expected = [query, doc];
+  const local = semanticFromEnv(undefined, {FORGE_SEMANTIC:"1",FORGE_EMBED_MODEL:model}, async (_url, init) => {
+    assert.deepEqual(JSON.parse(String(init?.body)).input, [expected.shift()]);
+    return new Response(JSON.stringify({embeddings:[[1,0]]}));
+  })!;
+  await local.embed(["hi"], AbortSignal.timeout(1000), "query");
+  // A singleton document batch must not be mistaken for a query.
+  await local.embed(["hi"], AbortSignal.timeout(1000), "document");
+  assert.equal(expected.length, 0);
+}
 // The evaluator can exercise real discovery with injected deterministic embeddings.
 const fixture = await evaluateRetrieval(retrievalCases.filter(task => task.id === "semantic-gap"), documents, options);
 assert.equal(fixture.metrics.passed, 1);

@@ -23,6 +23,11 @@ why it matters, how to try it, and the limitations that remain. Changes under
   ranges, including scores below the cutoff. The console benchmark shows
   the best score and source. No candidate text or vectors are added to traces.
 
+- **Model-aware embedding inputs.** Nomic and EmbeddingGemma receive their
+  documented query and document retrieval prompts; MiniLM retains plain text.
+  This makes comparisons use the appropriate input format rather than
+  treating all models as interchangeable.
+
 ### Safety and limitations
 
 - Embeddings are off by default, disabled when redaction is off, and requested
@@ -38,8 +43,10 @@ why it matters, how to try it, and the limitations that remain. Changes under
   The first real semantic benchmark replay on user hardware processed all 26 fixture
   chunks for each lexical miss but still missed the audit passage at the
   0.45 threshold. Baseline remained 12/13, with both negative cases correct.
-  Score-level diagnostics provide the next calibration step; no threshold or
-  ranking policy was changed.
+  MiniLM score diagnostics ranked the context passage first (0.312878) and
+  the audit passage second (0.268168); the unrelated negative peaked at
+  0.198342. The 0.35 threshold still yielded 12/13. No default threshold or
+  ranking policy was changed; alternative models need live evaluation.
 
 ## [0.4.0] — Local knowledge engine
 

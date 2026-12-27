@@ -264,11 +264,11 @@ export async function rankSemanticEvidence(
   const abort = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
   try {
     abort.throwIfAborted();
-    const [question] = unitVectors(await options.embed([query.slice(0, 1024)], abort), 1);
+    const [question] = unitVectors(await options.embed([query.slice(0, 1024)], abort, "query"), 1);
     for (let start = 0; start < candidates.length; start += SEMANTIC_BATCH) {
       abort.throwIfAborted();
       const batch = candidates.slice(start, start + SEMANTIC_BATCH);
-      const vectors = unitVectors(await options.embed(batch.map(item => item.input), abort), batch.length);
+      const vectors = unitVectors(await options.embed(batch.map(item => item.input), abort, "document"), batch.length);
       trace.embeddedChunks += batch.length;
       for (const [i, item] of batch.entries()) {
         const score = cosine(question, vectors[i]);

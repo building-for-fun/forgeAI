@@ -65,6 +65,24 @@ semantic excerpt scores are cosine similarities, not comparable BM25 scores.
 | FORGE_EMBED_MIN_SCORE | 0.45 | Minimum cosine score (0.1–1), provisional, not a probability. |
 | FORGE_EMBED_TIMEOUT_MS | 60000 | Shared embedding deadline, 1000–180000 ms. |
 
+### Compare embedding models
+
+Use identical benchmark fixtures and inspect the top candidate scores, rather
+than comparing aggregate pass counts alone:
+
+```sh
+ollama pull nomic-embed-text
+FORGE_SEMANTIC=1 FORGE_EMBED_MODEL=nomic-embed-text npm run eval:retrieval -- --json
+```
+
+Forge explicitly distinguishes query and document batches: Nomic uses its
+[retrieval task prefixes](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5),
+EmbeddingGemma uses its [retrieval prompts](https://gemma.ai/models/embeddinggemma/model-card-v1/),
+and MiniLM uses plain input. Cosine score scales vary across models; the
+same cutoff is a starting point, not a calibrated confidence level.
+The MiniLM replay ranked the expected audit passage second; merely lowering
+the cutoff would admit the higher-scoring unrelated passage as well.
+
 Pull the chosen model yourself. Forge does not download it. The embedding
 client calls Ollama's [embed API](https://docs.ollama.com/api/embed), keeps the
 model loaded for a short 30-second duration, and rejects redirects. The local
