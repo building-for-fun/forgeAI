@@ -32,7 +32,8 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [x] Add a separate six-case representative general-validation suite with real documentation, synthetic non-code tasks and stricter optional citation checks.
 - [x] First representative live run: 1/6; diagnose source routing, weak discovery coverage and citation formatting. Add offline regression replay and opt-in diagnostic answers.
 - [x] Representative live rerun: 77/77 offline, 6/6 under original judge; manual review revealed conditional sandbox and manual-release false passes. Add negative regression fixtures and tighten scoped checks.
-- [ ] Targeted live revalidation with revised conditional checks; validate broader tool recovery and extend evidence sufficiency and claim-level checks before changing defaults.
+- [x] Targeted live revalidation with revised conditional checks: both sandbox and manual release cases passed (2/2; seven valid citation references). Original 6/6 remains a prior-judge result.
+- [ ] Validate broader tool recovery, repeated live tasks, fresh corpora and claim-level evidence sufficiency before changing defaults.
 
 ## P2 — Headless / SDK / CI
 

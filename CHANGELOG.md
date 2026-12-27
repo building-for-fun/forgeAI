@@ -6,9 +6,29 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 ## [Unreleased]
 
+## [0.7.0] — Agent Intelligence (experimental)
+
+This release improves how Forge routes general-purpose tasks, selects evidence,
+and responds to stalled tool calls on local models. Coding remains the default
+profile, and the new runtime policies are opt-in. No new model dependencies or
+permission grants.
+
+### Validation highlights
+
+- Maintainer typecheck and offline tests: 77/77 passed on the previous regression commit; PR CI also passed after tightening the checks.
+- Representative regression: 1/6 → 6/6 under the original judge; one observed comparison consumed 7 rather than 14 model calls, 10,731 rather than 18,212 prompt tokens, and 304.9 rather than 432.8 seconds. These are single runs on forge-fast with evolving documentation, not a general performance guarantee.
+- Manual review found two clear conditional-claim errors despite checked references. Revised targeted sandbox/release checks passed 2/2 (26.0s and 61.2s; seven valid references, zero invalid or uncited lines). This is not a fresh full-suite run under the revised judge or semantic entailment validation.
+
+### Try it
+
+```sh
+FORGE_TASK_PLANNING=1 FORGE_CITATION_VERIFY=1 FORGE_DISCOVERY_EXPAND=1 FORGE_TOOL_RECOVERY=1 \
+forge --profile general -p "How does Forge enforce command permissions?" --trace-context --output-format json
+```
+
 ### Fixed
 
-- **General-agent validation regressions.** First representative live run passed 1/6; three named-source prompts missed the intended route, one discovery scan missed the needed document, and one response failed citation formatting. Opt-in task planning recognizes additional explicit named-source questions and focused comparisons. Opt-in discovery expansion now requires 60% distinct-term coverage (at least two when possible) before stopping early. Offline real-document replay checks selection and routing; strict citation checks remain unchanged. Use `--show-answers` with general eval JSON for diagnostics. Maintainer rerun passed 77/77 offline and 6/6 under the prior judge (304.9s vs 432.8s; seven vs fourteen model calls). Manual review found remaining conditional sandbox and release-trigger mistakes despite valid references; stricter task-specific checks and captured negative fixtures added. Targeted revalidation pending.
+- **General-agent validation regressions.** First representative live run passed 1/6; three named-source prompts missed the intended route, one discovery scan missed the needed document, and one response failed citation formatting. Opt-in task planning recognizes additional explicit named-source questions and focused comparisons. Opt-in discovery expansion now requires 60% distinct-term coverage (at least two when possible) before stopping early. Offline real-document replay checks selection and routing; strict citation checks remain unchanged. Use `--show-answers` with general eval JSON for diagnostics. Maintainer rerun passed 77/77 offline and 6/6 under the prior judge (304.9s vs 432.8s; seven vs fourteen model calls). Manual review found remaining conditional sandbox and release-trigger mistakes despite valid references; stricter task-specific checks and captured negative fixtures added. Targeted revalidation subsequently passed both revised cases (2/2); the earlier full-suite result remains a prior-judge result.
 
 ### Added
 

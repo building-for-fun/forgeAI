@@ -346,9 +346,33 @@ tag. The previously accepted sandbox and release answers are negative
 fixtures. The citation prompt asks for conditions, exceptions and alternate
 triggers explicitly and discourages irrelevant extras. These checks are
 still heuristic and can reject valid paraphrases or miss semantic errors.
-The two changed checks require targeted live revalidation; the original
-reported 6/6 is retained as a result under its prior judge, not a new
-semantic pass. All runtime flags remain off by default.
+The original reported 6/6 is retained as a result under its prior judge,
+not a new semantic pass. All runtime flags remain off by default.
+
+### Targeted release revalidation (maintainer report)
+
+Both revised cases passed independently on forge-fast with all four flags
+(2/2):
+
+| Case | Time | Model calls | Tool calls | Prompt tokens | Valid citations |
+|---|---:|---:|---:|---:|---:|
+| Sandbox required | 26.0s | 1 | 1 | 2,152 | 2 |
+| Release trigger | 61.2s | 1 | 9 | 2,349 | 5 |
+
+The sandbox response correctly distinguishes fail-closed from the unset
+warning/fallback. The release response includes both stable tag push and
+manual run against an existing tag, and correctly denies a main-only
+release. It still includes redundant detail and wording that could be more
+precise about the manual trigger. Both reports had zero invalid citations,
+uncited factual lines, malformed lines, failed tools or truncation. The
+reference audit remains structural, not a semantic judge.
+
+Together with the earlier live 6/6 and 77/77 offline run, these targeted
+results support releasing the opt-in agent improvements in v0.7.0. They do
+not constitute a fresh six-case run under the revised judge or a
+holdout/generalization result. Keep the experimental features opt-in; more
+representative tasks, claim-level verification and repeated runs are
+future work.
 
 ## Subsequent increments
 
