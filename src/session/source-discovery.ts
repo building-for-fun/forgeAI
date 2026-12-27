@@ -13,6 +13,7 @@ export type DiscoveryTrace = {
   attemptedReads: number;
   successfulReads: number;
   matchedFiles: number;
+  ignoredPromptExamples: number;
   selected: { path: string; matchedTerms: number; score: number }[];
 };
 type Source = { path: string; evidence: ToolEvidence; matchedTerms: number; score: number };
@@ -28,7 +29,7 @@ export async function discoverSources(
   query: string, execute: Execute, redact: (text: string) => string, perSourceChars: number
 ): Promise<{ sources: Source[]; trace: DiscoveryTrace; error?: string }> {
   const trace: DiscoveryTrace = { method: "document-discovery-v1", listedFiles: 0, eligibleFiles: 0,
-    listingTruncated: false, attemptedReads: 0, successfulReads: 0, matchedFiles: 0, selected: [] };
+    listingTruncated: false, attemptedReads: 0, successfulReads: 0, matchedFiles: 0, ignoredPromptExamples: 0, selected: [] };
   const fail = (error: string) => ({ sources: [], trace, error });
   const listing = await execute("list_files", { directory: "." });
   if (listing.status !== "success") return fail("Could not list project documents.");
@@ -54,6 +55,7 @@ export async function discoverSources(
     trace.successfulReads++;
     const evidence = formatEvidence("read_file", JSON.stringify({path: redact(path)}),
       { ...result, message: redact(result.message.split("\n[hook]")[0]) }, perSourceChars, true, false, redact(query));
+    trace.ignoredPromptExamples += evidence.evidence.relevance?.ignoredPromptExamples ?? 0;
     const selected = evidence.evidence.relevance?.selected ?? [];
     if (evidence.evidence.representation !== "ranked-excerpts" || !selected.length) continue;
     matches.push({ path, evidence, matchedTerms: Math.max(...selected.map(s => s.matchedTerms)),

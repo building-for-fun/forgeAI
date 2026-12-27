@@ -31,4 +31,14 @@ const denied = await discoverSources("sandbox", async (name) => name === "list_f
 assert.equal(denied.trace.attemptedReads,1);
 assert.equal(denied.sources.length,0);
 assert.match(denied.error??"",/rejected/);
+const exampleDocs: Record<string,string> = {
+  "docs/headless.md": '# Quickstart\nforge --profile general -p "How does Forge enforce command permissions?"\n# Permissions\nWrites are denied by default.',
+  "docs/safety.md": "# Rules\nCommand permissions are configured by policy. Deny overrides allow.",
+};
+const ranked = await discoverSources("How does enforce command permissions", async (name,args) => name === "list_files" ?
+  {status:"success",message:JSON.stringify({files:Object.keys(exampleDocs)})} :
+  {status:"success",message:exampleDocs[String(args.path)]}, x=>x,1600);
+assert.deepEqual(ranked.trace.selected.map(source=>source.path), ["docs/safety.md"]);
+assert.equal(ranked.trace.ignoredPromptExamples,1);
+assert.doesNotMatch(JSON.stringify(ranked.sources), /How does Forge enforce/);
 console.log("source-discovery: ok");

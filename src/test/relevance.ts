@@ -49,4 +49,20 @@ assert.equal(raw.message, "A short document.");
 const check = formatEvidence("read_file", '{"path":"todo.md"}', {status:"success", message:"- [ ] One\n- [x] Done"}, 1000, true, true);
 assert.equal(check.evidence.representation, "checklist-index");
 assert.equal(check.evidence.relevance, undefined);
+// Prompt echoes in a CLI example must not outrank actual explanation.
+const echo = "# Quickstart\n" + 'Example: forge -p "How does Forge enforce command permissions?"\n' +
+  "# Rules\nCommand permissions are configured by policy. Deny overrides allow.";
+const noEcho = rankSourceEvidence(echo, "enforce command permissions", 1600);
+assert.equal(noEcho.trace.ignoredPromptExamples, 1);
+assert.equal(noEcho.trace.matchedChunks, 1);
+assert.deepEqual(noEcho.trace.selected.map(({startLine,endLine}) => [startLine,endLine]), [[3,4]]);
+assert.match(noEcho.message ?? "", /Deny overrides allow/);
+assert.doesNotMatch(noEcho.message ?? "", /Example: forge/);
+const examplesOnly = rankSourceEvidence('# Quickstart\nforge --print="How are command permissions enforced?"', "command permissions", 1000);
+assert.equal(examplesOnly.trace.fallback, "no-lexical-match");
+const nonQuestion = rankSourceEvidence('# Usage\nforge -p "summarize the roadmap"', "roadmap", 1000);
+assert.match(nonQuestion.message ?? "", /summarize the roadmap/);
+const retained = rankSourceEvidence('# Rules\nforge -p "How does sandbox work?"\nSandbox requires approval.', "sandbox approval", 1000);
+assert.match(retained.message ?? "", /How does sandbox work\?/); // still original source text
+assert.match(retained.message ?? "", /Sandbox requires approval/);
 console.log("relevance: ok");

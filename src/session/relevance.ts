@@ -6,17 +6,33 @@ export type RelevanceTrace = {
   matchedChunks: number;
   scannedChars: number;
   scanTruncated: boolean;
+  ignoredPromptExamples?: number;
   selected: { startLine: number; endLine: number; score: number; matchedTerms: number }[];
   fallback?: "no-query-terms" | "no-lexical-match" | "budget-too-small";
 };
 
-type Chunk = { text: string; heading: string; startLine: number; endLine: number };
+type Chunk = { text: string; searchText: string; heading: string; startLine: number; endLine: number };
 const MAX_SCAN_CHARS = 500_000;
 const STOP = new Set("a an the of in on at to for with and or but is are was were be been being do does did how what where when why who which can could would should will about from by this that these those me please explain tell answer using according say says".split(" "));
 
 function terms(text: string): string[] {
   return (text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
     .filter(word => word.length > 1 && !STOP.has(word));
+}
+
+/** A sample question in a CLI invocation is not documentation of its answer.
+ * Keep the original excerpt verbatim, but remove quoted question arguments
+ * from the search representation. Leave ordinary shell examples and prose intact.
+ */
+function maskPromptExamples(text: string): { text: string; count: number } {
+  let count = 0;
+  const masked = text.replace(/(^|[\s\x60])(-p|--print)(?:[ \t]+|=)(?:"[^"\n]*\?[^"\n]*"|'[^'\n]*\?[^'\n]*')/g,
+    (match, prefix: string, flag: string) => {
+      count++;
+      const retained = prefix + flag;
+      return retained + " ".repeat(match.length - retained.length);
+    });
+  return { text: masked, count };
 }
 
 function frequencies(words: string[]): Map<string, number> {
@@ -29,26 +45,30 @@ function frequencies(words: string[]): Map<string, number> {
  * locations and the heading path. Fences do not create false headings.
  * Exceptionally long lines may span several chunks sharing a source line.
  */
-function chunkDocument(text: string, limit: number): Chunk[] {
+function chunkDocument(text: string, searchText: string, limit: number): Chunk[] {
   const result: Chunk[] = [];
   const headings: string[] = [];
   let lines: string[] = [];
+  let searchLines: string[] = [];
+  const maskedLines = searchText.split("\n");
   let length = 0;
   let start = 0;
   let end = 0;
   let fence: string | undefined;
   const flush = () => {
     if (lines.some(line => line.trim())) result.push({
-      text: lines.join("\n"), heading: headings.filter(Boolean).join(" > "),
+      text: lines.join("\n"), searchText: searchLines.join("\n"), heading: headings.filter(Boolean).join(" > "),
       startLine: start, endLine: end,
     });
     lines = [];
+    searchLines = [];
     length = 0;
   };
-  const append = (part: string, line: number) => {
+  const append = (part: string, searchable: string, line: number) => {
     if (lines.length && length + part.length + 1 > limit) flush();
     if (!lines.length) start = line;
     lines.push(part);
+    searchLines.push(searchable);
     length += part.length + (lines.length > 1 ? 1 : 0);
     end = line;
   };
@@ -66,11 +86,11 @@ function chunkDocument(text: string, limit: number): Chunk[] {
       else if (marker[0] === fence[0] && marker.length >= fence.length && /^\s*(?:`+|~+)\s*$/.test(line)) fence = undefined;
     }
     if (!line.trim() && length >= Math.floor(limit * 0.65)) flush();
-    if (line.length <= limit) append(line, index + 1);
+    if (line.length <= limit) append(line, maskedLines[index], index + 1);
     else {
       flush();
       for (let offset = 0; offset < line.length; offset += limit) {
-        append(line.slice(offset, offset + limit), index + 1);
+        append(line.slice(offset, offset + limit), maskedLines[index].slice(offset, offset + limit), index + 1);
         flush();
       }
     }
@@ -86,16 +106,17 @@ export function rankSourceEvidence(text: string, query: string, maxChars: number
   // Bounds the amount of text the ranker tokenizes. This is not a file-read limit.
   const scanned = text.slice(0, MAX_SCAN_CHARS);
   const queryTerms = [...new Set(terms(query))].slice(0, 64);
-  const chunks = chunkDocument(scanned, Math.max(120, Math.min(800, Math.floor(budget * 0.6))));
+  const masked = maskPromptExamples(scanned);
+  const chunks = chunkDocument(scanned, masked.text, Math.max(120, Math.min(800, Math.floor(budget * 0.6))));
   const trace: RelevanceTrace = {
     method: "bm25-heading-v1", queryTermCount: queryTerms.length, candidateChunks: chunks.length,
-    matchedChunks: 0, scannedChars: scanned.length, scanTruncated: scanned.length < text.length, selected: [],
+    matchedChunks: 0, ...(masked.count ? { ignoredPromptExamples: masked.count } : {}), scannedChars: scanned.length, scanTruncated: scanned.length < text.length, selected: [],
   };
   if (!queryTerms.length) return { trace: { ...trace, fallback: "no-query-terms" } };
 
   const documents = chunks.map((chunk, index) => {
-    const body = terms(chunk.text);
-    return { chunk, index, freq: frequencies(body), heading: new Set(terms(chunk.heading)), length: body.length };
+    const body = terms(chunk.searchText);
+    return { chunk, index, freq: frequencies(body), heading: new Set(terms(maskPromptExamples(chunk.heading).text)), length: body.length };
   });
   const avg = Math.max(1, documents.reduce((sum, doc) => sum + doc.length, 0) / Math.max(1, documents.length));
   const df = new Map(queryTerms.map(term => [term, documents.reduce((n, doc) =>

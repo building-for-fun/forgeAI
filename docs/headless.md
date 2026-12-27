@@ -103,7 +103,10 @@ the selected model.
 
 The trace reports `ranked-excerpts` and `evidence.relevance` with chunk counts,
 selected source line ranges, scores and matched-term counts. Scores are relative
-relevance weights, not probabilities or factual confidence. The ranker scans
+relevance weights, not probabilities or factual confidence. Quoted question
+arguments to `-p` or `--print` in CLI examples do not contribute to lexical
+scores (the original source text and line ranges are preserved); the trace
+reports `ignoredPromptExamples` when present. The ranker scans
 at most a 500,000-character prefix of the retrieved source; if no lexical match
 is found or no chunk fits, Forge falls back to raw or clipped prefix evidence
 with a reason in the trace. Unselected text is not evidence of absence.
@@ -222,7 +225,7 @@ topic matches and docs), reads up to eight documents of at most 128 KiB each,
 then selects at most three using matched query-term coverage and BM25 excerpt
 scores. Single-term matches are excluded when stronger multi-term matches exist. Oversized documents are skipped; rejected reads stop discovery.
 Only selected redacted excerpts enter the model context. Trace route
-`project-question` includes discovery counts and selected paths and scores,
+`project-question` includes discovery counts, ignored question-example counts and selected paths and scores,
 including when no evidence is found. No extra inference call is used for
 retrieval. No match returns an explicit lack-of-evidence message, not a guess.
 
