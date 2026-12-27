@@ -1,3 +1,4 @@
+import type { OpenIndex } from "./lexical-index";
 import type { ToolResult } from "../tools/types";
 import { formatEvidence, type ToolEvidence } from "./evidence";
 
@@ -14,6 +15,7 @@ export type DiscoveryTrace = {
   successfulReads: number;
   matchedFiles: number;
   ignoredPromptExamples: number;
+  index: { mode: OpenIndex["mode"]; hits: number; misses: number; stored: number; notStored: number };
   selected: { path: string; matchedTerms: number; score: number }[];
 };
 type Source = { path: string; evidence: ToolEvidence; matchedTerms: number; score: number };
@@ -26,10 +28,10 @@ function eligible(path: string): boolean {
 }
 
 export async function discoverSources(
-  query: string, execute: Execute, redact: (text: string) => string, perSourceChars: number
+  query: string, execute: Execute, redact: (text: string) => string, perSourceChars: number, cache: OpenIndex = { mode: "disabled" }
 ): Promise<{ sources: Source[]; trace: DiscoveryTrace; error?: string }> {
   const trace: DiscoveryTrace = { method: "document-discovery-v1", listedFiles: 0, eligibleFiles: 0,
-    listingTruncated: false, attemptedReads: 0, successfulReads: 0, matchedFiles: 0, ignoredPromptExamples: 0, selected: [] };
+    listingTruncated: false, attemptedReads: 0, successfulReads: 0, matchedFiles: 0, ignoredPromptExamples: 0, index: { mode: cache.mode, hits: 0, misses: 0, stored: 0, notStored: 0 }, selected: [] };
   const fail = (error: string) => ({ sources: [], trace, error });
   const listing = await execute("list_files", { directory: "." });
   if (listing.status !== "success") return fail("Could not list project documents.");
@@ -54,7 +56,14 @@ export async function discoverSources(
     if (result.status !== "success") continue;
     trace.successfulReads++;
     const evidence = formatEvidence("read_file", JSON.stringify({path: redact(path)}),
-      { ...result, message: redact(result.message.split("\n[hook]")[0]) }, perSourceChars, true, false, redact(query));
+      { ...result, message: redact(result.message.split("\n[hook]")[0]) }, perSourceChars, true, false, redact(query), cache.index);
+    const indexStatus = evidence.evidence.relevance?.indexStatus;
+    if (indexStatus === "hit") trace.index.hits++;
+    else if (indexStatus) {
+      trace.index.misses++;
+      if (indexStatus === "stored") trace.index.stored++;
+      else trace.index.notStored++;
+    }
     trace.ignoredPromptExamples += evidence.evidence.relevance?.ignoredPromptExamples ?? 0;
     const selected = evidence.evidence.relevance?.selected ?? [];
     if (evidence.evidence.representation !== "ranked-excerpts" || !selected.length) continue;

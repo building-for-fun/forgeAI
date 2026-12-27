@@ -34,6 +34,7 @@ import { verifyChecklistResponse, type ChecklistExpectation } from "./response-v
 import { formatEvidence, openChecklist, traceContext } from "./evidence";
 import { guardModelRequest, modelDeadlineMs } from "./model-request";
 import type { ModelMetrics, ModelProgress } from "./model-request";
+import { openLexicalIndex } from "./lexical-index";
 import { discoverSources, DISCOVERY_MAX_BYTES, type DiscoveryTrace } from "./source-discovery";
 import { gatherDirectorySummary } from "./directory-summary";
 import { routeIntent, type TurnIntent } from "./intent";
@@ -604,13 +605,14 @@ export class AgentSession {
       } else if (intent.kind === "project-question") {
         // Candidate reads use the same registry and permission checks, but
         // only selected excerpts are retained in the model's active turn.
+        const cache = await openLexicalIndex();
         const found = await discoverSources(intent.query, async (name, args) => {
           signal?.throwIfAborted();
           this.emit({ type: "tool.started", name });
           const result = await toolRegistry.execute(name, JSON.stringify(args));
           this.emit({ type: "tool.completed", name, status: result.status });
           return result;
-        }, redact, outputChars);
+        }, redact, outputChars, cache).finally(() => cache.index?.close());
         discovery = found.trace;
         if (found.error) {
           // Emit the discovery trace even when there is no synthesis request.

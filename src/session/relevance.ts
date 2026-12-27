@@ -1,3 +1,5 @@
+import type { LexicalIndex, IndexedChunk } from "./lexical-index";
+
 /** Lightweight local ranking of already-authorized, redacted source text. */
 export type RelevanceTrace = {
   method: "bm25-heading-v1";
@@ -7,6 +9,7 @@ export type RelevanceTrace = {
   scannedChars: number;
   scanTruncated: boolean;
   ignoredPromptExamples?: number;
+  indexStatus?: "hit" | "stored" | "not-stored";
   selected: { startLine: number; endLine: number; score: number; matchedTerms: number }[];
   fallback?: "no-query-terms" | "no-lexical-match" | "budget-too-small";
 };
@@ -99,25 +102,36 @@ function chunkDocument(text: string, searchText: string, limit: number): Chunk[]
   return result;
 }
 
-export function rankSourceEvidence(text: string, query: string, maxChars: number): {
+export function rankSourceEvidence(text: string, query: string, maxChars: number, index?: LexicalIndex): {
   message?: string; trace: RelevanceTrace;
 } {
   const budget = Math.max(0, Math.floor(maxChars));
   // Bounds the amount of text the ranker tokenizes. This is not a file-read limit.
   const scanned = text.slice(0, MAX_SCAN_CHARS);
-  const queryTerms = [...new Set(terms(query))].slice(0, 64);
+  const queryTerms = [...new Set(terms(query))].slice(0, 64).map(term => index ? index.key(term) : term);
   const masked = maskPromptExamples(scanned);
-  const chunks = chunkDocument(scanned, masked.text, Math.max(120, Math.min(800, Math.floor(budget * 0.6))));
+  const chunkLimit = Math.max(120, Math.min(800, Math.floor(budget * 0.6)));
+  const chunks = chunkDocument(scanned, masked.text, chunkLimit);
   const trace: RelevanceTrace = {
     method: "bm25-heading-v1", queryTermCount: queryTerms.length, candidateChunks: chunks.length,
     matchedChunks: 0, ...(masked.count ? { ignoredPromptExamples: masked.count } : {}), scannedChars: scanned.length, scanTruncated: scanned.length < text.length, selected: [],
   };
   if (!queryTerms.length) return { trace: { ...trace, fallback: "no-query-terms" } };
 
-  const documents = chunks.map((chunk, index) => {
-    const body = terms(chunk.searchText);
-    return { chunk, index, freq: frequencies(body), heading: new Set(terms(maskPromptExamples(chunk.heading).text)), length: body.length };
-  });
+  let indexed: IndexedChunk[] | undefined = index?.get(scanned, chunkLimit, chunks.length);
+  if (indexed) trace.indexStatus = "hit";
+  else {
+    const key = (term: string) => index ? index.key(term) : term;
+    indexed = chunks.map((chunk): IndexedChunk => {
+      const body = terms(chunk.searchText);
+      return { length: body.length, freq: [...frequencies(body)].map(([term, count]): [string, number] => [key(term), count]),
+        heading: [...new Set(terms(maskPromptExamples(chunk.heading).text).map(key))] };
+    });
+    if (index) trace.indexStatus = index.put(scanned, chunkLimit, indexed) ? "stored" : "not-stored";
+  }
+  const documents = chunks.map((chunk, i) => ({
+    chunk, index: i, freq: new Map(indexed![i].freq), heading: new Set(indexed![i].heading), length: indexed![i].length,
+  }));
   const avg = Math.max(1, documents.reduce((sum, doc) => sum + doc.length, 0) / Math.max(1, documents.length));
   const df = new Map(queryTerms.map(term => [term, documents.reduce((n, doc) =>
     n + (doc.freq.has(term) || doc.heading.has(term) ? 1 : 0), 0)]));

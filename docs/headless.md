@@ -232,3 +232,31 @@ retrieval. No match returns an explicit lack-of-evidence message, not a guess.
 This is a bounded documentation search, not a full code audit; generic questions
 and compound requests keep the normal agent route. Scores are heuristic and
 lexical matches do not guarantee semantic relevance or correctness.
+
+## Optional persistent lexical index (experimental)
+
+Enable with `FORGE_INDEX=1 forge --profile general -p "How does Forge enforce command permissions?" --trace-context --output-format json`.
+Run a second project question with the same context budget to observe warm
+hits in `context_trace[].discovery.index` (`mode`, `hits`, `misses`, `stored`,
+`notStored`). Index entries contain hashes of token identities, term frequencies,
+heading token hashes, chunk lengths, and content fingerprints, not source
+excerpts, filenames, raw query text or embeddings. They are stored in a
+per-working-directory SQLite cache under `FORGE_HOME/index/` (default
+`~/.forge/index/`). Hashed lexical data may still reveal information via
+dictionary guessing; it is not encryption. The feature is opt-in and disabled
+when redaction is off. Clear the cache by removing the index directory when
+Forge is not running (only this derived cache, not saved sessions).
+
+Every candidate still goes through the existing list/read registry, including
+permissions, hooks, bounded reads and redaction. Current redacted content and
+chunk-size fingerprints permit reuse across queries while changed content is
+reindexed. Deleted/rejected files are not used as evidence. Actual excerpt text
+and source lines are assembled from current authorized file content, never
+from the cache. Up to 64 entries per working directory are kept, each with a
+1 MiB serialized payload cap; older derived entries are evicted. This bounds
+logical payloads, not SQLite file allocation. A new indexing schema uses a
+new fingerprint. Missing SQLite support (e.g. early Node 22), inaccessible
+or corrupt databases, and cache failures fall back to ordinary ranking.
+No dependency, background indexing, embedding requests or extra model calls
+are required. This stage reuses term statistics, not document reads or model
+outputs; it does not promise faster local inference.
