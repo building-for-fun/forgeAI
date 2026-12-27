@@ -1,15 +1,17 @@
 import type { ToolResult } from "../tools/types";
+import { rankSourceEvidence, type RelevanceTrace } from "./relevance";
 import type { ContextStats, Message, ToolDefinition } from "./context";
 
 export type EvidenceMetadata = {
   sourceChars: number;
   includedChars: number;
   truncated: boolean;
-  representation: "raw" | "excerpt" | "checklist-index" | "listing-prefix";
+  representation: "raw" | "excerpt" | "checklist-index" | "listing-prefix" | "ranked-excerpts";
   contextTrimmed?: boolean;
   sourcePath?: string;
   range?: { startLine?: number; endLine?: number };
   checklist?: { open: number; included: number };
+  relevance?: RelevanceTrace;
   listing?: { returned: number; included: number; scanTruncated: boolean };
 };
 export type ToolEvidence = ToolResult & { evidence: EvidenceMetadata };
@@ -51,7 +53,7 @@ export function openChecklist(text: string): string[] {
  */
 export function formatEvidence(
   name: string, rawArgs: string, result: ToolResult, maxChars: number,
-  documentAware = false, checklistOnly = false
+  documentAware = false, checklistOnly = false, relevanceQuery?: string
 ): ToolEvidence {
   const args = parseArgs(rawArgs);
   const path = name === "read_file" ? args.path : name === "list_files" ? args.directory : undefined;
@@ -90,9 +92,17 @@ export function formatEvidence(
       }
     } catch { /* non-JSON result: use ordinary excerpt */ }
   }
+  if (documentAware && !checklistOnly && relevanceQuery !== undefined &&
+      name === "read_file" && result.status === "success" && !evidence.range) {
+    const ranked = rankSourceEvidence(result.message, relevanceQuery, budget);
+    evidence.relevance = ranked.trace;
+    if (ranked.message !== undefined) return finish(ranked.message, "ranked-excerpts", true);
+    // No match is not proof the answer is absent. Keep the raw source when
+    // it fits; otherwise use the normal prefix excerpt, not a checklist index.
+  }
   if ((!checklistOnly || result.status !== "success" || name !== "read_file") && result.message.length <= budget) return finish(result.message, "raw", false);
 
-  if (documentAware && result.status === "success" && name === "read_file" &&
+  if (documentAware && relevanceQuery === undefined && result.status === "success" && name === "read_file" &&
       typeof path === "string" && (checklistOnly || /\.(md|markdown)$/i.test(path)) && !evidence.range) {
     const items = openChecklist(result.message);
     if (items.length || checklistOnly) {

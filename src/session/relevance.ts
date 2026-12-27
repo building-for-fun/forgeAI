@@ -1,0 +1,148 @@
+/** Lightweight local ranking of already-authorized, redacted source text. */
+export type RelevanceTrace = {
+  method: "bm25-heading-v1";
+  queryTermCount: number;
+  candidateChunks: number;
+  matchedChunks: number;
+  scannedChars: number;
+  scanTruncated: boolean;
+  selected: { startLine: number; endLine: number; score: number; matchedTerms: number }[];
+  fallback?: "no-query-terms" | "no-lexical-match" | "budget-too-small";
+};
+
+type Chunk = { text: string; heading: string; startLine: number; endLine: number };
+const MAX_SCAN_CHARS = 500_000;
+const STOP = new Set("a an the of in on at to for with and or but is are was were be been being do does did how what where when why who which can could would should will about from by this that these those me please explain tell answer using according say says".split(" "));
+
+function terms(text: string): string[] {
+  return (text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
+    .filter(word => word.length > 1 && !STOP.has(word));
+}
+
+function frequencies(words: string[]): Map<string, number> {
+  const result = new Map<string, number>();
+  for (const word of words) result.set(word, (result.get(word) ?? 0) + 1);
+  return result;
+}
+
+/** Break on Markdown headings and bounded line groups; retain original line
+ * locations and the heading path. Fences do not create false headings.
+ * Exceptionally long lines may span several chunks sharing a source line.
+ */
+function chunkDocument(text: string, limit: number): Chunk[] {
+  const result: Chunk[] = [];
+  const headings: string[] = [];
+  let lines: string[] = [];
+  let length = 0;
+  let start = 0;
+  let end = 0;
+  let fence: string | undefined;
+  const flush = () => {
+    if (lines.some(line => line.trim())) result.push({
+      text: lines.join("\n"), heading: headings.filter(Boolean).join(" > "),
+      startLine: start, endLine: end,
+    });
+    lines = [];
+    length = 0;
+  };
+  const append = (part: string, line: number) => {
+    if (lines.length && length + part.length + 1 > limit) flush();
+    if (!lines.length) start = line;
+    lines.push(part);
+    length += part.length + (lines.length > 1 ? 1 : 0);
+    end = line;
+  };
+
+  for (const [index, line] of text.split("\n").entries()) {
+    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    const heading = !fence && !marker ? /^(#{1,6})\s+(.+)$/.exec(line) : null;
+    if (heading) {
+      flush();
+      headings.length = heading[1].length;
+      headings[heading[1].length - 1] = heading[2].slice(0, 160);
+    }
+    if (marker) {
+      if (!fence) fence = marker;
+      else if (marker[0] === fence[0] && marker.length >= fence.length && /^\s*(?:`+|~+)\s*$/.test(line)) fence = undefined;
+    }
+    if (!line.trim() && length >= Math.floor(limit * 0.65)) flush();
+    if (line.length <= limit) append(line, index + 1);
+    else {
+      flush();
+      for (let offset = 0; offset < line.length; offset += limit) {
+        append(line.slice(offset, offset + limit), index + 1);
+        flush();
+      }
+    }
+  }
+  flush();
+  return result;
+}
+
+export function rankSourceEvidence(text: string, query: string, maxChars: number): {
+  message?: string; trace: RelevanceTrace;
+} {
+  const budget = Math.max(0, Math.floor(maxChars));
+  // Bounds the amount of text the ranker tokenizes. This is not a file-read limit.
+  const scanned = text.slice(0, MAX_SCAN_CHARS);
+  const queryTerms = [...new Set(terms(query))].slice(0, 64);
+  const chunks = chunkDocument(scanned, Math.max(120, Math.min(800, Math.floor(budget * 0.6))));
+  const trace: RelevanceTrace = {
+    method: "bm25-heading-v1", queryTermCount: queryTerms.length, candidateChunks: chunks.length,
+    matchedChunks: 0, scannedChars: scanned.length, scanTruncated: scanned.length < text.length, selected: [],
+  };
+  if (!queryTerms.length) return { trace: { ...trace, fallback: "no-query-terms" } };
+
+  const documents = chunks.map((chunk, index) => {
+    const body = terms(chunk.text);
+    return { chunk, index, freq: frequencies(body), heading: new Set(terms(chunk.heading)), length: body.length };
+  });
+  const avg = Math.max(1, documents.reduce((sum, doc) => sum + doc.length, 0) / Math.max(1, documents.length));
+  const df = new Map(queryTerms.map(term => [term, documents.reduce((n, doc) =>
+    n + (doc.freq.has(term) || doc.heading.has(term) ? 1 : 0), 0)]));
+  const k1 = 1.2, b = 0.75;
+  const ranked = documents.map(doc => {
+    let score = 0, matchedTerms = 0;
+    for (const term of queryTerms) {
+      const tf = doc.freq.get(term) ?? 0;
+      const headingMatch = doc.heading.has(term);
+      if (!tf && !headingMatch) continue;
+      matchedTerms++;
+      const n = df.get(term) ?? 0;
+      const idf = Math.log(1 + (documents.length - n + 0.5) / (n + 0.5));
+      score += idf * (tf * (k1 + 1) / (tf + k1 * (1 - b + b * doc.length / avg)) +
+        (headingMatch ? 0.65 : 0));
+    }
+    return { ...doc, score, matchedTerms };
+  }).filter(doc => doc.matchedTerms > 0)
+    .sort((a, b) => b.score - a.score || a.index - b.index);
+  trace.matchedChunks = ranked.length;
+  if (!ranked.length) return { trace: { ...trace, fallback: "no-lexical-match" } };
+
+  const header = "[Ranked source excerpts; not exhaustive. Cite source line ranges. Unselected text is unknown." +
+    (trace.scanTruncated ? " Ranking scanned only a bounded prefix." : "") + "]\n";
+  const selected: typeof ranked = [];
+  const render = (doc: typeof ranked[number]) => {
+    const c = doc.chunk;
+    return "[Lines " + c.startLine + "-" + c.endLine +
+      (c.heading ? "; heading: " + c.heading.slice(-160) : "") + "]\n" + c.text;
+  };
+  let used = header.length;
+  for (const doc of ranked) {
+    const size = render(doc).length + (selected.length ? 2 : 0);
+    if (used + size > budget) continue;
+    selected.push(doc);
+    used += size;
+    // Keep trace overhead bounded even when the source consists of many tiny chunks.
+    if (selected.length === 12) break;
+  }
+  if (!selected.length) return { trace: { ...trace, fallback: "budget-too-small" } };
+
+  // Present in source order for coherent reading, while exposing ranking scores.
+  selected.sort((a, b) => a.index - b.index);
+  trace.selected = selected.map(doc => ({
+    startLine: doc.chunk.startLine, endLine: doc.chunk.endLine,
+    score: Math.round(doc.score * 1000) / 1000, matchedTerms: doc.matchedTerms,
+  }));
+  return { message: header + selected.map(render).join("\n\n"), trace };
+}

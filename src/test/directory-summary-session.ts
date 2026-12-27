@@ -148,6 +148,25 @@ try {
   assert.equal(partial.verification, undefined);
   cutOff = false;
 
+  // Focused source questions rank before the single synthesis call.
+  writeFileSync("docs/long.md", "# Flowers\\n" + "Orchids are flowers.\\n".repeat(600) +
+    "# Sandbox\\nCommands require sandbox approval.");
+  const beforeRank = completionRequests;
+  const relevantTraces: string[] = [];
+  const focused = createAgentSession({
+    profile: "general",
+    onEvent: event => {
+      if (event.type === "context.selected") relevantTraces.push(
+        ...event.trace.toolResults.map(result => result.evidence?.representation ?? ""));
+    },
+  });
+  await focused.send("What does docs/long.md say about sandbox approval?");
+  assert.equal(completionRequests, beforeRank + 1);
+  assert.deepEqual(relevantTraces, ["ranked-excerpts"]);
+  assert.match(JSON.stringify(received.messages), /Commands require sandbox approval/);
+  assert.doesNotMatch(JSON.stringify(received.messages), /Orchids are flowers/);
+  assert.equal(received.tools, undefined);
+
   // A connection that has started streaming but never ends must be aborted.
   stall = true;
   process.env.FORGE_MODEL_DEADLINE_MS = "350";

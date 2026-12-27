@@ -588,7 +588,8 @@ export class AgentSession {
           role: "tool",
           tool_call_id: id,
           content: JSON.stringify(formatEvidence(name, redact(argumentsJSON),
-            { ...result, message }, max, true, checklistOnly)),
+            { ...result, message }, max, true, checklistOnly,
+            intent.kind === "source-analysis" && intent.focus === "question" ? redact(intent.query) : undefined)),
         });
         return result;
       };
@@ -613,6 +614,9 @@ export class AgentSession {
           "Disclose missing or clipped evidence. A checklist index with included equal to open covers all extracted open items, not the whole document. " +
           (checklistProjection
             ? "The checklist counts refer to the entire source, not a priority section. Write one numbered action per indexed unchecked item in source order; use the exact source line reference in brackets, e.g. 1. [L12] Action. Do not replace source line numbers with sequence numbers. Preserve all subrequirements and priority labels. Do not invent statuses for other items. Omit introductions, completed sections, timelines, and repeated summaries. "
+            : "") +
+          (intent.focus === "question"
+            ? "Answer the specific question concisely and cite the selected source line ranges. Ranked excerpts are not exhaustive. If evidence is insufficient or ranking found no lexical match, say so rather than assuming the answer is absent. "
             : "") +
           (failed.length ? "Could not read: " + failed.join(", ") + ". " : "") +
           "Do not investigate other files or perform changes."

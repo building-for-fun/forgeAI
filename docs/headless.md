@@ -84,6 +84,35 @@ answers incomplete. The router recognizes conservative, explicit relative
 text-file requests, not every possible paraphrase. Ambiguous, compound and
 write requests stay in the agent loop. Tool allowlists apply to both paths.
 
+## Local relevance ranking
+
+For focused questions with an explicit relative text source, Forge can rank
+chunks before the synthesis request:
+
+```bash
+forge --profile general -p "What does docs/todo.md say about sandbox?" --trace-context --output-format json
+forge --profile general -p "Using docs/safety.md, answer: How are command permissions enforced?" --trace-context
+```
+
+This first version uses BM25 lexical scoring with a heading-match boost,
+camel-case token splitting, source line ranges and a strict excerpt character
+budget. It uses the existing permission-aware read tool and redacts its output
+before ranking. It makes no embedding calls, model calls for ranking, persistent
+index or repository-wide scan. The source question is still synthesized using
+the selected model.
+
+The trace reports `ranked-excerpts` and `evidence.relevance` with chunk counts,
+selected source line ranges, scores and matched-term counts. Scores are relative
+relevance weights, not probabilities or factual confidence. The ranker scans
+at most a 500,000-character prefix of the retrieved source; if no lexical match
+is found or no chunk fits, Forge falls back to raw or clipped prefix evidence
+with a reason in the trace. Unselected text is not evidence of absence.
+
+Whole-document summaries and checklist action plans retain their previous
+selection behavior. This is a lexical retrieval foundation, not semantic
+embedding search, and the initial question router expects an explicit named
+source.
+
 ## Response verification
 
 For an explicit checklist action plan in the general profile, Forge asks the
