@@ -58,12 +58,51 @@ synthetic workspace, 1,600-character source budget and no persistent cache.
 
 Lexical strict passes 14/25; passage recall 84.375%; false positives 5/8;
 negative abstention 37.5%; denied correct 1/1; extra sources 2. This is not
-a target to optimize the fixture against. Live semantic metrics are pending.
+a target to optimize the fixture against.
+
+## Reported live validation (Nomic, cutoff 0.40)
+
+| Mode | Strict passes | Passage recall | False positives | Negative abstention | Embedded chunks |
+|---|---:|---:|---:|---:|---:|
+| Lexical | 14/25 | 84.375% | 5/8 | 37.5% | 0 |
+| Adaptive | 15/25 | 87.5% | 5/8 | 37.5% | 0 |
+| Guarded fusion | 15/25 | 43.75% | 0/8 | 100% | 1 |
+| Guarded recovery | 15/25 | 59.375% | 3/8 | 62.5% | 8 |
+
+All four modes correctly rejected the denied read (1/1), with zero embedding
+failures. Recovery passed 9/16 answerable cases and 5/8 negative cases;
+fusion passed 6/16 answerable cases and 8/8 negatives. Adaptive passed
+11/16 answerable cases and 3/8 negatives. The equal strict total masks a
+substantial precision-recall trade-off.
+
+Recovery restored three answerable cases relative to fusion: audit paraphrase,
+cross-expiration and cross-approval. It also introduced three false-positive
+selections relative to fusion: biometric approval, sharing-link extension and
+audit signatures. Those questions share vocabulary with genuine documentation,
+but the requested facts are unsupported.
+
+Five single-source answerable failures had no semantic candidates:
+direct-input, paraphrase-duplicates, paraphrase-revoke,
+paraphrase-render-errors and paraphrase-throttle. Cross-storage missed both passages; cross-export
+missed its billing passage.
 
 ## Release decision
 
-Compare guarded recovery with adaptive and guarded fusion, including losses
-on answerable questions, false positives and embedding failures. Any denied
-read failure blocks release. No setting should be promoted on these
-synthetic results alone. Keep the experimental retrieval flags opt-in;
-document limitations, and repeat on a new corpus if changing the algorithm.
+The generalization check does not support promoting guarded fusion or recovery
+as a default. The recovery rule increases candidate eligibility but cannot
+establish that a passage answers the user's specific claim. Lowering the
+cutoff or adding vocabulary from this corpus is not a validated solution.
+Keep the experimental flags opt-in and publish these results alongside the
+earlier 19/22 regression result. No algorithm or threshold change was made
+in response to this run.
+
+For the next reliability milestone, evaluate answer-level citation grounding,
+correct abstention, and end-to-end agent performance on real project tasks;
+measure latency and resource use separately. Distinguish retrieval failure
+from generation failure. Any future grounding changes require a new
+post-freeze corpus; these 25 cases are now regression cases rather than
+unseen validation. Any denied-read failure blocks release.
+
+The opt-in implementation may be considered for a release explicitly labeled
+experimental, subject to CI and maintainer approval; it is not a validated
+default retrieval upgrade.

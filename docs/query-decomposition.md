@@ -290,3 +290,5 @@ cache are used by this benchmark.
 
 
 The subsequent user-reported live Nomic run at 0.40 confirmed 19/22 strict passes, 80% passage recall, zero false-positive queries, 100% negative abstention, and no embedding failures. See [post-freeze validation](retrieval-validation.md) for the next separate corpus.
+
+The fresh gallery validation subsequently found identical 15/25 strict totals for adaptive, fusion and recovery, with recovery reintroducing three false positives relative to fusion. The [validation report](retrieval-validation.md) records the precision-recall trade-off; keep the experiment opt-in without tuning on this corpus.
