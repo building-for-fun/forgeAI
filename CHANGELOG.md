@@ -4,9 +4,13 @@ Forge uses versioned, tag-based releases. Each version describes what changed,
 why it matters, how to try it, and the limitations that remain. Changes under
 **Unreleased** are in development, not yet promised as a release.
 
-## [Unreleased] — Local knowledge engine (planned v0.4.0)
+## [Unreleased]
 
-Forge is building a reusable local knowledge layer on top of its context engine.
+No unreleased changes yet.
+
+## [0.4.0] — Local knowledge engine
+
+Forge adds a reusable local knowledge layer on top of its context engine.
 This milestone reuses lexical statistics between requests and compares evidence
 across documents, without a separate database service or an embedding model.
 
@@ -26,13 +30,17 @@ across documents, without a separate database service or an embedding model.
   within a scan. Term coverage remains the primary relevance guard; filename
   priority breaks ties rather than overriding stronger content scores.
   The trace reports the ranking method and document/chunk counts.
-
 - **Offline retrieval evaluation.** Run `npm run eval:retrieval` (or append
   `-- --json`) to score the production document-discovery path against a
   frozen, labeled 13-case fixture corpus. Reports top-1 hit rate, recall@3,
   reciprocal rank, passage coverage and abstention accuracy, with per-case
   misses. No LLM, embeddings, network or SQLite service is required.
   The offline test runner checks baseline regressions.
+
+- **Version-specific GitHub release notes.** The release workflow extracts the
+  exact package version's changelog section, validates that it exists and
+  publishes those notes alongside the release artifact. Future and historical
+  sections are excluded. Missing, duplicate or empty notes fail validation.
 
 ### Security and resilience
 
@@ -66,7 +74,8 @@ Run twice with the same documents and context budget. Look for
 - The initial retrieval fixture baseline passed 12/13 cases, with 90.9%
   top-1 hit rate, recall@3, MRR and passage recall on 11 answerable cases,
   and correct abstention on both negative cases. The vocabulary-mismatch
-  case is a known lexical failure, not excluded from scoring. See
+  case is a known lexical failure, not excluded from scoring. The local
+  CLI replay reproduced all benchmark metrics and passed the regression test. See
   [retrieval evaluation](docs/retrieval-evaluation.md).
 - Semantic embeddings, vector and hybrid retrieval are not yet included.
   Model inference remains dependent on hardware and provider.
