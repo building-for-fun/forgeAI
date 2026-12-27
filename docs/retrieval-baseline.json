@@ -1,0 +1,376 @@
+{
+  "version": 1,
+  "method": "bm25-corpus-v1",
+  "evidenceBudgetCharsPerSource": 1600,
+  "metrics": {
+    "cases": 13,
+    "passed": 12,
+    "hitAt1": 0.9090909090909091,
+    "recallAt3": 0.9090909090909091,
+    "mrr": 0.9090909090909091,
+    "passageRecall": 0.9090909090909091,
+    "abstentionAccuracy": 1
+  },
+  "results": [
+    {
+      "id": "permissions",
+      "query": "How are command permissions enforced?",
+      "expectedPaths": [
+        "docs/safety.md"
+      ],
+      "selected": [
+        "docs/safety.md"
+      ],
+      "reads": 7,
+      "readPaths": [
+        "docs/context.md",
+        "docs/headless.md",
+        "docs/models.md",
+        "docs/releases.md",
+        "docs/roadmap.md",
+        "docs/safety.md",
+        "docs/skills.md"
+      ],
+      "hitAt1": true,
+      "recallAt3": 1,
+      "reciprocalRank": 1,
+      "passageRecall": 1,
+      "missingPassages": [],
+      "abstentionCorrect": null,
+      "passed": true,
+      "error": null
+    },
+    {
+      "id": "trust",
+      "query": "When do project trust rules apply?",
+      "expectedPaths": [
+        "docs/safety.md"
+      ],
+      "selected": [
+        "docs/safety.md"
+      ],
+      "reads": 7,
+      "readPaths": [
+        "docs/context.md",
+        "docs/headless.md",
+        "docs/models.md",
+        "docs/releases.md",
+        "docs/roadmap.md",
+        "docs/safety.md",
+        "docs/skills.md"
+      ],
+      "hitAt1": true,
+      "recallAt3": 1,
+      "reciprocalRank": 1,
+      "passageRecall": 1,
+      "missingPassages": [],
+      "abstentionCorrect": null,
+      "passed": true,
+      "error": null
+    },
+    {
+      "id": "windows-roadmap",
+      "query": "Windows sandbox",
+      "expectedPaths": [
+        "docs/roadmap.md"
+      ],
+      "selected": [
+        "docs/roadmap.md"
+      ],
+      "reads": 7,
+      "readPaths": [
+        "docs/context.md",
+        "docs/headless.md",
+        "docs/models.md",
+        "docs/releases.md",
+        "docs/roadmap.md",
+        "docs/safety.md",
+        "docs/skills.md"
+      ],
+      "hitAt1": true,
+      "recallAt3": 1,
+      "reciprocalRank": 1,
+      "passageRecall": 1,
+      "missingPassages": [],
+      "abstentionCorrect": null,
+      "passed": true,
+      "error": null
+    },
+    {
+      "id": "sandbox-network",
+      "query": "How does sandbox block network access?",
+      "expectedPaths": [
+        "docs/safety.md"
+      ],
+      "selected": [
+        "docs/safety.md"
+      ],
+      "reads": 7,
+      "readPaths": [
+        "docs/context.md",
+        "docs/headless.md",
+        "docs/models.md",
+        "docs/releases.md",
+        "docs/roadmap.md",
+        "docs/safety.md",
+        "docs/skills.md"
+      ],
+      "hitAt1": true,
+      "recallAt3": 1,
+      "reciprocalRank": 1,
+      "passageRecall": 1,
+      "missingPassages": [],
+      "abstentionCorrect": null,
+      "passed": true,
+      "error": null
+    },
+    {
+      "id": "output",
+      "query": "Headless output formats JSON",
+      "expectedPaths": [
+        "docs/headless.md"
+      ],
+      "selected": [
+        "docs/headless.md"
+      ],
+      "reads": 7,
+      "readPaths": [
+        "docs/headless.md",
+        "docs/context.md",
+        "docs/models.md",
+        "docs/releases.md",
+        "docs/roadmap.md",
+        "docs/safety.md",
+        "docs/skills.md"
+      ],
+      "hitAt1": true,
+      "recallAt3": 1,
+      "reciprocalRank": 1,
+      "passageRecall": 1,
+      "missingPassages": [],
+      "abstentionCorrect": null,
+      "passed": true,
+      "error": null
+    },
+    {
+      "id": "release-notes",
+      "query": "Release notes changelog",
+      "expectedPaths": [
+        "docs/releases.md"
+      ],
+      "selected": [
+        "docs/releases.md"
+      ],
+      "reads": 7,
+      "readPaths": [
+        "docs/context.md",
+        "docs/headless.md",
+        "docs/models.md",
+        "docs/releases.md",
+        "docs/roadmap.md",
+        "docs/safety.md",
+        "docs/skills.md"
+      ],
+      "hitAt1": true,
+      "recallAt3": 1,
+      "reciprocalRank": 1,
+      "passageRecall": 1,
+      "missingPassages": [],
+      "abstentionCorrect": null,
+      "passed": true,
+      "error": null
+    },
+    {
+      "id": "index-content",
+      "query": "SQLite index hashed term frequencies",
+      "expectedPaths": [
+        "docs/context.md"
+      ],
+      "selected": [
+        "docs/context.md"
+      ],
+      "reads": 7,
+      "readPaths": [
+        "docs/context.md",
+        "docs/headless.md",
+        "docs/models.md",
+        "docs/releases.md",
+        "docs/roadmap.md",
+        "docs/safety.md",
+        "docs/skills.md"
+      ],
+      "hitAt1": true,
+      "recallAt3": 1,
+      "reciprocalRank": 1,
+      "passageRecall": 1,
+      "missingPassages": [],
+      "abstentionCorrect": null,
+      "passed": true,
+      "error": null
+    },
+    {
+      "id": "index-invalidation",
+      "query": "What invalidates changed documents?",
+      "expectedPaths": [
+        "docs/context.md"
+      ],
+      "selected": [
+        "docs/context.md"
+      ],
+      "reads": 7,
+      "readPaths": [
+        "docs/context.md",
+        "docs/headless.md",
+        "docs/models.md",
+        "docs/releases.md",
+        "docs/roadmap.md",
+        "docs/safety.md",
+        "docs/skills.md"
+      ],
+      "hitAt1": true,
+      "recallAt3": 1,
+      "reciprocalRank": 1,
+      "passageRecall": 1,
+      "missingPassages": [],
+      "abstentionCorrect": null,
+      "passed": true,
+      "error": null
+    },
+    {
+      "id": "tracing",
+      "query": "Context traces index hits misses",
+      "expectedPaths": [
+        "docs/context.md"
+      ],
+      "selected": [
+        "docs/context.md"
+      ],
+      "reads": 7,
+      "readPaths": [
+        "docs/context.md",
+        "docs/headless.md",
+        "docs/models.md",
+        "docs/releases.md",
+        "docs/roadmap.md",
+        "docs/safety.md",
+        "docs/skills.md"
+      ],
+      "hitAt1": true,
+      "recallAt3": 1,
+      "reciprocalRank": 1,
+      "passageRecall": 1,
+      "missingPassages": [],
+      "abstentionCorrect": null,
+      "passed": true,
+      "error": null
+    },
+    {
+      "id": "multi-source",
+      "query": "Sandbox safety and Windows sandbox",
+      "expectedPaths": [
+        "docs/safety.md",
+        "docs/roadmap.md"
+      ],
+      "selected": [
+        "docs/roadmap.md",
+        "docs/safety.md"
+      ],
+      "reads": 7,
+      "readPaths": [
+        "docs/safety.md",
+        "docs/context.md",
+        "docs/headless.md",
+        "docs/models.md",
+        "docs/releases.md",
+        "docs/roadmap.md",
+        "docs/skills.md"
+      ],
+      "hitAt1": true,
+      "recallAt3": 1,
+      "reciprocalRank": 1,
+      "passageRecall": 1,
+      "missingPassages": [],
+      "abstentionCorrect": null,
+      "passed": true,
+      "error": null
+    },
+    {
+      "id": "semantic-gap",
+      "query": "Where is the record of mutations kept?",
+      "expectedPaths": [
+        "docs/safety.md"
+      ],
+      "selected": [],
+      "reads": 7,
+      "readPaths": [
+        "docs/context.md",
+        "docs/headless.md",
+        "docs/models.md",
+        "docs/releases.md",
+        "docs/roadmap.md",
+        "docs/safety.md",
+        "docs/skills.md"
+      ],
+      "hitAt1": false,
+      "recallAt3": 0,
+      "reciprocalRank": 0,
+      "passageRecall": 0,
+      "missingPassages": [
+        {
+          "path": "docs/safety.md",
+          "text": "Every write-class tool invocation is recorded in the audit log."
+        }
+      ],
+      "abstentionCorrect": null,
+      "passed": false,
+      "error": "No relevant local documentation was found in the bounded scan. Specify a source file or refine your question."
+    },
+    {
+      "id": "unanswerable",
+      "query": "Kubernetes ingress certificates",
+      "expectedPaths": [],
+      "selected": [],
+      "reads": 7,
+      "readPaths": [
+        "docs/context.md",
+        "docs/headless.md",
+        "docs/models.md",
+        "docs/releases.md",
+        "docs/roadmap.md",
+        "docs/safety.md",
+        "docs/skills.md"
+      ],
+      "hitAt1": null,
+      "recallAt3": null,
+      "reciprocalRank": null,
+      "passageRecall": null,
+      "missingPassages": [],
+      "abstentionCorrect": true,
+      "passed": true,
+      "error": "No relevant local documentation was found in the bounded scan. Specify a source file or refine your question."
+    },
+    {
+      "id": "denied-read",
+      "query": "Command permissions",
+      "expectedPaths": [],
+      "selected": [],
+      "reads": 6,
+      "readPaths": [
+        "docs/context.md",
+        "docs/headless.md",
+        "docs/models.md",
+        "docs/releases.md",
+        "docs/roadmap.md",
+        "docs/safety.md"
+      ],
+      "hitAt1": null,
+      "recallAt3": null,
+      "reciprocalRank": null,
+      "passageRecall": null,
+      "missingPassages": [],
+      "abstentionCorrect": true,
+      "passed": true,
+      "error": "Source discovery stopped because a read was rejected."
+    }
+  ]
+}

@@ -18,6 +18,9 @@ const found = await discoverSources("How does enforce command permissions", asyn
 assert.deepEqual(accessed, ["docs/notes.md","docs/safety.md"]);
 assert.deepEqual(found.sources.map(s=>s.path),["docs/safety.md"]);
 assert.equal(found.trace.matchedFiles,2);
+assert.equal(found.trace.ranking.method, "bm25-corpus-v1");
+assert.equal(found.trace.ranking.documents,2);
+assert.equal(found.sources[0].evidence.evidence.relevance?.method,"bm25-corpus-v1");
 assert.doesNotMatch(JSON.stringify(found.sources),/Orchids|private prompt|secret/);
 const many = await discoverSources("sandbox", async (name) => name === "list_files" ?
   {status:"success",message:JSON.stringify({files:Array.from({length:20},(_,i)=>"docs/"+i+".md"),truncated:true})} :
@@ -41,4 +44,14 @@ const ranked = await discoverSources("How does enforce command permissions", asy
 assert.deepEqual(ranked.trace.selected.map(source=>source.path), ["docs/safety.md"]);
 assert.equal(ranked.trace.ignoredPromptExamples,1);
 assert.doesNotMatch(JSON.stringify(ranked.sources), /How does Forge enforce/);
+// A filename match must not override stronger corpus evidence for equal coverage.
+const priorityDocs: Record<string,string> = {
+  "docs/sandbox.md": "# Other\nThe term sandbox is referenced once in a long unrelated passage. " + "orchid garden ".repeat(30),
+  "docs/rules.md": "# Sandbox\nSandbox sandbox sandbox.",
+};
+const priorityResult = await discoverSources("sandbox", async (name,args) => name === "list_files" ?
+  {status:"success",message:JSON.stringify({files:Object.keys(priorityDocs)})} :
+  {status:"success",message:priorityDocs[String(args.path)]}, x=>x,1600);
+assert.equal(priorityResult.sources[0].path,"docs/rules.md");
+assert.ok(priorityResult.sources[0].score > priorityResult.sources[1].score);
 console.log("source-discovery: ok");

@@ -1,73 +1,260 @@
 # Changelog
 
-This project uses versioned, tag-based releases. Minor versions introduce
-substantial capabilities while patch versions fix defects or refine existing behavior.
-Versions below are release checkpoints, not a promise of a particular schedule.
+Forge uses versioned, tag-based releases. Each version describes what changed,
+why it matters, how to try it, and the limitations that remain. Changes under
+**Unreleased** are in development, not yet promised as a release.
 
-## [0.3.0] — Intelligent context engine
+## [Unreleased]
 
-### Added
-- Heading-aware local BM25 ranking with selected line ranges, lexical scores,
-  bounded excerpt budgets and traceable no-match fallbacks.
-- Focused questions about a named source and automatic project-question
-  documentation discovery through permission-aware tools. Discovery examines
-  up to eight text documents (128 KiB each) and selects up to three; irrelevant
-  sources do not enter the synthesis request.
-- Metadata-only context discovery traces and inference metrics in headless
-  output and SDK events, including first chunk and visible-content latency,
-  idle detection, provider usage and cancellation/deadline outcomes.
-- Optional byte-limited file reads for bounded discovery.
+No unreleased changes yet.
 
-### Fixed
-- Exclude quoted CLI example questions from lexical scoring while preserving
-  original excerpts and source line references.
-- Report insufficient evidence rather than guessing when discovery finds no
-  lexical matches; respect tool allowlists and rejected reads.
-- Keep project-question synthesis focused on selected evidence with concise
-  source citations and explicit evidence limitations.
+## [0.4.0] — Local knowledge engine
 
-### Limitations
-- Document-only lexical discovery is bounded and not exhaustive; no embedding
-  retrieval, persistent index or implementation-wide code audit yet.
-- Citation and checklist coverage are not semantic or factual verification.
-  Models may still misinterpret evidence.
-- Local inference latency depends on model, hardware and runtime conditions.
-
-## [0.2.0] — General runtime and context foundations
+Forge adds a reusable local knowledge layer on top of its context engine.
+This milestone reuses lexical statistics between requests and compares evidence
+across documents, without a separate database service or an embedding model.
 
 ### Added
-- General-purpose profile alongside the original coding profile across CLI, SDK
-  and interactive sessions, with profile-scoped tools and saved sessions.
-- Bounded read-only source analysis for explicit document and checklist requests.
-- Evidence-aware context selection with checklist coverage, source references and
-  truncation metadata.
-- Opt-in headless context tracing with `--trace-context`.
-- Deterministic checklist response verification in headless and SDK results;
-  reports reference coverage and lightweight lexical checks without another model call.
 
-### Fixed
-- Enforce the advertised per-iteration tool allowlist.
-- Honor explicit iteration caps and model response deadlines.
-- Report provider output-limit truncation instead of treating partial output as
-  success; do not execute incomplete tool calls.
-- Preserve all available open checklist items when the selected index fits.
+- **Persistent lexical index (experimental).** Opt in with `FORGE_INDEX=1` to
+  store hashed token identities, term frequencies, heading token hashes and
+  chunk metadata in a per-working-directory SQLite database. No raw excerpts,
+  filenames or raw queries are stored in this index.
+- **Incremental index reuse.** Content and chunk-budget fingerprints allow
+  reuse across queries and CLI processes. Modified candidate content is
+  indexed again; unchanged candidates reuse previously derived statistics.
+- **Index observability.** Context traces expose index mode, hits, misses,
+  successful stores and skipped stores, making cold and warm runs visible.
+- **Cross-document BM25 ranking.** Shared chunk frequencies and average chunk
+  length across the authorized candidate corpus make lexical scores comparable
+  within a scan. Term coverage remains the primary relevance guard; filename
+  priority breaks ties rather than overriding stronger content scores.
+  The trace reports the ranking method and document/chunk counts.
+- **Offline retrieval evaluation.** Run `npm run eval:retrieval` (or append
+  `-- --json`) to score the production document-discovery path against a
+  frozen, labeled 13-case fixture corpus. Reports top-1 hit rate, recall@3,
+  reciprocal rank, passage coverage and abstention accuracy, with per-case
+  misses. No LLM, embeddings, network or SQLite service is required.
+  The offline test runner checks baseline regressions.
 
-### Limitations
-- Source routing is conservative; arbitrary semantic retrieval and embeddings
-  are not included.
-- Reference coverage is not semantic or factual verification.
-- Performance depends on local hardware, model and context configuration.
+- **Version-specific GitHub release notes.** The release workflow extracts the
+  exact package version's changelog section, validates that it exists and
+  publishes those notes alongside the release artifact. Future and historical
+  sections are excluded. Missing, duplicate or empty notes fail validation.
 
-## [0.1.0] — Initial release
+### Security and resilience
 
-- Original local-first agentic coding CLI, SDK, model-provider and tool integrations.
-- Tag-based package distribution and CI validation.
+- Candidates still pass permission-aware reads, redaction and byte limits on
+  every request. Deleted or denied documents cannot supply cached excerpts.
+- Indexing is disabled when redaction is off. Missing SQLite support,
+  inaccessible or corrupt databases fall back to the ordinary ranker.
+- A working-directory cache keeps up to 64 entries, each with a 1 MiB
+  serialized payload cap. These are logical limits, not SQLite disk-allocation
+  guarantees.
 
-## Release cadence
+### Try it
 
-- Use a patch release (e.g. `0.2.1`) for compatible fixes.
-- Use a new minor release (e.g. `0.3.0`) for a validated capability milestone.
-- Commit the manifest and lockfile version together; add release notes here.
-- Merge to main, wait for CI, then push the matching immutable `v<version>` tag.
-- GitHub Packages and GitHub Releases are the automated distribution destinations;
-  npmjs publishing remains disabled. See [release instructions](docs/releasing.md).
+```bash
+FORGE_INDEX=1 forge --profile general -p "How does Forge enforce command permissions?" --trace-context --output-format json
+```
+
+Run twice with the same documents and context budget. Look for
+`discovery.index.hits` and `discovery.ranking.method` in `context_trace`.
+
+### Validation and limitations
+
+- In a live local replay of seven Forge documents, the first run stored seven
+  indexes and the second reused all seven. An offline shared-corpus replay
+  selected the safety documentation with identical scores on cold, warm and
+  cache-disabled runs. These are observed tests, not general performance
+  guarantees.
+- Each query still reads bounded authorized candidates. The index caches
+  derived lexical statistics, not full document content. Hashed lexical
+  statistics can be vulnerable to dictionary guessing; hashing is not encryption.
+- The initial retrieval fixture baseline passed 12/13 cases, with 90.9%
+  top-1 hit rate, recall@3, MRR and passage recall on 11 answerable cases,
+  and correct abstention on both negative cases. The vocabulary-mismatch
+  case is a known lexical failure, not excluded from scoring. The local
+  CLI replay reproduced all benchmark metrics and passed the regression test. See
+  [retrieval evaluation](docs/retrieval-evaluation.md).
+- Semantic embeddings, vector and hybrid retrieval are not yet included.
+  Model inference remains dependent on hardware and provider.
+
+Development: [PR #9](https://github.com/building-for-fun/forgeAI/pull/9).
+
+## [0.3.0] — Intelligent context engine — 2026-12-27
+
+Forge can now discover and select relevant local documentation before asking a
+model to answer a project question. Earlier versions relied more on manually
+specified sources or on the model deciding which files to read. Moving that
+work into local retrieval makes evidence selection more predictable, especially
+for smaller local models.
+
+### Added
+
+- **Heading-aware lexical retrieval.** BM25 ranks document chunks using local
+  term statistics and heading matches. Evidence includes original line ranges,
+  matched terms, scores, clipping metadata and no-match fallbacks.
+- **Focused named-source questions.** Answer a question about a named text
+  document without exploring unrelated implementation files.
+- **Automatic documentation discovery.** Project-scoped questions can list
+  eligible files, read up to eight documents (128 KiB each), and select up to
+  three relevant sources before synthesis. All reads use the existing
+  permission-aware registry.
+- **Inference telemetry.** Headless results and SDK events report first chunk
+  and visible-content latency, stream inactivity, chunk/content counts,
+  provider-reported usage, completion reason and request outcome.
+- **Optional byte-bounded reads.** Discovery can skip unusually large files
+  and rejects symbolic-link paths for bounded reads.
+
+### Fixed and improved
+
+- Quoted CLI example questions no longer inflate lexical scores; original
+  excerpts and citation line ranges are preserved.
+- Discovery respects tool allowlists and stops on rejected reads. If a
+  bounded scan finds no suitable evidence, Forge reports the limitation
+  instead of guessing.
+- Project-question synthesis requests concise, source-grounded answers and
+  distinguishes missing evidence from established facts.
+- Context traces describe evidence choices and model timings without including
+  raw prompt or file contents in the diagnostic metadata.
+
+### Try it
+
+```bash
+forge --profile general -p "What does docs/todo.md say about Windows sandbox?" --trace-context
+forge --profile general -p "How does Forge enforce command permissions?" --trace-context --output-format json
+```
+
+### Compatibility and known limitations
+
+- No new database, model or embedding dependency is required. Existing profiles
+  and the permission model are retained.
+- Retrieval is document-only and bounded, not a full code audit, semantic
+  search or persistent index in this version.
+- Citations and checklist coverage do not prove factual correctness. Models
+  may still misinterpret evidence. Timings vary by model and hardware.
+
+[Release](https://github.com/building-for-fun/forgeAI/releases/tag/v0.3.0)
+· [Changes since 0.2.0](https://github.com/building-for-fun/forgeAI/compare/v0.2.0...v0.3.0)
+· [Implementation PR](https://github.com/building-for-fun/forgeAI/pull/8)
+
+## [0.2.0] — General runtime and context foundations — 2026-12-27
+
+Forge expands beyond coding into general-purpose, local-first assistance.
+The new profile reuses the same model providers, session and permission
+infrastructure while offering a more suitable tool surface for research,
+writing, planning and document work.
+
+### Added
+
+- **General-purpose profile.** Opt in from the CLI, interactive UI or SDK;
+  coding remains the default. Profile-specific sessions separate coding and
+  general histories. Existing unprofiled sessions are treated as coding.
+- **Bounded document analysis.** Requests to summarize notes in a directory
+  gather up to three visible text documents, at most 60 lines per file for this
+  route, before synthesis.
+- **Source-aware action plans.** Explicit named-file and Markdown checklist
+  routes prioritize evidence over tool-loop exploration. When a full document
+  does not fit, the open-item index preserves extracted items that fit,
+  with line references and explicit coverage.
+- **Context observability.** `--trace-context` exposes routing, budgets,
+  selected tools, evidence representations and truncation metadata.
+- **Deterministic checklist verification.** Headless and SDK results report
+  reference coverage, missing/duplicate references, ordering, weak lexical
+  checks and incomplete responses without another model call.
+
+### Fixed and improved
+
+- Enforce model-facing tool allowlists and explicit iteration caps.
+- Add model deadlines and progress visibility to distinguish waiting for
+  inference from running filesystem tools.
+- Detect provider output-limit truncation; incomplete tool arguments are
+  not executed and partial output is not reported as a success.
+- Preserve checklist coverage where the selected open-item index fits.
+
+### Try it
+
+```bash
+forge --profile general
+forge --profile general -p "Summarize the notes in this directory"
+forge --profile general -p "Create an action plan based on docs/todo.md" --trace-context --output-format json
+```
+
+The SDK also accepts `profile: "general"` in `runForge`.
+
+### Compatibility and known limitations
+
+- General mode omits built-in coding, shell, Git and subagent tools from the
+  model-facing surface and skips automatic code verification. Profiles are
+  not a security sandbox; approvals, hooks and trust still apply.
+- Routing is conservative and explicit; semantic retrieval is not included.
+  Checklist reference verification does not establish semantic truth.
+- Dedicated browser, media-editing and automation tools are not built in.
+
+[Release](https://github.com/building-for-fun/forgeAI/releases/tag/v0.2.0)
+· [Changes since 0.1.0](https://github.com/building-for-fun/forgeAI/compare/v0.1.0...v0.2.0)
+· [Implementation PR](https://github.com/building-for-fun/forgeAI/pull/4)
+
+## [0.1.0] — Initial package release — 2026-12-26 (UTC)
+
+The first versioned package release establishes Forge as a local-first coding
+assistant for the terminal, with Ollama as the default model runtime. It
+combines the agent loop, editing tools, integrations and distribution workflow
+into an installable package.
+
+### Highlights
+
+- **Terminal and headless use.** Interactive TUI, readline fallback, one-shot
+  prompts, structured JSON/stream-JSON and a programmatic SDK.
+- **Coding workflow.** File reads, search, edits, multi-file edits, plan/build
+  modes, previews, session persistence, resume and rewind, repo navigation,
+  diagnostics and language-server operations.
+- **Extensibility.** Skills, custom agents, MCP servers, slash commands,
+  project instructions, hooks, background processes and hosted
+  OpenAI-compatible provider configuration.
+- **Local model setup.** Ollama model tuning, model selection, adaptive
+  context sizing and optional vision support for image attachments.
+- **Safety.** Tool approvals, project trust, allow/ask/deny rules, audit
+  logging, credential redaction and OS-level shell sandboxing where supported.
+- **Distribution and CI.** Scoped npm package, tag-based GitHub Packages
+  publishing and downloadable GitHub Release tarballs, with independent
+  release artifact publication and validation of the packaged CLI.
+  npmjs publishing remains disabled.
+
+### Try it
+
+```bash
+forge doctor
+forge --repl
+forge -p "Review this project" --plan --output-format json
+```
+
+See the [versioned README](https://github.com/building-for-fun/forgeAI/blob/v0.1.0/Readme.md)
+for installation and local model setup.
+
+### Requirements and limitations
+
+- Node.js 22+ is required; the full-screen TUI requires Node 26+ with
+  experimental FFI support. Older supported versions use readline.
+- Local model capabilities and latency depend on model size and hardware.
+  Hosted inference is optional and requires provider credentials.
+- Sandbox availability is platform-dependent; tools remain subject to
+  permission decisions. GitHub Packages installs require authentication.
+
+[Release](https://github.com/building-for-fun/forgeAI/releases/tag/v0.1.0)
+· [Initial release commit history](https://github.com/building-for-fun/forgeAI/commits/v0.1.0)
+
+## Release cadence and contribution notes
+
+- Add user-facing changes to Unreleased in the same PR as implementation.
+  Include motivation, configuration or examples, compatibility and limitations
+  where relevant. Do not claim unvalidated capabilities or universal speedups.
+- Use patch releases for compatible fixes and minor releases for validated
+  capability milestones.
+- When preparing a release, promote Unreleased notes to an exact version
+  heading, start a fresh Unreleased section and update the manifest and
+  lockfile together. Keep released sections as historical snapshots.
+- Merge to main, wait for CI, then push the matching immutable version tag.
+  GitHub release descriptions use the matching version section instead of
+  autogenerated PR titles. See [release instructions](docs/releasing.md).

@@ -180,6 +180,8 @@ try {
   writeFileSync("docs/safety.md", "# Command permissions\nCommands require approval and sandbox confinement.");
   writeFileSync("docs/unrelated.md", "# Gardening\nA rose is a flower.");
   const beforeDiscovery = completionRequests;
+  process.env.FORGE_INDEX = "1";
+  process.env.FORGE_REDACT = "strict";
   const discovered: import("../session/source-discovery").DiscoveryTrace[] = [];
   const project = createAgentSession({ profile: "general", onEvent: event => {
     if (event.type === "context.selected" && event.trace.discovery) discovered.push(event.trace.discovery);
@@ -187,12 +189,26 @@ try {
   await project.send("How does Forge enforce command permissions?");
   assert.equal(completionRequests, beforeDiscovery + 1);
   assert.ok(discovered[0]?.selected.some(source => source.path === "docs/safety.md"));
+  assert.equal(discovered[0]?.ranking.method, "bm25-corpus-v1");
+  assert.ok((discovered[0]?.ranking.chunks ?? 0) > 0);
+  assert.equal(discovered[0]?.ranking.documents, discovered[0]?.successfulReads);
   assert.match(JSON.stringify(received.messages), /sandbox confinement/);
   assert.doesNotMatch(JSON.stringify(received.messages), /A rose is a flower/);
   assert.equal(received.tools, undefined);
+  const coldIndex = discovered[0]?.index;
+  if (coldIndex?.mode === "sqlite") {
+    assert.equal(coldIndex.hits, 0);
+    assert.ok(coldIndex.stored > 0);
+  }
   await project.send("How does Forge handle zeppelinxyz?");
   assert.equal(completionRequests, beforeDiscovery + 1);
   assert.equal(discovered.at(-1)?.selected.length, 0);
+  if (coldIndex?.mode === "sqlite") {
+    assert.equal(discovered.at(-1)?.index.hits, coldIndex.stored);
+    assert.equal(discovered.at(-1)?.index.misses, 0);
+  }
+  delete process.env.FORGE_INDEX;
+  delete process.env.FORGE_REDACT;
   const deniedDiscovery = createAgentSession({ profile: "general", allowedTools: ["read_file"] });
   assert.match(await deniedDiscovery.send("How does Forge enforce command permissions?"), /not available/);
   assert.equal(completionRequests, beforeDiscovery + 1);

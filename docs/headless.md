@@ -222,13 +222,46 @@ Single questions explicitly about Forge or this project/repository/codebase use
 the permission-aware file registry before synthesis. Discovery considers the
 bounded `list_files` result, ranks visible text-document paths (prioritizing
 topic matches and docs), reads up to eight documents of at most 128 KiB each,
-then selects at most three using matched query-term coverage and BM25 excerpt
-scores. Single-term matches are excluded when stronger multi-term matches exist. Oversized documents are skipped; rejected reads stop discovery.
+then selects at most three using matched query-term coverage and shared-corpus
+BM25 excerpt scores. Candidate chunks from all successfully read documents
+contribute document-frequency and average-length statistics; scores are comparable
+within the same bounded scan. Filename priority breaks score ties, rather than
+overriding stronger content matches. Single-term matches are excluded when stronger multi-term matches exist. Oversized documents are skipped; rejected reads stop discovery.
 Only selected redacted excerpts enter the model context. Trace route
 `project-question` includes discovery counts, ignored question-example counts and selected paths and scores,
-including when no evidence is found. No extra inference call is used for
+including when no evidence is found. `discovery.ranking` reports `bm25-corpus-v1`,
+the number of documents, chunks and matched chunks. Named-source questions keep
+`bm25-heading-v1` (single-source statistics). No extra inference call is used for
 retrieval. No match returns an explicit lack-of-evidence message, not a guess.
 
 This is a bounded documentation search, not a full code audit; generic questions
 and compound requests keep the normal agent route. Scores are heuristic and
 lexical matches do not guarantee semantic relevance or correctness.
+
+## Optional persistent lexical index (experimental)
+
+Enable with `FORGE_INDEX=1 forge --profile general -p "How does Forge enforce command permissions?" --trace-context --output-format json`.
+Run a second project question with the same context budget to observe warm
+hits in `context_trace[].discovery.index` (`mode`, `hits`, `misses`, `stored`,
+`notStored`). Index entries contain hashes of token identities, term frequencies,
+heading token hashes, chunk lengths, and content fingerprints, not source
+excerpts, filenames, raw query text or embeddings. They are stored in a
+per-working-directory SQLite cache under `FORGE_HOME/index/` (default
+`~/.forge/index/`). Hashed lexical data may still reveal information via
+dictionary guessing; it is not encryption. The feature is opt-in and disabled
+when redaction is off. Clear the cache by removing the index directory when
+Forge is not running (only this derived cache, not saved sessions).
+
+Every candidate still goes through the existing list/read registry, including
+permissions, hooks, bounded reads and redaction. Current redacted content and
+chunk-size fingerprints permit reuse across queries while changed content is
+reindexed. Deleted/rejected files are not used as evidence. Actual excerpt text
+and source lines are assembled from current authorized file content, never
+from the cache. Up to 64 entries per working directory are kept, each with a
+1 MiB serialized payload cap; older derived entries are evicted. This bounds
+logical payloads, not SQLite file allocation. A new indexing schema uses a
+new fingerprint. Missing SQLite support (e.g. early Node 22), inaccessible
+or corrupt databases, and cache failures fall back to ordinary ranking.
+No dependency, background indexing, embedding requests or extra model calls
+are required. This stage reuses term statistics, not document reads or model
+outputs; it does not promise faster local inference.

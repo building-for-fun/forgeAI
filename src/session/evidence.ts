@@ -1,3 +1,4 @@
+import type { LexicalIndex } from "./lexical-index";
 import type { DiscoveryTrace } from "./source-discovery";
 import type { ToolResult } from "../tools/types";
 import { rankSourceEvidence, type RelevanceTrace } from "./relevance";
@@ -54,7 +55,7 @@ export function openChecklist(text: string): string[] {
  */
 export function formatEvidence(
   name: string, rawArgs: string, result: ToolResult, maxChars: number,
-  documentAware = false, checklistOnly = false, relevanceQuery?: string
+  documentAware = false, checklistOnly = false, relevanceQuery?: string, index?: LexicalIndex
 ): ToolEvidence {
   const args = parseArgs(rawArgs);
   const path = name === "read_file" ? args.path : name === "list_files" ? args.directory : undefined;
@@ -95,7 +96,7 @@ export function formatEvidence(
   }
   if (documentAware && !checklistOnly && relevanceQuery !== undefined &&
       name === "read_file" && result.status === "success" && !evidence.range) {
-    const ranked = rankSourceEvidence(result.message, relevanceQuery, budget);
+    const ranked = rankSourceEvidence(result.message, relevanceQuery, budget, index);
     evidence.relevance = ranked.trace;
     if (ranked.message !== undefined) return finish(ranked.message, "ranked-excerpts", true);
     // No match is not proof the answer is absent. Keep the raw source when
