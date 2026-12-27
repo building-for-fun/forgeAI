@@ -6,7 +6,13 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 ## [Unreleased]
 
-No unreleased changes yet.
+### Documentation
+
+- Slimmed the project README into a quick-start landing page and introduced
+  a dedicated documentation index in `docs/user-guide/` with installation, usage, configuration and
+  integration guides. Existing technical documentation and URLs are retained.
+  The Markdown structure is intended to support a future documentation site
+  without adding a framework, build step or runtime dependency today.
 
 ## [0.5.0] — Semantic Intelligence (experimental)
 
