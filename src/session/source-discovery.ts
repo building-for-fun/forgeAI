@@ -3,6 +3,7 @@ import type { ToolResult } from "../tools/types";
 import type { ToolEvidence } from "./evidence";
 import { rankCorpusEvidence, rankSemanticEvidence } from "./relevance";
 import type { SemanticOptions, SemanticTrace } from "./semantic";
+import { decomposeQuery, type DiscoveryOptions } from "./query-decomposition";
 
 const MAX_READS = 8;
 const MAX_SELECTED = 3;
@@ -20,6 +21,13 @@ export type DiscoveryTrace = {
   ranking: ReturnType<typeof rankCorpusEvidence>["ranking"];
   index: { mode: OpenIndex["mode"]; hits: number; misses: number; stored: number; notStored: number };
   semantic?: SemanticTrace;
+  decomposition?: {
+    method: "query-decomposition-v1";
+    facetBudgetChars: number;
+    semanticDeferred: boolean;
+    facets: { query: string; status: "selected" | "no-match"; path?: string;
+      ranges: {startLine:number;endLine:number;score:number;matchedTerms:number}[]; ranking: ReturnType<typeof rankCorpusEvidence>["ranking"] }[];
+  };
   selected: { path: string; matchedTerms: number; score: number }[];
 };
 type Source = { path: string; evidence: ToolEvidence; matchedTerms: number; score: number };
@@ -31,8 +39,40 @@ function eligible(path: string): boolean {
     !/^(?:agents|claude|skill|copilot-instructions|credentials|secrets?)\./i.test(parts.at(-1) ?? "");
 }
 
+function rankLexical(documents: {path:string;message:string}[], query: string, redact: (text:string)=>string,
+  perSourceChars:number, cache:OpenIndex, trace:DiscoveryTrace, priority:(path:string)=>number) {
+  const corpus = rankCorpusEvidence(documents.map(doc => doc.message), query, perSourceChars, cache.index);
+  const matches: Source[] = [];
+  for (const [i, document] of documents.entries()) {
+    const ranked = corpus.results[i];
+    const indexStatus = ranked.trace.indexStatus;
+    if (indexStatus === "hit") trace.index.hits++;
+    else if (indexStatus) {
+      trace.index.misses++;
+      if (indexStatus === "stored") trace.index.stored++;
+      else trace.index.notStored++;
+    }
+    trace.ignoredPromptExamples += ranked.trace.ignoredPromptExamples ?? 0;
+    const selected = ranked.trace.selected;
+    if (ranked.message === undefined || !selected.length) continue;
+    const evidence: ToolEvidence = {
+      status: "success", message: ranked.message,
+      evidence: { sourceChars: document.message.length, includedChars: ranked.message.length,
+        truncated: true, representation: "ranked-excerpts", sourcePath: redact(document.path).slice(0, 300), relevance: ranked.trace },
+    };
+    // Compare the strongest single chunk; tie its coverage and score together.
+    const best = [...selected].sort((a,b) => b.matchedTerms-a.matchedTerms || b.score-a.score)[0];
+    matches.push({ path: document.path, evidence, matchedTerms: best.matchedTerms, score: best.score });
+  }
+  // Coverage first, then comparable corpus scores. Path priority is only a tie-breaker.
+  const bestCoverage = Math.max(0, ...matches.map(match => match.matchedTerms));
+  const sources = matches.filter(match => match.matchedTerms >= Math.min(2, bestCoverage)).sort((a,b) => b.matchedTerms-a.matchedTerms || b.score-a.score ||
+    priority(b.path)-priority(a.path) || a.path.localeCompare(b.path)).slice(0, MAX_SELECTED);
+  return { sources, matches, ranking:corpus.ranking };
+}
+
 export async function discoverSources(
-  query: string, execute: Execute, redact: (text: string) => string, perSourceChars: number, cache: OpenIndex = { mode: "disabled" }, semantic?: SemanticOptions
+  query: string, execute: Execute, redact: (text: string) => string, perSourceChars: number, cache: OpenIndex = { mode: "disabled" }, semantic?: SemanticOptions, options?: DiscoveryOptions
 ): Promise<{ sources: Source[]; trace: DiscoveryTrace; error?: string }> {
   const trace: DiscoveryTrace = { method: "document-discovery-v1", listedFiles: 0, eligibleFiles: 0,
     listingTruncated: false, attemptedReads: 0, successfulReads: 0, matchedFiles: 0, ignoredPromptExamples: 0, ranking: { method: "bm25-corpus-v1", documents: 0, chunks: 0, matchedChunks: 0 }, index: { mode: cache.mode, hits: 0, misses: 0, stored: 0, notStored: 0 }, selected: [] };
@@ -61,36 +101,50 @@ export async function discoverSources(
     trace.successfulReads++;
     documents.push({ path, message: redact(result.message.split("\n[hook]")[0]) });
   }
-  // Compute shared statistics only after the authorized candidate set is known.
-  const corpus = rankCorpusEvidence(documents.map(doc => doc.message), redact(query), perSourceChars, cache.index);
-  trace.ranking = corpus.ranking;
-  const matches: Source[] = [];
-  for (const [i, document] of documents.entries()) {
-    const ranked = corpus.results[i];
-    const indexStatus = ranked.trace.indexStatus;
-    if (indexStatus === "hit") trace.index.hits++;
-    else if (indexStatus) {
-      trace.index.misses++;
-      if (indexStatus === "stored") trace.index.stored++;
-      else trace.index.notStored++;
+  // Each facet ranks the same authorized, redacted scan. The total character
+  // budget across the two selected pieces never exceeds one original source.
+  const safeQuery = redact(query);
+  const facets = options?.decompose && perSourceChars >= 600 ? decomposeQuery(safeQuery) : undefined;
+  if (facets) {
+    const facetBudget = Math.floor((perSourceChars-2)/facets.length);
+    trace.decomposition = {method:"query-decomposition-v1",facetBudgetChars:facetBudget,semanticDeferred:!!semantic,facets:[]};
+    const selectedByPath = new Map<string,Source>();
+    const matched = new Set<string>();
+    for (const facet of facets) {
+      const facetTerms = new Set(words(facet));
+      const ranked = rankLexical(documents,facet,redact,facetBudget,cache,trace,
+        path=>words(path).filter(term=>facetTerms.has(term)).length*10 + (/^(?:docs|documentation)\//i.test(path)?3:!path.includes("/")?2:0));
+      trace.ranking.documents = documents.length;
+      trace.ranking.chunks += ranked.ranking.chunks;
+      trace.ranking.matchedChunks += ranked.ranking.matchedChunks;
+      ranked.matches.forEach(match=>matched.add(match.path));
+      const best = ranked.sources[0];
+      trace.decomposition.facets.push({query:facet,status:best?"selected":"no-match",
+        ...(best?{path:redact(best.path)}:{}),ranges:best?.evidence.evidence.relevance?.selected.map(({startLine,endLine,score,matchedTerms})=>({startLine,endLine,score,matchedTerms}))??[],
+        ranking:ranked.ranking});
+      if (!best) continue;
+      const previous = selectedByPath.get(best.path);
+      if (!previous) selectedByPath.set(best.path,best);
+      else {
+        const first = previous.evidence.message, second = best.evidence.message;
+        const message = first===second?first:first+"\n\n"+second;
+        // Facet scores are not comparable. Preserve them separately in the
+        // facet trace; retain source citations and never mislabel merged scores.
+        const { relevance: _relevance, ...metadata } = previous.evidence.evidence;
+        selectedByPath.set(best.path,{...previous,evidence:{status:"success",message,
+          evidence:{...metadata,includedChars:message.length}}});
+      }
     }
-    trace.ignoredPromptExamples += ranked.trace.ignoredPromptExamples ?? 0;
-    const selected = ranked.trace.selected;
-    if (ranked.message === undefined || !selected.length) continue;
-    const evidence: ToolEvidence = {
-      status: "success", message: ranked.message,
-      evidence: { sourceChars: document.message.length, includedChars: ranked.message.length,
-        truncated: true, representation: "ranked-excerpts", sourcePath: redact(document.path).slice(0, 300), relevance: ranked.trace },
-    };
-    // Compare the strongest single chunk; tie its coverage and score together.
-    const best = [...selected].sort((a,b) => b.matchedTerms-a.matchedTerms || b.score-a.score)[0];
-    matches.push({ path: document.path, evidence, matchedTerms: best.matchedTerms, score: best.score });
+    trace.matchedFiles = matched.size;
+    const sources = [...selectedByPath.values()];
+    // Scores in this legacy summary refer to the first selected facet for each path.
+    trace.selected = sources.map(({path,matchedTerms,score})=>({path:redact(path),matchedTerms,score}));
+    return sources.length ? {sources,trace} : fail("No relevant local documentation was found in the bounded scan for either query facet. Specify a source file or refine your question.");
   }
-  trace.matchedFiles = matches.length;
-  // Coverage first, then comparable corpus scores. Path priority is only a tie-breaker.
-  const bestCoverage = Math.max(0, ...matches.map(match => match.matchedTerms));
-  let sources = matches.filter(match => match.matchedTerms >= Math.min(2, bestCoverage)).sort((a,b) => b.matchedTerms-a.matchedTerms || b.score-a.score ||
-    priority(b.path)-priority(a.path) || a.path.localeCompare(b.path)).slice(0, MAX_SELECTED);
+  const lexical = rankLexical(documents,safeQuery,redact,perSourceChars,cache,trace,priority);
+  trace.ranking = lexical.ranking;
+  trace.matchedFiles = lexical.matches.length;
+  let sources = lexical.sources;
   if (semantic && sources.length) {
     trace.semantic = { method: "cosine-fallback-v1", status: "skipped-lexical",
       candidateChunks: 0, embeddedChunks: 0, minScore: semantic.minScore, capped: false, ...(semantic.model ? { model: semantic.model } : {}) };
@@ -120,4 +174,5 @@ export async function discoverSources(
   return sources.length ? { sources, trace } : fail("No relevant local documentation was found in the bounded scan. Specify a source file or refine your question." +
     (trace.semantic?.status === "failed" ? " Local embedding fallback was unavailable; check your Ollama model and configuration." : ""));
 }
+
 

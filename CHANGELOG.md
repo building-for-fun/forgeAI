@@ -6,7 +6,24 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 ## [Unreleased]
 
-No unreleased changes yet.
+### Added
+
+- **Adaptive query decomposition (experimental).** Enable
+  `FORGE_QUERY_DECOMPOSITION=1` to independently rank two explicit facets of
+  a supported project-documentation question and assemble their evidence.
+  The same permission-checked candidate scan is reused; there are no extra
+  file reads, chat calls, or embedding calls for decomposed questions.
+  The combined excerpt budget is bounded by one normal source budget.
+  Context traces expose each facet, selected source, line ranges, scores,
+  and missing evidence. Unsupported questions retain the existing route;
+  semantic fallback is deferred for decomposed questions.
+  See [query decomposition](docs/query-decomposition.md).
+- **Adaptive retrieval evaluation.** The unchanged 22-case synthetic
+  holdout compares lexical and opt-in adaptive retrieval. Offline,
+  decomposition alone improved strict passes from 13 to 14 and multi-source
+  passes from 2/3 to 3/3; false positives remained 3 and denied reads remained
+  blocked. These are retrieval-only fixture results, not answer-quality or
+  live-model measurements.
 
 ## [0.5.0] — Semantic Intelligence (experimental)
 

@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverSources } from "../session/source-discovery";
 import { semanticFromEnv, type SemanticOptions } from "../session/semantic";
+import { discoveryOptionsFromEnv, type DiscoveryOptions } from "../session/query-decomposition";
 import { documents, retrievalCases, type RetrievalCase } from "./retrieval-fixtures";
 
 export const EVIDENCE_BUDGET = 1600;
@@ -9,6 +10,7 @@ export async function evaluateRetrieval(
   cases: readonly RetrievalCase[] = retrievalCases,
   corpus: Readonly<Record<string, string>> = documents,
   semantic?: SemanticOptions,
+  options?: DiscoveryOptions,
 ) {
   const results = [];
   for (const task of cases) {
@@ -21,7 +23,7 @@ export async function evaluateRetrieval(
       const content = corpus[path];
       return content === undefined ? { status: "error", message: "Fixture not found" } :
         { status: "success", message: content };
-    }, text => text, EVIDENCE_BUDGET, { mode: "disabled" }, semantic);
+    }, text => text, EVIDENCE_BUDGET, { mode: "disabled" }, semantic, options);
     const selected = found.sources.map(source => source.path);
     const expectedPaths = [...new Set(task.expected.map(passage => passage.path))];
     const matchedPaths = expectedPaths.filter(path => selected.includes(path));
@@ -45,6 +47,7 @@ export async function evaluateRetrieval(
       passed: expectedPaths.length ? missingPassages.length === 0 : abstentionCorrect,
       error: found.error ?? null,
       ...(found.trace.semantic ? { semantic: found.trace.semantic } : {}),
+      ...(found.trace.decomposition ? { decomposition: found.trace.decomposition } : {}),
     });
   }
   const average = (values: (number | boolean | null)[]) => {
@@ -52,7 +55,7 @@ export async function evaluateRetrieval(
     return applicable.length ? applicable.reduce<number>((sum, value) => sum + Number(value), 0) / applicable.length : null;
   };
   return {
-    version: 1, method: semantic?.grounding ? "bm25-corpus-v1+concept-support-v1+cosine-fallback-v1" : semantic ? "bm25-corpus-v1+cosine-fallback-v1" : "bm25-corpus-v1", evidenceBudgetCharsPerSource: EVIDENCE_BUDGET,
+    version: 1, method: (semantic?.grounding ? "bm25-corpus-v1+concept-support-v1+cosine-fallback-v1" : semantic ? "bm25-corpus-v1+cosine-fallback-v1" : "bm25-corpus-v1") + (options?.decompose ? "+query-decomposition-v1" : ""), evidenceBudgetCharsPerSource: EVIDENCE_BUDGET,
     metrics: {
       cases: results.length,
       passed: results.filter(result => result.passed).length,
@@ -68,12 +71,14 @@ export async function evaluateRetrieval(
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const semantic = semanticFromEnv();
-  const report = await evaluateRetrieval(retrievalCases, documents, semantic);
+  const options = discoveryOptionsFromEnv();
+  const report = await evaluateRetrieval(retrievalCases, documents, semantic, options);
   if (process.argv.includes("--json")) console.log(JSON.stringify(report, null, 2));
   else {
     console.table(report.results.map(result => ({
       case: result.id, selected: result.selected.join(", ") || "(none)",
       passageRecall: result.passageRecall, passed: result.passed,
+      ...(options?.decompose ? { facets: result.decomposition?.facets.map(f=>f.status).join(", ")??"-" } : {}),
       ...(semantic ? { semantic: result.semantic?.status ?? "-", bestScore: result.semantic?.bestScore ?? null,
         topSource: result.semantic?.topCandidates?.[0]?.sourcePath ?? "-",
         ...(semantic.grounding ? { grounded: result.semantic?.grounding?.eligibleChunks ?? null } : {}),
@@ -83,6 +88,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(semantic ? "Fixture benchmark with local embedding fallback; no chat model calls." : "Fixture benchmark only; no model calls. Known misses are reported, not hidden.");
   }
 }
+
 
 
 

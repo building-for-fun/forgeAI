@@ -3,13 +3,14 @@ import { fileURLToPath } from "node:url";
 import { evaluateRetrieval } from "./retrieval";
 import { holdoutCases, holdoutDocuments } from "./retrieval-holdout-fixtures";
 import { semanticFromEnv, type SemanticOptions } from "../session/semantic";
+import { discoveryOptionsFromEnv, type DiscoveryOptions } from "../session/query-decomposition";
 
 /** The separate corpus is not used to change the ranker or its thresholds.
  * Recall alone does not penalize irrelevant selected sources. Add source
  * precision, a stricter pass criterion, and disaggregated negative outcomes. */
-export async function evaluateHoldout(semantic?: SemanticOptions) {
+export async function evaluateHoldout(semantic?: SemanticOptions, options?: DiscoveryOptions) {
   // Independent evaluation must not read or write the persistent project cache.
-  const report = await evaluateRetrieval(holdoutCases,holdoutDocuments,semantic ? {...semantic,openCache:undefined} : undefined);
+  const report = await evaluateRetrieval(holdoutCases,holdoutDocuments,semantic ? {...semantic,openCache:undefined} : undefined,options);
   const cases = report.results.map((r,i) => {
     const category = holdoutCases[i].category;
     const extras = r.selected.filter(path => !r.expectedPaths.includes(path));
@@ -45,14 +46,17 @@ export async function evaluateHoldout(semantic?: SemanticOptions) {
 if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   const semantic = semanticFromEnv();
   const lexical = await evaluateHoldout();
-  const report = semantic ? await evaluateHoldout(semantic) : lexical;
-  if (process.argv.includes("--json")) console.log(JSON.stringify({lexical, ...(semantic ? {semantic:report}: {})},null,2));
+  const options = discoveryOptionsFromEnv();
+  const report = semantic || options ? await evaluateHoldout(semantic,options) : lexical;
+  if (process.argv.includes("--json")) console.log(JSON.stringify({lexical, ...(options ? {adaptive:report} : semantic ? {semantic:report}: {})},null,2));
   else {
     console.table(report.results.map(r=>({case:r.id,category:r.category,selected:r.selected.join(", ")||"-",
-      passed:r.passed,strict:r.strictPassed,semantic:r.semantic?.status??"-"})));
+      passed:r.passed,strict:r.strictPassed,semantic:r.semantic?.status??"-", ...(options?.decompose ? {facets:r.decomposition?.facets.map(f=>f.status).join(", ")??"-"} : {})})));
     console.table(report.categories);
     console.log("Lexical metrics:",lexical.metrics);
-    if (semantic) console.log("Semantic metrics:",report.metrics);
+    if (options) console.log("Adaptive metrics:",report.metrics);
+    else if (semantic) console.log("Semantic metrics:",report.metrics);
     console.log("Separate synthetic corpus, no default changes or persistent cache.");
   }
 }
+
