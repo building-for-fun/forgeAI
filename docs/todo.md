@@ -62,6 +62,18 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [x] `forge doctor` / `/doctor` (Node, model server, config, sandbox, tools, MCP, project)
 - [ ] Auto-update
 
+## P7 — Documentation (deferred)
+
+The documentation hub is sufficient for now; prioritize the context engine before
+building or deploying a separate website. Keep new feature guides and changelog
+entries up to date as part of normal development.
+
+- [x] Slim project README and create the Markdown documentation hub (`docs/user-guide/README.md`)
+- [ ] Build a static documentation website from the Markdown guides (evaluate Astro Starlight); add sidebar navigation, search and mobile-friendly layouts
+- [ ] Add a documentation-only CI build and deployment workflow with link validation
+- [ ] Set up a dedicated documentation domain
+- [ ] Introduce versioned documentation, a CLI/SDK API reference and end-to-end tutorials
+
 ## Already shipped (initial feature set)
 
 - [x] Plan/build modes, permission + trust model, `/diff`, `/undo`
