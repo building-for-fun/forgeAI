@@ -21,6 +21,7 @@ let cutOff = false;
 let unsolicitedTool = false;
 let fakeContent = 'Podcast launches on Friday.';
 let received: Record<string, unknown> = {};
+const hasOfferedTools = (request: Record<string, unknown>) => Array.isArray(request.tools) && request.tools.length > 0;
 const server = createServer((req, res) => {
   if (!req.url?.endsWith("/chat/completions")) {
     req.resume();
@@ -234,7 +235,7 @@ try {
     fakeContent = "42";
     const original = await runDirect("Compute 17 + 25. Reply with only the number.");
     assert.equal(original.traces[0]?.route, "agent");
-    assert.ok(Array.isArray(received.tools) && received.tools.length > 0);
+    assert.ok(hasOfferedTools(received));
     process.env.FORGE_TASK_PLANNING = "1";
     unsolicitedTool = true;
     const direct = await runDirect("Compute 17 + 25. Reply with only the number.");
@@ -249,7 +250,7 @@ try {
     unsolicitedTool = false;
     const compound = await runDirect("Compute 17 + 25 and write notes.md.");
     assert.equal(compound.traces[0]?.route, "agent");
-    assert.ok(Array.isArray(received.tools) && received.tools.length > 0);
+    assert.ok(hasOfferedTools(received));
     const named = await runDirect("What does docs/notes.md say about the podcast?");
     assert.equal(named.traces[0]?.route, "source-analysis");
     assert.deepEqual(named.calls, ["read_file"]);
@@ -258,6 +259,36 @@ try {
     fakeContent = "Podcast launches on Friday.";
     if (savedPlanning === undefined) delete process.env.FORGE_TASK_PLANNING;
     else process.env.FORGE_TASK_PLANNING = savedPlanning;
+  }
+
+  // Citation diagnostics use only selected active evidence and no extra model calls.
+  const savedCitationVerify = process.env.FORGE_CITATION_VERIFY;
+  try {
+    process.env.FORGE_CITATION_VERIFY = "1";
+    fakeContent = "- Podcast launches on Friday. [docs/notes.md:L1]";
+    const beforeAudit = completionRequests;
+    const cited = await runForge({ prompt: "What does docs/notes.md say about the podcast?", profile: "general", persist: false });
+    assert.equal(completionRequests, beforeAudit + 1);
+    assert.equal(cited.citationVerification?.status, "references-checked");
+    assert.equal(cited.citationVerification?.validCitations, 1);
+    assert.equal(cited.citationVerification?.semanticValidation, false);
+    assert.equal(cited.verification, undefined);
+    fakeContent = "- Podcast launches on Friday. [docs/notes.md:L999]";
+    const incorrect = await runForge({ prompt: "What does docs/notes.md say about the podcast?", profile: "general", persist: false });
+    assert.equal(completionRequests, beforeAudit + 2);
+    assert.equal(incorrect.citationVerification?.status, "incomplete");
+    assert.equal(incorrect.citationVerification?.invalidCitations, 1);
+    assert.equal(incorrect.result, fakeContent);
+    fakeContent = "- Insufficient evidence: No date for the second episode is documented.";
+    const absent = await runForge({ prompt: "What does docs/notes.md say about the second episode?", profile: "general", persist: false });
+    assert.equal(absent.citationVerification?.status, "abstention-only");
+    delete process.env.FORGE_CITATION_VERIFY;
+    const disabled = await runForge({ prompt: "What does docs/notes.md say about the podcast?", profile: "general", persist: false });
+    assert.equal(disabled.citationVerification, undefined);
+  } finally {
+    fakeContent = "Podcast launches on Friday.";
+    if (savedCitationVerify === undefined) delete process.env.FORGE_CITATION_VERIFY;
+    else process.env.FORGE_CITATION_VERIFY = savedCitationVerify;
   }
 
   // A connection that has started streaming but never ends must be aborted.

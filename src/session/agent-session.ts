@@ -31,6 +31,7 @@ import {
 } from "./limits";
 import { fitTools } from "./tool-budget";
 import { verifyChecklistResponse, type ChecklistExpectation } from "./response-verification";
+import { CITATION_INSTRUCTION, verifyCitations } from "./citation-verification";
 import { formatEvidence, openChecklist, traceContext } from "./evidence";
 import { guardModelRequest, modelDeadlineMs } from "./model-request";
 import type { ModelMetrics, ModelProgress } from "./model-request";
@@ -550,6 +551,8 @@ export class AgentSession {
     const bounded = intent.kind !== "agent";
     const route = directPlan?.kind ?? intent.kind;
     if (directPlan) tools = [];
+    const auditCitations = process.env.FORGE_CITATION_VERIFY === "1" &&
+      (intent.kind === "project-question" || (intent.kind === "source-analysis" && intent.focus === "question"));
     let checklistExpectation: ChecklistExpectation | undefined;
     let discovery: DiscoveryTrace | undefined;
     if (intent.kind !== "agent") {
@@ -675,6 +678,7 @@ export class AgentSession {
           "Do not investigate other files or perform changes."
         ) });
       }
+      if (auditCitations) turn.push({ role: "user", content: CITATION_INSTRUCTION });
       // Evidence is now available; the model only needs to synthesize it.
       tools = [];
     }
@@ -878,6 +882,9 @@ export class AgentSession {
       this.emit({ type: "message.end" });
 
       const verifyResponse = (answer: string) => {
+        if (auditCitations) {
+          this.emit({ type: "citations.verified", verification: verifyCitations(context.activeMessages, answer, finishReason) });
+        }
         if (!checklistExpectation) return undefined;
         const verification = verifyChecklistResponse(checklistExpectation, context.activeMessages, answer, finishReason);
         this.emit({ type: "response.verified", verification });

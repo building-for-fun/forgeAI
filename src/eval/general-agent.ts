@@ -10,6 +10,7 @@ type AgentOutput = {
   model_metrics?: {model?:string;metrics?:{outcome?:string}}[];
   context_trace?: {route?:string}[];
   verification?: {status?:string};
+  citation_verification?: import("../session/citation-verification").CitationVerification;
 };
 export type GeneralTask = {
   name:string; files:Record<string,string>; prompt:string;
@@ -97,5 +98,6 @@ export function agentMetrics(out:AgentOutput) {
     routes:[...new Set(out.context_trace?.map(t=>t.route).filter((r):r is string=>typeof r==="string")??[])],
     failedTools:Array.isArray(out.tools)?out.tools.filter(t=>t.status!=="success").length:null,
     truncated:out.truncated===true,
+    ...(out.citation_verification ? { citationVerification: out.citation_verification } : {}),
   };
 }

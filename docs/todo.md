@@ -23,7 +23,9 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 
 - [x] General-agent synthetic end-to-end baseline runner (`npm run eval -- --suite general`): read-only fixture checks and model/tool metrics; maintainer live baseline 7/7 (one run). See `docs/agent-intelligence.md`.
 - [x] First opt-in task-planning policy: direct-answer route for narrow self-contained calculations and explicit no-tool requests; trace and offline tests.
-- [ ] Compare task planning against the frozen live baseline; broaden task understanding, bounded planning, tool selection and answer verification before changing defaults.
+- [x] Opt-in direct-answer live regression 7/7; prompt tokens 903 → 417 for the direct-answer task, no extra model calls.
+- [x] Experimental selected-evidence citation audit for named-source and project questions; structural diagnostics, no semantic guarantee or automatic retry.
+- [ ] Validate citation audit live; extend evidence sufficiency and claim-level checks, broaden task planning and intelligent tool selection before changing defaults.
 
 ## P2 — Headless / SDK / CI
 

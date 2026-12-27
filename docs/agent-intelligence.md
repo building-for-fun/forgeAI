@@ -94,7 +94,57 @@ FORGE_TASK_PLANNING=1 npm run eval -- --suite general --json
 
 Expected direct trace: `route: direct-answer`, reason
 `self-contained-calculation`, no offered tools, one normal model call.
-Other baseline routes should remain unchanged. Live comparison pending.
+Other baseline routes should remain unchanged.
+
+### Live comparison (maintainer report)
+
+The opt-in full run passed 7/7; all six non-direct tasks retained identical
+prompt token counts and tool counts. Direct-answer used 417 prompt tokens
+instead of 903 (486 fewer, 53.8% reduction), three completion tokens, zero
+tools, one model call. The complete run took 86.7s across tasks versus 95.2s
+before. The direct task took 2.4s in the full run but 21.5s in a separate
+smoke run (also 417 prompt tokens). Do not attribute speed differences to the
+routing policy without repeated, controlled measurements.
+
+## Phase 3: experimental selected-evidence citation audit
+
+Set `FORGE_CITATION_VERIFY=1` to request a concise bullet answer with
+`[docs/file.md:L3]` or `[docs/file.md:L3-L5]` citations in named-source
+questions and project questions. The audit operates on the exact active-turn
+tool messages retained in the final model request, not all retrieved files or
+conversation history. It accepts references contained within one selected
+ranked range or the known line count of an untrimmed raw source; it rejects
+unknown files, gaps, invalid bounds, failed/denied reads and context-trimmed
+results. Clipped unnumbered excerpts and merged ranked evidence without
+range metadata cannot establish line coverage. Coordinates describe the
+redacted evidence, not necessarily the original file if redaction changed
+line counts.
+
+Each nonempty line should be a bullet with one factual point and citations,
+or a bullet beginning `Insufficient evidence:`. The report is diagnostic:
+
+- `references-checked`: all factual lines have structurally valid citations.
+- `incomplete`: missing/invalid citation, malformed line, empty answer or
+  non-stop provider finish.
+- `abstention-only`: the model produced only declared abstention bullets;
+  this does not establish whether the answer was actually unavailable.
+
+Headless JSON exposes `citation_verification`, SDK `citationVerification`,
+and streaming emits `citations.verified`. The general evaluation includes
+this metadata when present, without modifying the seven frozen task judges.
+Existing checklist verification is unchanged. No additional model calls,
+tools, retries, automatic rejection, new dependencies or default changes;
+early exits without synthesis do not emit a citation audit. The answer is
+unchanged by the audit. `semanticValidation: false` is deliberate: an
+invented claim can cite a real line, and false abstention remains possible.
+
+```bash
+FORGE_TASK_PLANNING=1 FORGE_CITATION_VERIFY=1 \
+npm run eval -- --suite general --json
+```
+
+Live comparison pending; inspect both task outcomes and citation reports.
+Multiple-source comparison and claim-level entailment are follow-up work.
 
 ## Subsequent increments
 

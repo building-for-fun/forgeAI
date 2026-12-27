@@ -8,11 +8,15 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 ### Added
 
-- **Experimental direct-answer task planning.** Opt in with `FORGE_TASK_PLANNING=1` in general build mode. A conservative zero-extra-model-call policy removes model tools for standalone calculations and explicit single-line no-tools requests, records the route and reason in the context trace, and retains existing routes for ambiguous tasks, approved plans and attachments. No new dependencies or changes to default behavior. Live comparison pending; see [agent intelligence](docs/agent-intelligence.md).
+- **Experimental selected-evidence citation audit.** Opt in with `FORGE_CITATION_VERIFY=1` for named-source and project questions. Requests per-bullet citations or explicit abstention, then audits reference paths and bounds against actual retained successful read evidence. Reports incomplete citations, checked references or abstention-only via SDK, CLI JSON and stream events. No additional model calls or retries; no semantic entailment claim or default changes. Existing checklist verification remains separate. Live comparison pending.
+
+- **Experimental direct-answer task planning.** Opt in with `FORGE_TASK_PLANNING=1` in general build mode. A conservative zero-extra-model-call policy removes model tools for standalone calculations and explicit single-line no-tools requests, records the route and reason in the context trace, and retains existing routes for ambiguous tasks, approved plans and attachments. No new dependencies or changes to default behavior. Maintainer live comparison passed 7/7; direct-answer prompt tokens 903 → 417 (53.8% reduction), one model call, zero tools. Latency varied across runs. See [agent intelligence](docs/agent-intelligence.md).
 
 - **General-agent end-to-end baseline.** Extend the existing evaluation runner with `--suite general` (seven read-only synthetic workspace tasks), `--list`, and a configurable per-task timeout. Validate expected fact/citation checks, unsupported-detail abstention, checklist verification, missing-tool behavior, direct answers without unnecessary tools, and unchanged workspace contents. Collect per-run tool counts, observed routes, model calls, token use and elapsed time from headless JSON. Read-only allowlist, no auto-approval, no trusted fixture grants; isolated temporary Forge home. Existing coding suite remains the default. Checks are deterministic proxies, not semantic entailment judgments. Offline checker and mock runner tested; maintainer live baseline 7/7 on forge-fast, six model calls, no failed tools or truncated responses. See [agent intelligence](docs/agent-intelligence.md).
 
 ### Fixed
+
+- Correct TypeScript control-flow narrowing in two direct-route mock test assertions (CI typecheck failure).
 
 - **Parallel writers:** serialize Git worktree setup against one captured base commit, then retain bounded parallel agent execution and sequential merges. Improve the offline worktree test's failure details. This addresses a possible Git metadata contention failure observed in CI; the original job did not include the underlying Git error.
 
