@@ -1,5 +1,6 @@
 
 import type OpenAI from "openai";
+import { trimToolEvidence } from "./evidence";
 
 export type Message =
   OpenAI.Chat.ChatCompletionMessageParam;
@@ -17,6 +18,7 @@ export type ContextStats = {
 
 export type ContextSelection = {
   messages: Message[];
+  activeMessages: readonly Message[];
   stats: ContextStats;
 };
 
@@ -87,13 +89,7 @@ function compactActiveTurn(
 
       compacted[i] = {
         ...message,
-        content: JSON.stringify({
-          status: "success",
-          message:
-            message.content.slice(0, limit) +
-            "\n[older tool output trimmed to save context; " +
-            "re-read the file if needed]",
-        }),
+        content: trimToolEvidence(message.content, limit),
       };
 
       if (size(compacted) <= maxChars) {
@@ -324,6 +320,7 @@ export function selectContext(options: {
 
   return {
     messages,
+    activeMessages: activeTurn,
     stats: {
       completedTurns: completedTurns.length,
       retainedTurns: retained.length,

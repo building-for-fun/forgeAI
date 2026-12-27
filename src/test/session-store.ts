@@ -21,6 +21,11 @@ assert.deepEqual(listSessions("/repo/a").map((s) => s.id), ["a2", "a1"]);
 assert.deepEqual(listSessions("/repo/b").map((s) => s.id), ["b1"]);
 assert.deepEqual(listSessions("/repo/none"), []);
 
+saveSession({ id: "g1", root: "/repo/a", title: "general", updatedAt: "2026-01-04T00:00:00Z", profile: "general", mode: "build", plan: null, turns });
+assert.deepEqual(listSessions("/repo/a", "code").map((s) => s.id), ["a2", "a1"]);
+assert.deepEqual(listSessions("/repo/a", "general").map((s) => s.id), ["g1"]);
+assert.deepEqual(listSessions("/repo/b", "general"), []);
+
 const session = new AgentSession("sys");
 assert.equal(session.compact(), null);
 session.loadState(turns, "plan text");

@@ -18,6 +18,8 @@ Without the global `forge` command, use `npx tsx src/index.ts -p "..."`.
 | `-p`, `--print` | Headless mode. Optional; a bare prompt also runs headless. |
 | `--output-format <fmt>` | `text` (default), `json`, or `stream-json`. |
 | `--yes`, `--yolo` | Auto-approve write operations (file edits, git commits, etc.). |
+| `--profile code\|general` | Select the coding (default) or general-purpose runtime. |
+| `--trace-context` | Include selected tool/evidence metadata and routing in the headless output. |
 | `--plan` | Read-only tools only; the answer is a plan, nothing is changed. |
 | `--allowed-tools a,b,c` | Restrict which tools the model may use (see `/tools` in the TUI for names). |
 | `--model <name>` | Override `LLM_MODEL` for this run. |
@@ -49,7 +51,7 @@ Use `--yes` only in directories you trust, ideally a throwaway checkout or CI wo
  "duration_ms":16123}
 ```
 
-On failure `is_error` is `true` and `result` holds the error message.
+On failure `is_error` is `true` and `result` holds the error message. A provider-reported `finish_reason: "length"` preserves the partial answer in `result`, sets `truncated: true` and `is_error: true`, and exits with code 1. No incomplete tool calls from that response are executed. SDK callers receive the partial `result` with `truncated: true`.
 
 **stream-json** — newline-delimited JSON events as they happen, ending with the same `result` record:
 
@@ -59,6 +61,52 @@ On failure `is_error` is `true` and `result` holds the error message.
 {"type":"message.delta","text":"The name "}
 {"type":"result","is_error":false,"result":"..."}
 ```
+
+## Context engine (general profile)
+
+For explicit read-only document work, Forge can collect the named source(s)
+through the normal permission-aware registry **before** calling the model.
+The synthesis request does not expose tools, avoiding the repeated model
+round trips normally required to discover and read files.
+
+```bash
+forge --profile general -p "Create an action plan based on docs/todo.md" --trace-context --output-format json
+forge --profile general -p "Compare Readme.md with docs/comparison-and-roadmap.md" --trace-context
+forge --profile general -p "Read docs/todo.md and create an action plan using only its open checklist items. Do not investigate implementation files." --trace-context
+```
+
+The trace is metadata, not hidden model reasoning. Its `route` identifies
+`source-analysis`, `directory-summary`, or the ordinary `agent` loop. For an
+explicit open-checklist request (or an action plan based on a source containing open items), the context includes an index of unchecked
+items with source line numbers and coverage counts. Tool output is still
+bounded by the context budget; missing files or clipped evidence may make
+answers incomplete. The router recognizes conservative, explicit relative
+text-file requests, not every possible paraphrase. Ambiguous, compound and
+write requests stay in the agent loop. Tool allowlists apply to both paths.
+
+## Response verification
+
+For an explicit checklist action plan in the general profile, Forge asks the
+model to cite each unchecked source line (for example, `1. [L12] Action`).
+After the response, a deterministic verifier checks numbered action references
+against the exact checklist index selected for the model request, including
+after context compaction. It reports missing items, omitted evidence, references
+to unknown or unselected lines, duplicate references, malformed or unreferenced
+actions, source ordering and the provider's stop reason. It also flags actions
+that share no nontrivial words with their cited checklist item; this is a weak
+lexical warning, not a semantic entailment check, and may flag valid paraphrases.
+
+JSON/stream-JSON final results and the SDK include a `verification` report when
+applicable; stream-JSON also emits `response.verified`. Text mode prints a
+warning for incomplete verification and reports all metadata with
+`--trace-context`. This report contains line references and counts rather than
+source text. No second model request is made. A failed reference check is
+advisory (the answer is preserved); an incomplete verified plan is not cached
+as a plan for build mode. Existing output-limit failures still exit with code 1.
+
+The `coverageScore` is **reference coverage, not semantic accuracy**. Valid
+citations do not prove an action is correct or includes every subrequirement.
+Other tasks do not receive a checklist verification report.
 
 ## Exit codes
 
@@ -112,3 +160,8 @@ const { result, sessionId, tools, usage } = await runForge({
 ## Knowledge graph (graphify)
 
 If the [graphify](https://github.com/Graphify-Labs/graphify) CLI is installed and `graphify-out/graph.json` exists in the project, Forge adds a read-only `graph_query` tool (`query`, `explain`, `path`) so the model can answer "how does X connect to Y" with file and line citations. Build or refresh the graph with `graphify update .` (code only, no LLM needed). Without a graph the tool is not offered.
+
+### Long-running local model requests
+
+`--max-turns` caps model iterations after context calibration (including the final response). Forge reports model waiting/streaming progress every 15 seconds to stderr, or as `model.progress` events with `--output-format stream-json`. JSON stdout stays machine-readable. `FORGE_MODEL_DEADLINE_MS` limits each model iteration including stream consumption (default 600000 ms); it is separate from the provider connection timeout (`LLM_TIMEOUT_MS`). A deadline cancels the request and returns an error rather than reporting a partial answer as success. It is not a wall-clock cap on the entire workflow or external tools.
+

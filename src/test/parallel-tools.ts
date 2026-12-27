@@ -98,6 +98,19 @@ assert.equal(par.answer, "done");
 assert.deepEqual(log.slice(0, 2), ["start 1", "start 2"]);
 assert.ok(par.ms < 580, `expected overlap, took ${par.ms}ms`);
 
+// A tool hidden by the per-turn allowlist cannot execute even if the model
+// sends a native function call anyway (including the parallel-read path).
+requests = 0;
+plan = [
+  { name: "slow_b", args: '{"id":"hidden"}' },
+  { name: "slow_a", args: '{"id":"visible"}' },
+];
+log.length = 0;
+const scoped = new AgentSession("test", { allowedTools: ["slow_a", "slow_b"] });
+assert.equal(await scoped.send("go", undefined, { onlyTools: ["slow_a"] }), "done");
+assert.deepEqual(log, ["start visible", "end visible"]);
+
 server.close();
 console.log("parallel-tools ok");
 process.exit(0);
+

@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { runForge } from "./sdk";
 import type { AgentEvent } from "./session/events";
+import type { ContextTrace } from "./session/evidence";
+import { resolveProfile, type AgentProfile } from "./profiles";
 
 export type OutputFormat = "text" | "json" | "stream-json";
 
@@ -11,12 +13,14 @@ export type HeadlessOptions = {
   yes: boolean;
   plan: boolean;
   model?: string;
+  profile?: AgentProfile;
   allowedTools?: string[];
   cwd?: string;
   maxTurns?: number;
   appendSystemPrompt?: string;
   resume?: string | true;
   help: boolean;
+  traceContext?: boolean;
 };
 
 export const HEADLESS_USAGE =
@@ -29,6 +33,8 @@ export const HEADLESS_USAGE =
   "  --yes, --yolo                 Auto-approve write operations\n" +
   "  --plan                        Read-only tools only\n" +
   "  --allowed-tools a,b,c         Restrict the tools the model may use\n" +
+  "  --trace-context               Include context-selection metadata (no tool contents)\n" +
+  "  --profile <code|general>      Select agent profile (default code)\n" +
   "  --model <name>                Override LLM_MODEL\n" +
   "  --cwd <dir>                   Run in another project directory\n" +
   "  --max-turns <n>               Cap tool-loop iterations (default 12)\n" +
@@ -90,6 +96,18 @@ export function parseArgs(argv: string[]): HeadlessOptions {
         break;
       case "--plan":
         options.plan = true;
+        break;
+      case "--profile": {
+        const raw = take();
+        try {
+          options.profile = resolveProfile(raw);
+        } catch {
+          throw new UsageError(`Unknown profile "${raw}". Choose code or general.`);
+        }
+        break;
+      }
+      case "--trace-context":
+        options.traceContext = true;
         break;
       case "--model":
         options.model = take();
@@ -187,7 +205,27 @@ export async function runHeadless(
     process.stdout.write(JSON.stringify(record) + "\n");
   };
 
+  const traces: ContextTrace[] = [];
   const onEvent = (event: AgentEvent): void => {
+    if (event.type === "model.progress") {
+      if (options.output === "stream-json") emit(event);
+      else console.error(`[Forge] Model ${event.model}, iteration ${event.iteration}: ${event.receiving ? "receiving response" : "waiting for response"} (${Math.round(event.elapsedMs / 1000)}s)`);
+      return;
+    }
+    if (event.type === "response.verified") {
+      if (options.output === "stream-json") emit(event);
+      else if (options.traceContext || event.verification.status === "incomplete") {
+        console.error("[Forge verification]", JSON.stringify(event.verification));
+      }
+      return;
+    }
+    if (event.type === "context.selected") {
+      if (!options.traceContext) return;
+      if (options.output === "stream-json") emit(event);
+      else if (options.output === "text") console.error("[Forge context]", JSON.stringify(event.trace));
+      else traces.push(event.trace);
+      return;
+    }
     if (options.output !== "stream-json") return;
 
     switch (event.type) {
@@ -205,6 +243,7 @@ export async function runHeadless(
       yes: options.yes,
       plan: options.plan,
       model: options.model,
+      profile: options.profile,
       allowedTools: options.allowedTools,
       cwd: options.cwd,
       maxTurns: options.maxTurns,
@@ -218,22 +257,31 @@ export async function runHeadless(
     } else {
       emit({
         type: "result",
-        is_error: false,
+        is_error: run.truncated === true,
         result: run.result,
+        ...(run.finishReason ? { finish_reason: run.finishReason } : {}),
+        ...(run.truncated ? { truncated: true } : {}),
+        ...(run.verification ? { verification: run.verification } : {}),
         session_id: run.sessionId,
         tools: run.tools,
         usage: run.usage,
         duration_ms: run.durationMs,
+        ...(options.traceContext && options.output === "json" ? { context_trace: traces } : {}),
       });
     }
 
-    return 0;
+    if (run.truncated && options.output !== "stream-json") {
+      console.error("[Forge] Response incomplete: model reached its output token limit.");
+    }
+    return run.truncated ? 1 : 0;
   } catch (error) {
     const message =
       error instanceof Error ? error.message : String(error);
 
     if (machine) {
-      emit({ type: "result", is_error: true, result: message });
+      emit({ type: "result", is_error: true, result: message,
+        ...(options.traceContext && options.output === "json" ? { context_trace: traces } : {}),
+      });
     } else {
       console.error(`[Forge] Fatal error: ${message}`);
     }

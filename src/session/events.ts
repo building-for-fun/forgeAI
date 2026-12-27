@@ -1,5 +1,8 @@
 import type { TodoItem } from "../tools/todo/store";
 import type { ToolStatus } from "../tools/types";
+import type { AgentProfile } from "../profiles";
+import type { ContextTrace } from "./evidence";
+import type { ChecklistVerification } from "./response-verification";
 
 export type AgentEvent =
   | {
@@ -7,9 +10,12 @@ export type AgentEvent =
       iteration: number;
       maxIterations: number;
     }
+  | { type: "model.progress"; model: string; iteration: number; elapsedMs: number; receiving: boolean }
   | { type: "message.delta"; text: string }
   | { type: "message.end" }
   | { type: "notice"; text: string }
+  | { type: "context.selected"; trace: ContextTrace }
+  | { type: "response.verified"; verification: ChecklistVerification }
   | { type: "todos.updated"; todos: readonly TodoItem[] }
   | {
       type: "tool.started";
@@ -23,6 +29,8 @@ export type AgentEvent =
   | {
       type: "turn.completed";
       content: string;
+      finishReason?: string;
+      truncated?: boolean;
     };
 
 export type AgentEventHandler = (
@@ -31,6 +39,8 @@ export type AgentEventHandler = (
 
 export type AgentSessionOptions = {
   onEvent?: AgentEventHandler;
+  profile?: AgentProfile;
+  maxTurns?: number;
 
   // When omitted, use all registered tools.
   // TUI will explicitly specify read-only tools.

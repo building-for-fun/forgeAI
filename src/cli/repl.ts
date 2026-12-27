@@ -251,6 +251,7 @@ export async function runRepl(): Promise<number> {
         root: trust.root,
         title: sessionTitle || "(untitled)",
         updatedAt: new Date().toISOString(),
+        profile: session.getProfile(),
         mode: session.getMode(),
         plan: session.getPlan(),
         turns,
@@ -270,7 +271,7 @@ export async function runRepl(): Promise<number> {
 
   console.log(
     `${bold("Forge")} ${dim("· readline mode · /help for commands")}\n` +
-      dim(`${session.getModel()} · ${process.cwd()}`)
+      dim(`${session.getProfile()} · ${session.getModel()} · ${process.cwd()}`)
   );
 
   const env = await checkEnvironment(session.getModel());
@@ -288,7 +289,7 @@ export async function runRepl(): Promise<number> {
   }
 
   if (process.argv.includes("--continue")) {
-    const latest = listSessions(trust.root)[0];
+    const latest = listSessions(trust.root, session.getProfile())[0];
 
     if (latest) resume(latest);
     else console.log(dim("No saved session to continue."));
@@ -373,7 +374,7 @@ export async function runRepl(): Promise<number> {
         break;
       }
       case "/sessions": {
-        const all = listSessions(trust.root).slice(0, 10);
+        const all = listSessions(trust.root, session.getProfile()).slice(0, 10);
         console.log(
           all.length
             ? all.map((s, i) => `${i + 1}. ${titleOf(s)}`).join("\n")
@@ -382,7 +383,7 @@ export async function runRepl(): Promise<number> {
         break;
       }
       case "/resume": {
-        const all = listSessions(trust.root);
+        const all = listSessions(trust.root, session.getProfile());
         const picked = arg ? all[Number(arg) - 1] : all[0];
 
         if (picked) resume(picked);
@@ -414,6 +415,7 @@ export async function runRepl(): Promise<number> {
         const usage = session.getUsage();
         console.log(
           `Model:   ${session.getModel(session.getMode())}\n` +
+            `Profile: ${session.getProfile()}\n` +
             `Mode:    ${session.getMode()}\n` +
             `Trust:   ${trust.isTrusted() ? "trusted" : "untrusted"}${toolRegistry.isYolo() ? " · YOLO" : ""}\n` +
             `Sandbox: ${sandboxStatus()}\n` +

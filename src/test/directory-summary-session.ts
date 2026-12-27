@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const oldCwd = process.cwd();
+const fixture = mkdtempSync(join(tmpdir(), "forge-summary-"));
+const home = mkdtempSync(join(tmpdir(), "forge-summary-home-"));
+process.env.FORGE_HOME = home;
+process.env.FORGE_NUM_CTX = "8192";
+process.env.FORGE_MAX_ITERATIONS = "3";
+process.chdir(fixture);
+mkdirSync("docs");
+writeFileSync("docs/notes.md", "The podcast launches on Friday.");
+writeFileSync(".env", "SECRET_TEST=not-for-the-model");
+
+let completionRequests = 0;
+let stall = false;
+let cutOff = false;
+let fakeContent = 'Podcast launches on Friday.';
+let received: Record<string, unknown> = {};
+const server = createServer((req, res) => {
+  if (!req.url?.endsWith("/chat/completions")) {
+    req.resume();
+    res.end("{}");
+    return;
+  }
+  let body = "";
+  req.on("data", (chunk) => { body += chunk; });
+  req.on("end", () => {
+    completionRequests++;
+    received = JSON.parse(body) as Record<string, unknown>;
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    // The fake model never requests a tool. The runtime must gather the
+    // evidence first, not rely on the model's willingness to inspect.
+    res.write("data: " + JSON.stringify({
+      id: "summary", object: "chat.completion.chunk", created: 0,
+      model: "fake", choices: [{
+        index: 0, delta: { content: fakeContent },
+        finish_reason: stall ? null : cutOff ? "length" : "stop",
+      }],
+    }) + "\n\n");
+    if (!stall) res.end("data: [DONE]\n\n");
+  });
+});
+await new Promise<void>((resolve) => server.listen(0, resolve));
+process.env.LLM_BASE_URL = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`;
+process.env.LLM_MODEL = "fake";
+
+try {
+  const { createAgentSession } = await import("../agent");
+  const calls: string[] = [];
+  const session = createAgentSession({
+    profile: "general",
+    onEvent: (event) => {
+      if (event.type === "tool.completed") calls.push(event.name);
+    },
+  });
+  const answer = await session.send("Summarize the notes in this directory");
+  assert.equal(answer, "Podcast launches on Friday.");
+  assert.deepEqual(calls, ["list_files", "read_file"]);
+  assert.equal(completionRequests, 1);
+  const messages = JSON.stringify(received.messages);
+  assert.match(messages, /The podcast launches on Friday/);
+  assert.match(messages, /docs\/notes.md/);
+  assert.doesNotMatch(messages, /not-for-the-model/);
+  assert.equal(received.tools, undefined);
+
+  const restricted = createAgentSession({ profile: "general", allowedTools: ["list_files"] });
+  assert.match(await restricted.send("Summarize the notes in this directory"), /not available/);
+  assert.equal(completionRequests, 1);
+
+  // Calibration must not replace the SDK's explicit per-run iteration cap.
+  delete process.env.FORGE_MAX_ITERATIONS;
+  const { runForge } = await import("../sdk");
+  const caps: number[] = [];
+  await runForge({
+    prompt: "hello", profile: "general", maxTurns: 1, persist: false,
+    onEvent: (event) => {
+      if (event.type === "iteration.started") caps.push(event.maxIterations);
+    },
+  });
+  assert.deepEqual(caps, [1]);
+  assert.equal(completionRequests, 2);
+  assert.equal(received.tools, undefined);
+
+  // Explicit source analysis gathers evidence before the first model request.
+  writeFileSync("docs/todo.md", "# Priority\n- [x] Already done\n- [ ] Next task");
+  const sourceCalls: string[] = [];
+  const routes: string[] = [];
+  const source = createAgentSession({
+    profile: "general",
+    onEvent: (event) => {
+      if (event.type === "tool.completed") sourceCalls.push(event.name);
+      if (event.type === "context.selected") routes.push(event.trace.route);
+    },
+  });
+  await source.send("Read docs/todo.md and create an action plan using only its open checklist items. Do not investigate implementation files.");
+  assert.deepEqual(sourceCalls, ["read_file"]);
+  assert.deepEqual(routes, ["source-analysis"]);
+  assert.equal(completionRequests, 3);
+  assert.equal(received.tools, undefined);
+  assert.match(JSON.stringify(received.messages), /Next task/);
+  assert.doesNotMatch(JSON.stringify(received.messages), /Already done/);
+
+  const comparison = createAgentSession({ profile: "general", maxTurns: 1 });
+  await comparison.send("Compare docs/todo.md with docs/notes.md");
+  assert.equal(completionRequests, 4);
+  assert.match(JSON.stringify(received.messages), /Next task/);
+  assert.match(JSON.stringify(received.messages), /podcast launches on Friday/);
+
+  const blocked = createAgentSession({ profile: "general", allowedTools: ["list_files"] });
+  assert.match(await blocked.send("Summarize docs/todo.md"), /not available/);
+  const missing = createAgentSession({ profile: "general" });
+  assert.match(await missing.send("Summarize docs/missing.md"), /Could not read/);
+  assert.equal(completionRequests, 4);
+
+  const action = createAgentSession({ profile: "general" });
+  await action.send("Create an action plan based on docs/todo.md");
+  assert.equal(completionRequests, 5);
+  assert.match(JSON.stringify(received.messages), /Next task/);
+  assert.doesNotMatch(JSON.stringify(received.messages), /Already done/);
+  await action.send("Create an action plan based on docs/notes.md");
+  assert.match(JSON.stringify(received.messages), /podcast launches on Friday/);
+
+  // Run the real SDK path with and without valid checklist references.
+  fakeContent = "1. [L3] Next task";
+  const beforeVerification = completionRequests;
+  const verified = await runForge({ prompt: "Create an action plan based on docs/todo.md", profile: "general", persist: false });
+  assert.equal(completionRequests, beforeVerification + 1);
+  assert.equal(verified.verification?.status, "passed");
+  assert.equal(verified.verification?.coveredItems, 1);
+  assert.equal(verified.verification?.semanticValidation, false);
+
+  fakeContent = "1. Invented without a source";
+  const unverified = await runForge({ prompt: "Create an action plan based on docs/todo.md", profile: "general", persist: false });
+  assert.equal(completionRequests, beforeVerification + 2);
+  assert.equal(unverified.verification?.status, "incomplete");
+  assert.deepEqual(unverified.verification?.missingRefs, ["L3"]);
+
+  fakeContent = "Podcast launches on Friday.";
+  cutOff = true;
+  const partial = await runForge({ prompt: "hello", profile: "general", persist: false });
+  assert.equal(partial.finishReason, "length");
+  assert.equal(partial.truncated, true);
+  assert.equal(partial.result, "Podcast launches on Friday.");
+  assert.equal(partial.verification, undefined);
+  cutOff = false;
+
+  // A connection that has started streaming but never ends must be aborted.
+  stall = true;
+  process.env.FORGE_MODEL_DEADLINE_MS = "350";
+  try {
+    const slow = createAgentSession({ profile: "general", maxTurns: 1 });
+    await assert.rejects(slow.send("hello"), /Model response exceeded/);
+  } finally {
+    delete process.env.FORGE_MODEL_DEADLINE_MS;
+  }
+} finally {
+  server.close();
+  process.chdir(oldCwd);
+  rmSync(fixture, { recursive: true, force: true });
+  rmSync(home, { recursive: true, force: true });
+}
+
+console.log("directory-summary-session: ok");
+process.exit(0);
+
