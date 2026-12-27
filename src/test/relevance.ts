@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { rankSourceEvidence } from "../session/relevance";
+import { rankSourceEvidence, rankCorpusEvidence } from "../session/relevance";
 import { formatEvidence } from "../session/evidence";
 
 const text = "# Unrelated\n" + ("Orchids and tulips are flowers.\n".repeat(100)) +
@@ -65,4 +65,23 @@ assert.match(nonQuestion.message ?? "", /summarize the roadmap/);
 const retained = rankSourceEvidence('# Rules\nforge -p "How does sandbox work?"\nSandbox requires approval.', "sandbox approval", 1000);
 assert.match(retained.message ?? "", /How does sandbox work\?/); // still original source text
 assert.match(retained.message ?? "", /Sandbox requires approval/);
+// With shared statistics, an identical chunk has the same score regardless
+// of the number of irrelevant chunks in its own document.
+const identical = "# Rules\nSandbox approval is required.";
+const longDoc = identical + "\n# Other\n" + "orchid garden\n".repeat(150);
+const localShort = rankSourceEvidence(identical, "sandbox approval", 1600);
+const localLong = rankSourceEvidence(longDoc, "sandbox approval", 1600);
+assert.notEqual(localShort.trace.selected[0].score, localLong.trace.selected[0].score);
+const corpus = rankCorpusEvidence([identical, longDoc], "sandbox approval", 1600);
+assert.equal(corpus.ranking.method, "bm25-corpus-v1");
+assert.equal(corpus.ranking.documents, 2);
+assert.equal(corpus.ranking.matchedChunks, 2);
+assert.ok(corpus.ranking.chunks > 2);
+assert.equal(corpus.results[0].trace.selected[0].score, corpus.results[1].trace.selected[0].score);
+assert.deepEqual(corpus.results[1].trace.selected.map(({startLine,endLine})=>[startLine,endLine]), [[1,2]]);
+assert.doesNotMatch(corpus.results[1].message ?? "", /orchid/);
+const swapped = rankCorpusEvidence([longDoc, identical], "sandbox approval", 1600);
+assert.deepEqual(swapped.results, [...corpus.results].reverse());
+assert.equal(rankCorpusEvidence(["nothing"], "sandbox", 500).results[0].trace.fallback, "no-lexical-match");
+assert.deepEqual(rankCorpusEvidence([], "sandbox", 500).results, []);
 console.log("relevance: ok");

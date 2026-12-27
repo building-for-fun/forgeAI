@@ -2,7 +2,7 @@ import type { LexicalIndex, IndexedChunk } from "./lexical-index";
 
 /** Lightweight local ranking of already-authorized, redacted source text. */
 export type RelevanceTrace = {
-  method: "bm25-heading-v1";
+  method: "bm25-heading-v1" | "bm25-corpus-v1";
   queryTermCount: number;
   candidateChunks: number;
   matchedChunks: number;
@@ -102,21 +102,47 @@ function chunkDocument(text: string, searchText: string, limit: number): Chunk[]
   return result;
 }
 
-export function rankSourceEvidence(text: string, query: string, maxChars: number, index?: LexicalIndex): {
-  message?: string; trace: RelevanceTrace;
-} {
-  const budget = Math.max(0, Math.floor(maxChars));
+type PreparedChunk = { chunk: Chunk; index: number; freq: Map<string, number>; heading: Set<string>; length: number };
+type ScoredChunk = PreparedChunk & { score: number; matchedTerms: number };
+
+function corpusStatistics(documents: readonly PreparedChunk[], queryTerms: readonly string[]) {
+  const avg = Math.max(1, documents.reduce((sum, doc) => sum + doc.length, 0) / Math.max(1, documents.length));
+  const df = new Map(queryTerms.map(term => [term, documents.reduce((n, doc) =>
+    n + (doc.freq.has(term) || doc.heading.has(term) ? 1 : 0), 0)]));
+  return { avg, df, count: documents.length };
+}
+
+function scoreChunks(documents: readonly PreparedChunk[], queryTerms: readonly string[], stats: ReturnType<typeof corpusStatistics>): ScoredChunk[] {
+  const { avg, df, count } = stats;
+  const k1 = 1.2, b = 0.75;
+  return documents.map(doc => {
+    let score = 0, matchedTerms = 0;
+    for (const term of queryTerms) {
+      const tf = doc.freq.get(term) ?? 0;
+      const headingMatch = doc.heading.has(term);
+      if (!tf && !headingMatch) continue;
+      matchedTerms++;
+      const n = df.get(term) ?? 0;
+      const idf = Math.log(1 + (count - n + 0.5) / (n + 0.5));
+      score += idf * (tf * (k1 + 1) / (tf + k1 * (1 - b + b * doc.length / avg)) +
+        (headingMatch ? 0.65 : 0));
+    }
+    return { ...doc, score, matchedTerms };
+  }).filter(doc => doc.matchedTerms > 0)
+    .sort((a, b) => b.score - a.score || a.index - b.index);
+}
+
+function prepareSource(text: string, queryTerms: readonly string[], budget: number, index: LexicalIndex | undefined, method: RelevanceTrace["method"]) {
   // Bounds the amount of text the ranker tokenizes. This is not a file-read limit.
   const scanned = text.slice(0, MAX_SCAN_CHARS);
-  const queryTerms = [...new Set(terms(query))].slice(0, 64).map(term => index ? index.key(term) : term);
   const masked = maskPromptExamples(scanned);
   const chunkLimit = Math.max(120, Math.min(800, Math.floor(budget * 0.6)));
   const chunks = chunkDocument(scanned, masked.text, chunkLimit);
   const trace: RelevanceTrace = {
-    method: "bm25-heading-v1", queryTermCount: queryTerms.length, candidateChunks: chunks.length,
+    method, queryTermCount: queryTerms.length, candidateChunks: chunks.length,
     matchedChunks: 0, ...(masked.count ? { ignoredPromptExamples: masked.count } : {}), scannedChars: scanned.length, scanTruncated: scanned.length < text.length, selected: [],
   };
-  if (!queryTerms.length) return { trace: { ...trace, fallback: "no-query-terms" } };
+  if (!queryTerms.length) return { trace, documents: [] as PreparedChunk[] };
 
   let indexed: IndexedChunk[] | undefined = index?.get(scanned, chunkLimit, chunks.length);
   if (indexed) trace.indexStatus = "hit";
@@ -129,28 +155,15 @@ export function rankSourceEvidence(text: string, query: string, maxChars: number
     });
     if (index) trace.indexStatus = index.put(scanned, chunkLimit, indexed) ? "stored" : "not-stored";
   }
-  const documents = chunks.map((chunk, i) => ({
+  const documents: PreparedChunk[] = chunks.map((chunk, i) => ({
     chunk, index: i, freq: new Map(indexed![i].freq), heading: new Set(indexed![i].heading), length: indexed![i].length,
   }));
-  const avg = Math.max(1, documents.reduce((sum, doc) => sum + doc.length, 0) / Math.max(1, documents.length));
-  const df = new Map(queryTerms.map(term => [term, documents.reduce((n, doc) =>
-    n + (doc.freq.has(term) || doc.heading.has(term) ? 1 : 0), 0)]));
-  const k1 = 1.2, b = 0.75;
-  const ranked = documents.map(doc => {
-    let score = 0, matchedTerms = 0;
-    for (const term of queryTerms) {
-      const tf = doc.freq.get(term) ?? 0;
-      const headingMatch = doc.heading.has(term);
-      if (!tf && !headingMatch) continue;
-      matchedTerms++;
-      const n = df.get(term) ?? 0;
-      const idf = Math.log(1 + (documents.length - n + 0.5) / (n + 0.5));
-      score += idf * (tf * (k1 + 1) / (tf + k1 * (1 - b + b * doc.length / avg)) +
-        (headingMatch ? 0.65 : 0));
-    }
-    return { ...doc, score, matchedTerms };
-  }).filter(doc => doc.matchedTerms > 0)
-    .sort((a, b) => b.score - a.score || a.index - b.index);
+  return { trace, documents };
+}
+
+export type RankedEvidence = { message?: string; trace: RelevanceTrace };
+function selectExcerpts(ranked: ScoredChunk[], trace: RelevanceTrace, budget: number): RankedEvidence {
+  if (!trace.queryTermCount) return { trace: { ...trace, fallback: "no-query-terms" } };
   trace.matchedChunks = ranked.length;
   if (!ranked.length) return { trace: { ...trace, fallback: "no-lexical-match" } };
 
@@ -180,4 +193,35 @@ export function rankSourceEvidence(text: string, query: string, maxChars: number
     score: Math.round(doc.score * 1000) / 1000, matchedTerms: doc.matchedTerms,
   }));
   return { message: header + selected.map(render).join("\n\n"), trace };
+}
+
+function queryKeys(query: string, index?: LexicalIndex): string[] {
+  return [...new Set(terms(query))].slice(0, 64).map(term => index ? index.key(term) : term);
+}
+
+export function rankSourceEvidence(text: string, query: string, maxChars: number, index?: LexicalIndex): RankedEvidence {
+  const budget = Math.max(0, Math.floor(maxChars));
+  const keys = queryKeys(query, index);
+  const source = prepareSource(text, keys, budget, index, "bm25-heading-v1");
+  return selectExcerpts(scoreChunks(source.documents, keys, corpusStatistics(source.documents, keys)), source.trace, budget);
+}
+
+/** Rank only the currently authorized, redacted candidate documents. The
+ * shared document frequency refers to chunks, not file count; no cached
+ * source text, outside files or previous candidate sets contribute.
+ */
+export function rankCorpusEvidence(texts: readonly string[], query: string, maxChars: number, index?: LexicalIndex): {
+  results: RankedEvidence[];
+  ranking: { method: "bm25-corpus-v1"; documents: number; chunks: number; matchedChunks: number };
+} {
+  const budget = Math.max(0, Math.floor(maxChars));
+  const keys = queryKeys(query, index);
+  const sources = texts.map(text => prepareSource(text, keys, budget, index, "bm25-corpus-v1"));
+  const all = sources.flatMap(source => source.documents);
+  const stats = corpusStatistics(all, keys);
+  const results = sources.map(source => selectExcerpts(scoreChunks(source.documents, keys, stats), source.trace, budget));
+  return { results, ranking: {
+    method: "bm25-corpus-v1", documents: texts.length, chunks: all.length,
+    matchedChunks: results.reduce((sum, result) => sum + result.trace.matchedChunks, 0),
+  } };
 }

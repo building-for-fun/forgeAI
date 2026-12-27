@@ -189,6 +189,9 @@ try {
   await project.send("How does Forge enforce command permissions?");
   assert.equal(completionRequests, beforeDiscovery + 1);
   assert.ok(discovered[0]?.selected.some(source => source.path === "docs/safety.md"));
+  assert.equal(discovered[0]?.ranking.method, "bm25-corpus-v1");
+  assert.ok((discovered[0]?.ranking.chunks ?? 0) > 0);
+  assert.equal(discovered[0]?.ranking.documents, discovered[0]?.successfulReads);
   assert.match(JSON.stringify(received.messages), /sandbox confinement/);
   assert.doesNotMatch(JSON.stringify(received.messages), /A rose is a flower/);
   assert.equal(received.tools, undefined);

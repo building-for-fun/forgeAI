@@ -222,11 +222,16 @@ Single questions explicitly about Forge or this project/repository/codebase use
 the permission-aware file registry before synthesis. Discovery considers the
 bounded `list_files` result, ranks visible text-document paths (prioritizing
 topic matches and docs), reads up to eight documents of at most 128 KiB each,
-then selects at most three using matched query-term coverage and BM25 excerpt
-scores. Single-term matches are excluded when stronger multi-term matches exist. Oversized documents are skipped; rejected reads stop discovery.
+then selects at most three using matched query-term coverage and shared-corpus
+BM25 excerpt scores. Candidate chunks from all successfully read documents
+contribute document-frequency and average-length statistics; scores are comparable
+within the same bounded scan. Filename priority breaks score ties, rather than
+overriding stronger content matches. Single-term matches are excluded when stronger multi-term matches exist. Oversized documents are skipped; rejected reads stop discovery.
 Only selected redacted excerpts enter the model context. Trace route
 `project-question` includes discovery counts, ignored question-example counts and selected paths and scores,
-including when no evidence is found. No extra inference call is used for
+including when no evidence is found. `discovery.ranking` reports `bm25-corpus-v1`,
+the number of documents, chunks and matched chunks. Named-source questions keep
+`bm25-heading-v1` (single-source statistics). No extra inference call is used for
 retrieval. No match returns an explicit lack-of-evidence message, not a guess.
 
 This is a bounded documentation search, not a full code audit; generic questions

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, mkdirSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openLexicalIndex } from "../session/lexical-index";
-import { rankSourceEvidence } from "../session/relevance";
+import { rankSourceEvidence, rankCorpusEvidence } from "../session/relevance";
 import { discoverSources } from "../session/source-discovery";
 
 const fixture = mkdtempSync(join(tmpdir(), "forge-lexical-index-"));
@@ -59,6 +59,13 @@ try {
       }, x=>x, 1600, warm);
       assert.equal(reads, 1);
       assert.equal(result.trace.index.hits, 1);
+      const corpusTexts = [text, "# Other\nSandbox guidance."];
+      const uncachedCorpus = rankCorpusEvidence(corpusTexts, query, 1600);
+      const indexedCorpus = rankCorpusEvidence(corpusTexts, query, 1600, warm.index);
+      assert.equal(indexedCorpus.results[0].trace.indexStatus, "hit");
+      assert.equal(indexedCorpus.results[1].trace.indexStatus, "stored");
+      assert.deepEqual(indexedCorpus.results.map(r=>r.trace.selected),uncachedCorpus.results.map(r=>r.trace.selected));
+      assert.deepEqual(indexedCorpus.results.map(r=>r.message),uncachedCorpus.results.map(r=>r.message));
       const denied = await discoverSources(query, async (name) => name === "list_files"
         ? {status:"success",message:JSON.stringify({files:["safety.md"]})}
         : {status:"rejected",message:"Denied"}, x=>x, 1600, warm);
