@@ -1,12 +1,14 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverSources } from "../session/source-discovery";
+import { semanticFromEnv, type SemanticOptions } from "../session/semantic";
 import { documents, retrievalCases, type RetrievalCase } from "./retrieval-fixtures";
 
 export const EVIDENCE_BUDGET = 1600;
 export async function evaluateRetrieval(
   cases: readonly RetrievalCase[] = retrievalCases,
   corpus: Readonly<Record<string, string>> = documents,
+  semantic?: SemanticOptions,
 ) {
   const results = [];
   for (const task of cases) {
@@ -19,7 +21,7 @@ export async function evaluateRetrieval(
       const content = corpus[path];
       return content === undefined ? { status: "error", message: "Fixture not found" } :
         { status: "success", message: content };
-    }, text => text, EVIDENCE_BUDGET);
+    }, text => text, EVIDENCE_BUDGET, { mode: "disabled" }, semantic);
     const selected = found.sources.map(source => source.path);
     const expectedPaths = [...new Set(task.expected.map(passage => passage.path))];
     const matchedPaths = expectedPaths.filter(path => selected.includes(path));
@@ -30,7 +32,8 @@ export async function evaluateRetrieval(
       source.path === passage.path && source.evidence.message.includes(passage.text)));
     const abstained = selected.length === 0;
     const rejectionCorrect = task.expectedAbstention !== "rejected" || /rejected/.test(found.error ?? "");
-    const noMatchCorrect = task.expectedAbstention !== "no-match" || /No relevant/.test(found.error ?? "");
+    const noMatchCorrect = task.expectedAbstention !== "no-match" ||
+      (/No relevant/.test(found.error ?? "") && found.trace.semantic?.status !== "failed");
     const abstentionCorrect = abstained && rejectionCorrect && noMatchCorrect;
     results.push({
       id: task.id, query: task.query, expectedPaths, selected, reads: reads.length, readPaths: reads,
@@ -41,6 +44,7 @@ export async function evaluateRetrieval(
       missingPassages, abstentionCorrect: expectedPaths.length ? null : abstentionCorrect,
       passed: expectedPaths.length ? missingPassages.length === 0 : abstentionCorrect,
       error: found.error ?? null,
+      ...(found.trace.semantic ? { semantic: found.trace.semantic } : {}),
     });
   }
   const average = (values: (number | boolean | null)[]) => {
@@ -48,7 +52,7 @@ export async function evaluateRetrieval(
     return applicable.length ? applicable.reduce<number>((sum, value) => sum + Number(value), 0) / applicable.length : null;
   };
   return {
-    version: 1, method: "bm25-corpus-v1", evidenceBudgetCharsPerSource: EVIDENCE_BUDGET,
+    version: 1, method: semantic ? "bm25-corpus-v1+cosine-fallback-v1" : "bm25-corpus-v1", evidenceBudgetCharsPerSource: EVIDENCE_BUDGET,
     metrics: {
       cases: results.length,
       passed: results.filter(result => result.passed).length,
@@ -63,14 +67,17 @@ export async function evaluateRetrieval(
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const report = await evaluateRetrieval();
+  const semantic = semanticFromEnv();
+  const report = await evaluateRetrieval(retrievalCases, documents, semantic);
   if (process.argv.includes("--json")) console.log(JSON.stringify(report, null, 2));
   else {
     console.table(report.results.map(result => ({
       case: result.id, selected: result.selected.join(", ") || "(none)",
       passageRecall: result.passageRecall, passed: result.passed,
+      ...(semantic ? { semantic: "semantic" in result ? result.semantic?.status ?? "-" : "-" } : {}),
     })));
     console.log(report.metrics);
-    console.log("Fixture benchmark only; no model calls. Known misses are reported, not hidden.");
+    console.log(semantic ? "Fixture benchmark with local embedding fallback; no chat model calls." : "Fixture benchmark only; no model calls. Known misses are reported, not hidden.");
   }
 }
+

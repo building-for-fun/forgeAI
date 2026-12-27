@@ -1,8 +1,9 @@
 import type { LexicalIndex, IndexedChunk } from "./lexical-index";
+import { cosine, unitVectors, SEMANTIC_BATCH, SEMANTIC_MAX_CHUNKS, type SemanticOptions, type SemanticTrace } from "./semantic";
 
 /** Lightweight local ranking of already-authorized, redacted source text. */
 export type RelevanceTrace = {
-  method: "bm25-heading-v1" | "bm25-corpus-v1";
+  method: "bm25-heading-v1" | "bm25-corpus-v1" | "cosine-fallback-v1";
   queryTermCount: number;
   candidateChunks: number;
   matchedChunks: number;
@@ -11,7 +12,7 @@ export type RelevanceTrace = {
   ignoredPromptExamples?: number;
   indexStatus?: "hit" | "stored" | "not-stored";
   selected: { startLine: number; endLine: number; score: number; matchedTerms: number }[];
-  fallback?: "no-query-terms" | "no-lexical-match" | "budget-too-small";
+  fallback?: "no-query-terms" | "no-lexical-match" | "no-semantic-match" | "budget-too-small";
 };
 
 type Chunk = { text: string; searchText: string; heading: string; startLine: number; endLine: number };
@@ -165,7 +166,7 @@ export type RankedEvidence = { message?: string; trace: RelevanceTrace };
 function selectExcerpts(ranked: ScoredChunk[], trace: RelevanceTrace, budget: number): RankedEvidence {
   if (!trace.queryTermCount) return { trace: { ...trace, fallback: "no-query-terms" } };
   trace.matchedChunks = ranked.length;
-  if (!ranked.length) return { trace: { ...trace, fallback: "no-lexical-match" } };
+  if (!ranked.length) return { trace: { ...trace, fallback: trace.method === "cosine-fallback-v1" ? "no-semantic-match" : "no-lexical-match" } };
 
   const header = "[Ranked source excerpts; not exhaustive. Cite source line ranges. Unselected text is unknown." +
     (trace.scanTruncated ? " Ranking scanned only a bounded prefix." : "") + "]\n";
@@ -224,4 +225,64 @@ export function rankCorpusEvidence(texts: readonly string[], query: string, maxC
     method: "bm25-corpus-v1", documents: texts.length, chunks: all.length,
     matchedChunks: results.reduce((sum, result) => sum + result.trace.matchedChunks, 0),
   } };
+}
+
+
+/** Fallback only: reuse the lexical chunk boundaries, mask prompt examples,
+ * and retain original authorized source lines. Round-robin sampling gives
+ * each scanned document a share of the bounded embedding work. */
+export async function rankSemanticEvidence(
+  texts: readonly string[], query: string, maxChars: number, options: SemanticOptions
+): Promise<{ results: RankedEvidence[]; trace: SemanticTrace }> {
+  const budget = Math.max(0, Math.floor(maxChars));
+  const queryTerms = queryKeys(query);
+  const trace: SemanticTrace = { method: "cosine-fallback-v1", status: "no-candidates",
+    candidateChunks: 0, embeddedChunks: 0, minScore: options.minScore, capped: false };
+  const documents = texts.map(text => {
+    const scanned = text.slice(0, MAX_SCAN_CHARS);
+    const masked = maskPromptExamples(scanned);
+    const chunks = chunkDocument(scanned, masked.text, Math.max(120, Math.min(800, Math.floor(budget * 0.6))));
+    const relevance: RelevanceTrace = { method: "cosine-fallback-v1", queryTermCount: queryTerms.length,
+      candidateChunks: chunks.length, matchedChunks: 0, scannedChars: scanned.length,
+      scanTruncated: scanned.length < text.length, selected: [] };
+    return { chunks, relevance, scored: [] as ScoredChunk[] };
+  });
+  const candidates: { document: number; index: number; chunk: Chunk; input: string }[] = [];
+  for (let index = 0; documents.some(doc => index < doc.chunks.length); index++) {
+    for (const [document, doc] of documents.entries()) {
+      const chunk = doc.chunks[index];
+      if (!chunk || !terms(chunk.searchText).length) continue;
+      trace.candidateChunks++;
+      if (candidates.length < SEMANTIC_MAX_CHUNKS) candidates.push({ document, index, chunk,
+        input: (maskPromptExamples(chunk.heading).text + "\n" + chunk.searchText).trim() });
+    }
+  }
+  trace.capped = trace.candidateChunks > candidates.length;
+  if (!queryTerms.length || !candidates.length) return { results: [], trace };
+  const deadline = AbortSignal.timeout(options.timeoutMs);
+  const abort = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
+  try {
+    abort.throwIfAborted();
+    const [question] = unitVectors(await options.embed([query.slice(0, 1024)], abort), 1);
+    for (let start = 0; start < candidates.length; start += SEMANTIC_BATCH) {
+      abort.throwIfAborted();
+      const batch = candidates.slice(start, start + SEMANTIC_BATCH);
+      const vectors = unitVectors(await options.embed(batch.map(item => item.input), abort), batch.length);
+      trace.embeddedChunks += batch.length;
+      for (const [i, item] of batch.entries()) {
+        const score = cosine(question, vectors[i]);
+        if (score < options.minScore) continue;
+        documents[item.document].scored.push({ chunk: item.chunk, index: item.index,
+          freq: new Map(), heading: new Set(), length: 0, score, matchedTerms: 0 });
+      }
+    }
+    abort.throwIfAborted();
+  } catch {
+    // An incomplete or malformed embedding response must not supply evidence.
+    options.signal?.throwIfAborted();
+    return { results: [], trace: { ...trace, status: "failed" } };
+  }
+  const results = documents.map(doc => selectExcerpts(doc.scored.sort((a,b) => b.score-a.score || a.index-b.index), doc.relevance, budget));
+  trace.status = results.some(result => result.message !== undefined) ? "matched" : "no-match";
+  return { results, trace };
 }

@@ -6,7 +6,32 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 ## [Unreleased]
 
-No unreleased changes yet.
+### Added
+
+- **Optional local semantic retrieval (experimental).** `FORGE_SEMANTIC=1`
+  enables a cosine-similarity fallback for project-documentation questions
+  when BM25 finds no usable excerpts. This can recover vocabulary mismatches
+  without changing the chat model. Strong lexical results never trigger the
+  embedding model. Pull a supported local Ollama model (default `all-minilm`)
+  first. See [semantic retrieval](docs/semantic-retrieval.md).
+- **Semantic evaluation mode.** Run `FORGE_SEMANTIC=1 npm run eval:retrieval`
+  to compare measured retrieval metrics against the frozen v0.4.0 baseline.
+  Traces distinguish skipped, matched, low-similarity and failed fallback.
+
+### Safety and limitations
+
+- Embeddings are off by default, disabled when redaction is off, and requested
+  only from a trusted loopback Ollama server. No hosted chat credentials,
+  redirects, automatic downloads or persistent vectors. Rejected reads still
+  abort discovery before embeddings are requested.
+- Fallback samples up to 64 chunks in batches of eight, with a shared request
+  deadline and a provisional cosine threshold. This is not hybrid fusion:
+  existing lexical hits are kept unchanged. Large scans can miss later passages,
+  and the threshold can cause false positives or false negatives.
+- Offline tests with synthetic vectors confirm fallback selection, source
+  line ranges, masking, read denial, request bounds and graceful failure.
+  The v0.4.0 offline baseline remains unchanged. Real embedding accuracy and
+  memory/latency on user hardware have not yet been measured.
 
 ## [0.4.0] — Local knowledge engine
 

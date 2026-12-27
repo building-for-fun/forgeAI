@@ -35,6 +35,7 @@ import { formatEvidence, openChecklist, traceContext } from "./evidence";
 import { guardModelRequest, modelDeadlineMs } from "./model-request";
 import type { ModelMetrics, ModelProgress } from "./model-request";
 import { openLexicalIndex } from "./lexical-index";
+import { semanticFromEnv } from "./semantic";
 import { discoverSources, DISCOVERY_MAX_BYTES, type DiscoveryTrace } from "./source-discovery";
 import { gatherDirectorySummary } from "./directory-summary";
 import { routeIntent, type TurnIntent } from "./intent";
@@ -612,7 +613,7 @@ export class AgentSession {
           const result = await toolRegistry.execute(name, JSON.stringify(args));
           this.emit({ type: "tool.completed", name, status: result.status });
           return result;
-        }, redact, outputChars, cache).finally(() => cache.index?.close());
+        }, redact, outputChars, cache, semanticFromEnv(signal)).finally(() => cache.index?.close());
         discovery = found.trace;
         if (found.error) {
           // Emit the discovery trace even when there is no synthesis request.
@@ -1182,4 +1183,5 @@ export class AgentSession {
     return answer;
   }
 }
+
 
