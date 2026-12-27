@@ -28,6 +28,13 @@ why it matters, how to try it, and the limitations that remain. Changes under
   This makes comparisons use the appropriate input format rather than
   treating all models as interchangeable.
 
+- **Threshold calibration benchmark.** Run
+  `FORGE_SEMANTIC=1 npm run eval:retrieval:calibrate` to replay the frozen
+  fixtures across a fixed cutoff grid, reusing validated embedding batches
+  in a bounded in-memory cache. Reports passage recall, abstention, missed
+  cases, false positives and all-pass cutoffs. Nothing is persisted and no
+  default threshold is selected automatically.
+
 ### Safety and limitations
 
 - Embeddings are off by default, disabled when redaction is off, and requested
@@ -47,6 +54,12 @@ why it matters, how to try it, and the limitations that remain. Changes under
   the audit passage second (0.268168); the unrelated negative peaked at
   0.198342. The 0.35 threshold still yielded 12/13. No default threshold or
   ranking policy was changed; alternative models need live evaluation.
+- The Nomic replay at 0.45 recovered the audit passage (100% recall@3 and
+  passage recall), but retained the wrong top document and admitted an
+  unrelated negative (50% abstention, 12/13 passed). The audit score
+  0.530189 was below the negative's best score 0.534258, so a single absolute
+  cutoff cannot both accept that passage and reject that negative under
+  the observed scores. Calibration does not change production ranking.
 
 ## [0.4.0] — Local knowledge engine
 

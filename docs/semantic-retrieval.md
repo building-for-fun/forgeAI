@@ -52,6 +52,26 @@ Do not tune the default to a single fixture; validate with additional
 held-out queries and report false positives. If the wrong passage ranks
 first, compare a different embedding model instead.
 
+For a bounded one-run cutoff comparison:
+
+```sh
+FORGE_SEMANTIC=1 FORGE_EMBED_MODEL=nomic-embed-text npm run eval:retrieval:calibrate
+FORGE_SEMANTIC=1 FORGE_EMBED_MODEL=embeddinggemma npm run eval:retrieval:calibrate -- --json
+```
+
+The calibration tool evaluates real source selection on the unchanged fixture
+corpus across 0.1–1 in 0.025 increments plus the configured cutoff. It replays
+validated embedding batches from memory (up to 256 vectors; no persistence)
+and reports model requests, reuses, failed cases and false positives. A
+failed request is not counted as successful abstention. All-pass cutoffs
+are descriptive fixture results, not a trained production confidence
+threshold. Evaluate held-out questions before changing defaults.
+
+Nomic recovered the audit passage in the observed fixture run but the
+negative question's top score (0.534258) exceeded the audit score (0.530189).
+This illustrates why absolute cosine thresholds cannot always separate
+answerable from unanswerable queries.
+
 The ordinary discovery ranking and matchedFiles statistics remain lexical;
 semantic excerpt scores are cosine similarities, not comparable BM25 scores.
 

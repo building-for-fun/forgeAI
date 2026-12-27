@@ -55,7 +55,8 @@
     "install:global": "./install.sh",
     "pack:check": "npm pack --dry-run",
     "prepublishOnly": "npm run check",
-    "eval:retrieval": "tsx src/eval/retrieval.ts"
+    "eval:retrieval": "tsx src/eval/retrieval.ts",
+    "eval:retrieval:calibrate": "tsx src/eval/retrieval-calibration.ts"
   },
   "keywords": [
     "ai",
