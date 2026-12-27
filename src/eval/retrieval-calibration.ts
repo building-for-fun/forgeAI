@@ -65,6 +65,7 @@ export async function calibrateRetrieval(
   }
   return {
     model: semantic.model ?? "injected",
+    grounding: semantic.grounding === true,
     fixtureCases: cases.length,
     embeddingRequests: requests,
     reusedRequests,
@@ -89,9 +90,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         abstention: r.abstentionAccuracy, missed: r.missedAnswerCases.join(", ") || "-",
         falsePositives: r.falsePositiveCases.join(", ") || "-", failed: r.failedSemanticCases.join(", ") || "-",
       })));
-      console.log("Model:", report.model, "| requests:", report.embeddingRequests, "| reused:", report.reusedRequests);
+      console.log("Model:", report.model, "| grounding:", report.grounding, "| requests:", report.embeddingRequests, "| reused:", report.reusedRequests);
       console.log("All-pass cutoffs:", report.allPassThresholds.length ? report.allPassThresholds.join(", ") : "(none)");
       console.log("Synthetic fixture calibration only. No defaults changed. No vectors persisted.");
     }
   }
 }
+

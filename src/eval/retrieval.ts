@@ -52,7 +52,7 @@ export async function evaluateRetrieval(
     return applicable.length ? applicable.reduce<number>((sum, value) => sum + Number(value), 0) / applicable.length : null;
   };
   return {
-    version: 1, method: semantic ? "bm25-corpus-v1+cosine-fallback-v1" : "bm25-corpus-v1", evidenceBudgetCharsPerSource: EVIDENCE_BUDGET,
+    version: 1, method: semantic?.grounding ? "bm25-corpus-v1+concept-support-v1+cosine-fallback-v1" : semantic ? "bm25-corpus-v1+cosine-fallback-v1" : "bm25-corpus-v1", evidenceBudgetCharsPerSource: EVIDENCE_BUDGET,
     metrics: {
       cases: results.length,
       passed: results.filter(result => result.passed).length,
@@ -75,10 +75,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       case: result.id, selected: result.selected.join(", ") || "(none)",
       passageRecall: result.passageRecall, passed: result.passed,
       ...(semantic ? { semantic: result.semantic?.status ?? "-", bestScore: result.semantic?.bestScore ?? null,
-        topSource: result.semantic?.topCandidates?.[0]?.sourcePath ?? "-" } : {}),
+        topSource: result.semantic?.topCandidates?.[0]?.sourcePath ?? "-",
+        ...(semantic.grounding ? { grounded: result.semantic?.grounding?.eligibleChunks ?? null } : {}) } : {}),
     })));
     console.log(report.metrics);
     console.log(semantic ? "Fixture benchmark with local embedding fallback; no chat model calls." : "Fixture benchmark only; no model calls. Known misses are reported, not hidden.");
   }
 }
+
 

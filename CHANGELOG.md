@@ -35,6 +35,14 @@ why it matters, how to try it, and the limitations that remain. Changes under
   cases, false positives and all-pass cutoffs. Nothing is persisted and no
   default threshold is selected automatically.
 
+- **Experimental concept-grounded semantic fallback.** Set
+  `FORGE_SEMANTIC_GROUNDING=1` alongside `FORGE_SEMANTIC=1`. A small,
+  explicit English software vocabulary maps spelling and terminology variants
+  to independent concepts. On lexical misses, require at least two recognized
+  query concepts and support for every recognized concept in the same masked
+  passage before embedding it. Cosine ranking and cutoff still apply.
+  Context traces report the required concepts and eligible/rejected chunks.
+
 ### Safety and limitations
 
 - Embeddings are off by default, disabled when redaction is off, and requested
@@ -60,6 +68,12 @@ why it matters, how to try it, and the limitations that remain. Changes under
   0.530189 was below the negative's best score 0.534258, so a single absolute
   cutoff cannot both accept that passage and reject that negative under
   the observed scores. Calibration does not change production ranking.
+- Live cutoff sweeps for Nomic and EmbeddingGemma found no all-pass cutoff
+  across 37 values each. Both reused 364 requests after six actual embedding
+  requests per sweep. Grounding is an optional, conservative domain heuristic,
+  not a general semantic entailment check. Mock-vector tests pass the 13-case
+  corpus and independent concept examples; real grounded model results and
+  broader held-out question evaluation remain pending.
 
 ## [0.4.0] — Local knowledge engine
 

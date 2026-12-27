@@ -132,3 +132,35 @@ evaluation command, including incorrect retrieval on negative cases.
 The offline test uses controlled synthetic vectors to verify the mechanics,
 not the quality of an actual embedding model. Embedding caching and fusion
 of lexical and semantic results are separate planned milestones.
+
+
+## Experimental concept grounding
+
+Both Nomic and EmbeddingGemma had no all-pass cutoff across the observed
+37-point calibration sweeps. The optional grounding mode adds a transparent
+lexical-concept gate before semantic ranking:
+
+```sh
+FORGE_SEMANTIC=1 FORGE_SEMANTIC_GROUNDING=1 \
+FORGE_EMBED_MODEL=nomic-embed-text npm run eval:retrieval -- --json
+```
+
+- BM25 still takes precedence; grounding does not modify lexical hits.
+- On a lexical miss, identify concepts from a small, explicit software
+  vocabulary in `src/session/retrieval-concepts.ts`. Require at least two
+  distinct concepts from the query. All recognized query concepts must occur
+  in the same candidate chunk, after masking quoted CLI questions.
+- Embed only supported chunks and apply the normal cosine threshold.
+  No eligible candidate means no embedding calls and no semantic evidence.
+- The trace includes the concept IDs, eligible/rejected chunk counts and
+  why grounding did not admit a candidate. This is not a learned probability
+  or a proof that the source answers the question.
+
+The initial vocabulary is curated and English/software-oriented: it can miss
+valid paraphrases, and unrelated text can share the same concepts. The
+original fixture is development data, not a held-out quality benchmark; the
+mock-vector regression test also checks independent vocabulary examples,
+single-concept negatives, split concepts, and masked examples. Keep the
+feature optional until broader and live-model evaluation is complete.
+This is a constrained hybrid fallback, not general BM25/vector rank fusion.
+Grounding does not change the default raw semantic fallback mode.

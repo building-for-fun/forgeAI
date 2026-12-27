@@ -7,6 +7,7 @@ export type SemanticOptions = {
   timeoutMs: number;
   signal?: AbortSignal;
   model?: string;
+  grounding?: boolean;
 };
 export type SemanticCandidate = {
   documentIndex: number;
@@ -25,6 +26,13 @@ export type SemanticTrace = {
   model?: string;
   bestScore?: number;
   topCandidates?: SemanticCandidate[];
+  grounding?: {
+    method: "concept-support-v1";
+    status: "insufficient-query-concepts" | "no-supported-chunks" | "applied";
+    requiredConcepts: string[];
+    eligibleChunks: number;
+    rejectedChunks: number;
+  };
 };
 export const SEMANTIC_MAX_CHUNKS = 64;
 export const SEMANTIC_BATCH = 8;
@@ -99,6 +107,7 @@ export function semanticFromEnv(signal?: AbortSignal, env = process.env, request
   const timeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout >= 1000 && configuredTimeout <= 180000 ? Math.floor(configuredTimeout) : 60000;
   return {
     minScore, timeoutMs, signal, ...(validModel ? { model } : {}),
+    ...(env.FORGE_SEMANTIC_GROUNDING === "1" ? { grounding: true } : {}),
     async embed(inputs, abort, role) {
       if (!validPort || !validModel || !inputs.length || inputs.length > SEMANTIC_BATCH) {
         throw new Error("Invalid local embedding configuration");
@@ -113,3 +122,4 @@ export function semanticFromEnv(signal?: AbortSignal, env = process.env, request
     },
   };
 }
+

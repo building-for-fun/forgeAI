@@ -1,4 +1,5 @@
 import type { LexicalIndex, IndexedChunk } from "./lexical-index";
+import { retrievalConcepts, hasConceptSupport, MIN_QUERY_CONCEPTS } from "./retrieval-concepts";
 import { cosine, unitVectors, SEMANTIC_BATCH, SEMANTIC_MAX_CHUNKS, type SemanticOptions, type SemanticTrace, type SemanticCandidate } from "./semantic";
 
 /** Lightweight local ranking of already-authorized, redacted source text. */
@@ -247,17 +248,32 @@ export async function rankSemanticEvidence(
       scanTruncated: scanned.length < text.length, selected: [] };
     return { chunks, relevance, scored: [] as ScoredChunk[] };
   });
+  const concepts = options.grounding ? retrievalConcepts(query) : [];
+  if (options.grounding) trace.grounding = {
+    method: "concept-support-v1", status: concepts.length < MIN_QUERY_CONCEPTS ? "insufficient-query-concepts" : "no-supported-chunks",
+    requiredConcepts: concepts, eligibleChunks: 0, rejectedChunks: 0,
+  };
+  let eligibleChunks = 0;
   const candidates: { document: number; index: number; chunk: Chunk; input: string }[] = [];
   for (let index = 0; documents.some(doc => index < doc.chunks.length); index++) {
     for (const [document, doc] of documents.entries()) {
       const chunk = doc.chunks[index];
       if (!chunk || !terms(chunk.searchText).length) continue;
       trace.candidateChunks++;
+      // Support must come from the same masked chunk, not an unrelated heading
+      // or another passage in the same file. Do not send unsupported chunks.
+      if (trace.grounding && !hasConceptSupport(concepts, chunk.searchText)) {
+        trace.grounding.rejectedChunks++;
+        continue;
+      }
+      eligibleChunks++;
+      if (trace.grounding) trace.grounding.eligibleChunks++;
       if (candidates.length < SEMANTIC_MAX_CHUNKS) candidates.push({ document, index, chunk,
         input: (maskPromptExamples(chunk.heading).text + "\n" + chunk.searchText).trim() });
     }
   }
-  trace.capped = trace.candidateChunks > candidates.length;
+  trace.capped = eligibleChunks > candidates.length;
+  if (trace.grounding && eligibleChunks) trace.grounding.status = "applied";
   if (!queryTerms.length || !candidates.length) return { results: [], trace };
   const scores: SemanticCandidate[] = [];
   const deadline = AbortSignal.timeout(options.timeoutMs);
@@ -292,3 +308,4 @@ export async function rankSemanticEvidence(
   trace.status = results.some(result => result.message !== undefined) ? "matched" : "no-match";
   return { results, trace };
 }
+
