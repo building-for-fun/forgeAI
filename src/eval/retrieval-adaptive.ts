@@ -30,6 +30,16 @@ if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url))
   else {
     console.table(adaptive.results.map(r=>({case:r.id,selected:r.selected.join(", ")||"-",passed:r.passed,
       facets:r.decomposition?.facets.map(f=>f.retrieval+":"+ (f.semantic?.status??f.status)).join(", ")??"-"})));
+    if (semantic) {
+      console.table(adaptive.results.flatMap(r=>r.decomposition?.facets.map(f=>({
+        case:r.id,facet:f.query,status:f.semantic?.status??f.status,
+        bestScore:f.semantic?.bestScore??null,cutoff:f.semantic?.minScore??null,
+        eligible:f.semantic?.grounding?.eligibleChunks??null,
+        embedded:f.semantic?.embeddedChunks??0,
+        topSource:f.semantic?.topCandidates?.[0]?.sourcePath??"-",
+        selected:f.path??"-",
+      }))??[]));
+    }
     console.log("Decomposition only:",lexical.metrics);
     if(semantic) console.log("Decomposition + semantic fallback:",adaptive.metrics);
     console.log("Focused synthetic cases; no chat calls or persistent cache. Not the holdout benchmark.");

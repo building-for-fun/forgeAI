@@ -98,3 +98,33 @@ denials, failed embeddings and correct abstention accounting using mock vectors.
 The existing grounded-semantic run is a separate measurement; the above numbers
 do not include embeddings. These fixture results do not establish general
 retrieval accuracy, actual answer quality, or inference speed improvements.
+
+## Local Nomic validation (2026-12-28)
+
+A user-reported run using `nomic-embed-text`, semantic grounding enabled, and
+no explicit score override in the supplied command produced:
+
+| Holdout metric | Lexical | Adaptive + grounded semantic |
+| --- | ---: | ---: |
+| Strict passes | 13/22 | 16/22 |
+| Multi-source passes | 2/3 | 3/3 |
+| Passage recall | 63.3% | 80% |
+| Hit@1 | 66.7% | 80% |
+| False-positive queries | 3 | 3 |
+| Negative abstention | 50% | 50% |
+| Denied reads handled correctly | 1/1 | 1/1 |
+| Embedding failures | 0 | 0 |
+
+The previous grounded-semantic-only run passed 15/22. On the focused,
+separate four-case corpus, decomposition alone and adaptive both passed 2/4,
+but passage recall improved from 25% to 50%, and hit@1 from 50% to 100%.
+The publication/revision facet matched, while the mutation/journal facet
+returned `no-match` in both compound questions. Both negative cases passed.
+These observed results are not a claim of broader model quality. The effective
+score cutoff and best candidate scores were not included in the supplied
+console output. Inspect the per-facet diagnostic table or JSON trace before
+changing thresholds. A `no-match` can indicate a below-threshold score or an
+excerpt that could not fit the allocated context budget.
+
+The holdout remains frozen. Do not lower the default threshold merely to pass
+the focused corpus; separately validate false positives and abstention.

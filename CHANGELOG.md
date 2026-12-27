@@ -34,9 +34,16 @@ why it matters, how to try it, and the limitations that remain. Changes under
   retrieval method and semantic outcome per facet. Focused offline mock
   tests confirm mixed lexical/semantic selection, two misses, cap enforcement,
   same-file merging and failure handling. Frozen holdout metrics are unchanged
-  in lexical-only mode; live embedding evaluation remains pending. The separate focused benchmark
+  in lexical-only mode; a local Nomic run now reports 16/22 strict holdout passes (15/22 in
+  the earlier grounded-semantic-only run), with 3/3 multi-source passes and
+  3 false-positive queries unchanged. The focused corpus remains 2/4 passed,
+  but passage recall improved from 25% to 50%; the mutation/journal facet still
+  returned no-match. See the documented run for settings and limitations.
+  The separate focused benchmark
   (`node --import tsx src/eval/retrieval-adaptive.ts`, with semantic settings
   enabled) exercises mixed and two-miss facets without changing the holdout.
+  Its text output now exposes per-facet similarity, cutoff, candidate counts
+  and top source to help distinguish threshold and excerpt-budget misses.
 
 
 ### Documentation
