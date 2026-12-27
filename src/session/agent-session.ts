@@ -638,8 +638,8 @@ export class AgentSession {
           "The scan is bounded and not exhaustive; do not claim to have inspected implementation code. " +
           "If a detail is missing, say it is not established by the selected excerpts; do not claim it is absent from the full documents. " +
           "Preserve exact command and configuration syntax. Prefer 3–5 concise bullets unless more detail is requested. Do not make changes." +
-          (found.trace.decomposition ? " Address each retrieval facet separately; say when no evidence was selected for a facet. Facet selection metadata: " +
-            JSON.stringify(found.trace.decomposition.facets.map(({query,status,path})=>({query,status,path}))) : "")
+          (found.trace.decomposition ? " Address each retrieval facet separately; say when no evidence was selected for a facet or its fallback failed. A retrieval match does not establish that the evidence answers the question. Facet selection metadata: " +
+            JSON.stringify(found.trace.decomposition.facets.map(({query,status,path,retrieval,semantic})=>({query,status,path,retrieval,semanticStatus:semantic?.status}))) : "")
         });
       } else {
         const failed: string[] = [];

@@ -31,7 +31,7 @@ async function run(files:Record<string,string>,q=query,budget=1600,decompose=tru
     const path=String(args.path);
     reads.push(path);
     return reject ? {status:"rejected",message:"denied"} : {status:"success",message:files[path]};
-  },x=>x,budget,{mode:"disabled"},{minScore:0.45,timeoutMs:1000,async embed(inputs) {
+  },x=>x,budget,{mode:"disabled"},{minScore:0.45,timeoutMs:1000,grounding:true,async embed(inputs) {
     embeddings++;
     return inputs.map(()=>[1,0]);
   }},{decompose});
@@ -42,7 +42,7 @@ async function run(files:Record<string,string>,q=query,budget=1600,decompose=tru
 const {found,reads} = await run(docs);
 assert.equal(reads.length,2);
 assert.deepEqual(found.sources.map(s=>s.path),["docs/job.md","docs/auth.md"]);
-assert.equal(found.trace.decomposition?.semanticDeferred,true);
+assert.equal(found.trace.decomposition?.semanticDeferred,false);
 assert.deepEqual(found.trace.decomposition?.facets.map(f=>[f.query,f.status,f.path]),[
   ["job timeout","selected","docs/job.md"],["token expiration","selected","docs/auth.md"]]);
 assert.ok(found.trace.decomposition?.facets.every(f=>f.ranges.length>0));

@@ -22,7 +22,18 @@ Use `-- --json` to inspect the baseline and adaptive reports.
 To compare with the existing optional grounded embedding fallback, run the
 same benchmark with `FORGE_SEMANTIC=1 FORGE_SEMANTIC_GROUNDING=1
 FORGE_EMBED_MODEL=nomic-embed-text` in addition to the decomposition flag.
-This comparison uses the local embedding model for eligible unsplit misses.
+This comparison uses the local embedding model for eligible unsplit and per-facet misses.
+
+For a focused check of the facet-specific fallback (separate from the frozen
+holdout), use:
+
+```bash
+FORGE_SEMANTIC=1 FORGE_SEMANTIC_GROUNDING=1 FORGE_EMBED_MODEL=nomic-embed-text \
+  node --import tsx src/eval/retrieval-adaptive.ts
+```
+
+This benchmark explicitly enables decomposition, compares with decomposition
+alone and reports real embedding outcomes; it does not call a chat model.
 
 ## Scope and bounds
 
@@ -41,18 +52,27 @@ This comparison uses the local embedding model for eligible unsplit misses.
   merged into one tool result. When the budget is below 600 characters,
   ordinary retrieval is used. This is a bound on excerpt text, not the entire
   model prompt or JSON trace.
-- Two lexical scoring passes over the same bounded corpus, no extra model
-  requests. The existing semantic fallback is deferred for decomposed queries;
-  unsplit queries retain existing semantic options. This is not hybrid fusion.
-- A selected facet means lexical evidence was found, not that the evidence
+- Two lexical scoring passes over the same bounded corpus; no extra chat
+  requests. With `FORGE_SEMANTIC=1`, only facets with no usable lexical excerpts
+  receive semantic fallback, sequentially. All missing facets share one
+  `FORGE_EMBED_TIMEOUT_MS` window and at most 64 candidate document chunks:
+  64 for one miss or 32 each for two misses, plus one query embedding per
+  attempted facet. Existing concept grounding and optional vector caching
+  apply independently. No additional file reads. Unsplit queries are unchanged.
+  This is not hybrid rank fusion; weak but nonempty lexical results still
+  bypass embeddings.
+- A selected facet means lexical or semantic evidence was found, not that the evidence
   entails an answer. The synthesizer is instructed to address each facet and
   acknowledge missing evidence. Partial lexical matches can still be wrong.
 
 ## Explainability
 
 `context_trace[].discovery.decomposition` reports the parser method,
-per-facet budget, whether semantic retrieval was deferred, facet query,
-selection status, source path, line ranges, scores and corpus ranking counts.
+per-facet excerpt budget, semantic chunk cap per missing facet, whether a
+fallback was deferred because the shared deadline elapsed, facet query,
+selection status, retrieval method (`lexical`, `semantic`, or `none`), source
+path, line ranges, scores, corpus ranking counts, and per-facet semantic
+status and diagnostics (including failed, skipped-lexical and no-match).
 The aggregate ranking/index counters count work across both passes (not unique
 documents or cache entries); legacy selected scores refer to each path's first
 selected facet. Scores from separate facets are not directly comparable.
@@ -72,6 +92,9 @@ The unchanged synthetic holdout contains 22 cases:
 
 The recovered case asks about job timeout and token expiration together. The
 two facets select the runner and identity documentation respectively.
+Focused offline tests also exercise one missing facet (lexical plus grounded
+semantic), two missing facets, candidate caps, same-file merging, permission
+denials, failed embeddings and correct abstention accounting using mock vectors.
 The existing grounded-semantic run is a separate measurement; the above numbers
 do not include embeddings. These fixture results do not establish general
 retrieval accuracy, actual answer quality, or inference speed improvements.

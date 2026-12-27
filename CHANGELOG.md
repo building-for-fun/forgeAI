@@ -12,11 +12,12 @@ why it matters, how to try it, and the limitations that remain. Changes under
   `FORGE_QUERY_DECOMPOSITION=1` to independently rank two explicit facets of
   a supported project-documentation question and assemble their evidence.
   The same permission-checked candidate scan is reused; there are no extra
-  file reads, chat calls, or embedding calls for decomposed questions.
+  file reads or chat calls for decomposed questions. Embedding requests
+  occur only for eligible lexical misses when explicitly enabled.
   The combined excerpt budget is bounded by one normal source budget.
   Context traces expose each facet, selected source, line ranges, scores,
   and missing evidence. Unsupported questions retain the existing route;
-  semantic fallback is deferred for decomposed questions.
+  semantic fallback is applied independently on missing facets when enabled.
   See [query decomposition](docs/query-decomposition.md).
 - **Adaptive retrieval evaluation.** The unchanged 22-case synthetic
   holdout compares lexical and opt-in adaptive retrieval. Offline,
@@ -24,6 +25,27 @@ why it matters, how to try it, and the limitations that remain. Changes under
   passes from 2/3 to 3/3; false positives remained 3 and denied reads remained
   blocked. These are retrieval-only fixture results, not answer-quality or
   live-model measurements.
+- **Bounded per-facet semantic fallback.** With both
+  `FORGE_QUERY_DECOMPOSITION=1` and `FORGE_SEMANTIC=1`, a lexical miss on
+  one facet no longer prevents that facet from using local embeddings just
+  because another facet has lexical evidence. The two facets share one
+  configured embedding timeout and a 64-document-chunk cap; the existing
+  grounding and cache options remain available. Traces identify the
+  retrieval method and semantic outcome per facet. Focused offline mock
+  tests confirm mixed lexical/semantic selection, two misses, cap enforcement,
+  same-file merging and failure handling. Frozen holdout metrics are unchanged
+  in lexical-only mode; live embedding evaluation remains pending. The separate focused benchmark
+  (`node --import tsx src/eval/retrieval-adaptive.ts`, with semantic settings
+  enabled) exercises mixed and two-miss facets without changing the holdout.
+
+
+### Documentation
+
+- Slimmed the project README into a quick-start landing page and introduced
+  a dedicated documentation index in `docs/user-guide/` with installation, usage, configuration and
+  integration guides. Existing technical documentation and URLs are retained.
+  The Markdown structure is intended to support a future documentation site
+  without adding a framework, build step or runtime dependency today.
 
 ## [0.5.0] — Semantic Intelligence (experimental)
 

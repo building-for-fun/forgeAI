@@ -254,6 +254,7 @@ export async function rankSemanticEvidence(
     method: "concept-support-v1", status: concepts.length < MIN_QUERY_CONCEPTS ? "insufficient-query-concepts" : "no-supported-chunks",
     requiredConcepts: concepts, eligibleChunks: 0, rejectedChunks: 0,
   };
+  const cap = Math.max(1, Math.min(SEMANTIC_MAX_CHUNKS, Math.floor(options.maxChunks ?? SEMANTIC_MAX_CHUNKS)));
   let eligibleChunks = 0;
   const candidates: { document: number; index: number; chunk: Chunk; input: string }[] = [];
   for (let index = 0; documents.some(doc => index < doc.chunks.length); index++) {
@@ -269,7 +270,7 @@ export async function rankSemanticEvidence(
       }
       eligibleChunks++;
       if (trace.grounding) trace.grounding.eligibleChunks++;
-      if (candidates.length < SEMANTIC_MAX_CHUNKS) candidates.push({ document, index, chunk,
+      if (candidates.length < cap) candidates.push({ document, index, chunk,
         input: (maskPromptExamples(chunk.heading).text + "\n" + chunk.searchText).trim() });
     }
   }

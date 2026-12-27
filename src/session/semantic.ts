@@ -6,6 +6,8 @@ export type SemanticOptions = {
   embed: (inputs: readonly string[], signal: AbortSignal, role: EmbeddingRole) => Promise<unknown>;
   minScore: number;
   timeoutMs: number;
+  /** Internal per-call cap; decomposition shares the global bound across misses. */
+  maxChunks?: number;
   signal?: AbortSignal;
   model?: string;
   grounding?: boolean;

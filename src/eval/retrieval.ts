@@ -35,7 +35,7 @@ export async function evaluateRetrieval(
     const abstained = selected.length === 0;
     const rejectionCorrect = task.expectedAbstention !== "rejected" || /rejected/.test(found.error ?? "");
     const noMatchCorrect = task.expectedAbstention !== "no-match" ||
-      (/No relevant/.test(found.error ?? "") && found.trace.semantic?.status !== "failed");
+      (/No relevant/.test(found.error ?? "") && found.trace.semantic?.status !== "failed" && !found.trace.decomposition?.facets.some(f=>f.semantic?.status==="failed"));
     const abstentionCorrect = abstained && rejectionCorrect && noMatchCorrect;
     results.push({
       id: task.id, query: task.query, expectedPaths, selected, reads: reads.length, readPaths: reads,
@@ -78,7 +78,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.table(report.results.map(result => ({
       case: result.id, selected: result.selected.join(", ") || "(none)",
       passageRecall: result.passageRecall, passed: result.passed,
-      ...(options?.decompose ? { facets: result.decomposition?.facets.map(f=>f.status).join(", ")??"-" } : {}),
+      ...(options?.decompose ? { facets: result.decomposition?.facets.map(f=>f.retrieval + ":" + (f.semantic?.status ?? f.status)).join(", ")??"-" } : {}),
       ...(semantic ? { semantic: result.semantic?.status ?? "-", bestScore: result.semantic?.bestScore ?? null,
         topSource: result.semantic?.topCandidates?.[0]?.sourcePath ?? "-",
         ...(semantic.grounding ? { grounded: result.semantic?.grounding?.eligibleChunks ?? null } : {}),
