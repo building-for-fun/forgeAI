@@ -13,6 +13,14 @@ const verify=(answer:string, active=raw, reason:string|null="stop")=>verifyCitat
 assert.equal(verify("- A claim [docs/ops.md:L2]").status,"references-checked");
 assert.equal(verify("- A claim [docs/ops.md:L1-L3]").validCitations,1);
 assert.equal(verify("- A claim [docs/ops.md:L12]",ranked).status,"references-checked");
+assert.equal(verify("- A claim [docs/ops.md:2]").status,"references-checked");
+assert.equal(verify("- A claim [docs/ops.md:10-12]",ranked).validCitations,1);
+assert.equal(verify("- A claim [docs/ops.md:L10-12]",ranked).validCitations,1);
+assert.equal(verify("- A claim [docs/ops.md:11-20]",ranked).invalidCitations,1);
+assert.equal(verify("- A claim [docs/ops.md:999]",ranked).invalidCitations,1);
+assert.equal(verify("- A claim [docs/other.md:10-12]",ranked).invalidCitations,1);
+assert.equal(verify("- A claim [docs/ops.md]").uncitedLines,1);
+assert.equal(verify("- A claim [docs/ops.md:0]").invalidCitations,1);
 for (const citation of ["[docs/ops.md:L0]","[docs/ops.md:L4]","[docs/ops.md:L3-L1]","[docs/other.md:L1]"]) {
   assert.equal(verify("- Claim "+citation).invalidCitations,1,citation);
 }

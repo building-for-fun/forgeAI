@@ -109,7 +109,7 @@ routing policy without repeated, controlled measurements.
 ## Phase 3: experimental selected-evidence citation audit
 
 Set `FORGE_CITATION_VERIFY=1` to request a concise bullet answer with
-`[docs/file.md:L3]` or `[docs/file.md:L3-L5]` citations in named-source
+`[docs/file.md:3]` or `[docs/file.md:3-5]` citations (also accepts L-prefixed bounds) in named-source
 questions and project questions. The audit operates on the exact active-turn
 tool messages retained in the final model request, not all retrieved files or
 conversation history. It accepts references contained within one selected
@@ -143,7 +143,56 @@ FORGE_TASK_PLANNING=1 FORGE_CITATION_VERIFY=1 \
 npm run eval -- --suite general --json
 ```
 
-Live comparison pending; inspect both task outcomes and citation reports.
+### Live comparison (maintainer report)
+
+The first live citation-enabled run passed the frozen task judge 7/7, but
+both answerable audited tasks returned incomplete citation reports (zero
+recognized references), and the unsupported-detail task returned
+`abstention-only`. This is **not** a successful citation-verification
+baseline. A real project question exposed two independent issues:
+
+- Four answer bullets cited `[docs/headless.md:35-40]` (a range actually
+  present in the selected evidence), but the parser expected literal L
+  prefixes. The verifier now accepts either numeric or L-prefixed line
+  ranges, with unchanged path and range checks; bare filenames are not
+  sufficient. No change to the answer or semantic guarantee.
+- The project had 20 eligible documents but only the first eight candidates
+  were read; `docs/safety.md` was not among them. The selected sources all
+  matched only one query term. Valid references to a weak source would
+  still not establish that the full question was answered.
+
+### Experimental bounded discovery expansion
+
+Set `FORGE_DISCOVERY_EXPAND=1` to enable one coverage-gated expansion.
+Read the original eight candidates first. If more eligible candidates were
+listed and the best retained lexical passage matches fewer than two
+distinct query terms (or one for a single-term question), read up to 24
+candidates total. Then rank the full authorized scan as usual. The existing
+128 KiB per-file cap, rejection handling, selected-source and context
+budgets remain unchanged. No new tool types or model calls; extra local
+reads and one lexical preview may add latency. The flag is off by default.
+
+The trace records the initial coverage, trigger reason, extra reads, and
+unread listed candidates. It is not an exhaustive repository search or an
+evidence sufficiency test; listing can still be truncated, lexical overlap
+can be misleading, and the expansion decision uses the whole query rather
+than separate facets.
+
+In a local diagnostic replay of the eight documents read in the maintainer
+trace plus `docs/safety.md`, the original scan selected releasing,
+headless and retrieval-evaluation docs; the expanded scan read nine and
+selected only safety.md. This is an inspected subset, not unseen
+validation or a fresh live LLM result.
+
+```bash
+FORGE_TASK_PLANNING=1 FORGE_CITATION_VERIFY=1 FORGE_DISCOVERY_EXPAND=1 \
+npm start -- --profile general -p "How does Forge enforce command permissions?" --trace-context --output-format json
+
+FORGE_TASK_PLANNING=1 FORGE_CITATION_VERIFY=1 FORGE_DISCOVERY_EXPAND=1 \
+npm run eval -- --suite general --json
+```
+
+Live revalidation pending; inspect both task outcomes and citation reports.
 Multiple-source comparison and claim-level entailment are follow-up work.
 
 ## Subsequent increments

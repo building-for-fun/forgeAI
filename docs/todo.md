@@ -25,7 +25,8 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [x] First opt-in task-planning policy: direct-answer route for narrow self-contained calculations and explicit no-tool requests; trace and offline tests.
 - [x] Opt-in direct-answer live regression 7/7; prompt tokens 903 → 417 for the direct-answer task, no extra model calls.
 - [x] Experimental selected-evidence citation audit for named-source and project questions; structural diagnostics, no semantic guarantee or automatic retry.
-- [ ] Validate citation audit live; extend evidence sufficiency and claim-level checks, broaden task planning and intelligent tool selection before changing defaults.
+- [x] First live citation audit: 7/7 task checks, two incomplete answerable citation reports and one abstention-only; accept numeric range syntax and add opt-in bounded discovery expansion for weak initial coverage.
+- [ ] Revalidate citation audit and discovery expansion live; extend evidence sufficiency and claim-level checks, broaden task planning and intelligent tool selection before changing defaults.
 
 ## P2 — Headless / SDK / CI
 

@@ -2,12 +2,13 @@ import { assessEvidence, type EvidenceAssessment } from "./evidence-assessment";
 import type { OpenIndex } from "./lexical-index";
 import type { ToolResult } from "../tools/types";
 import type { ToolEvidence } from "./evidence";
-import { rankCorpusEvidence, rankSemanticEvidence } from "./relevance";
+import { rankCorpusEvidence, rankSemanticEvidence, terms } from "./relevance";
 import { SEMANTIC_MAX_CHUNKS, type SemanticOptions, type SemanticTrace } from "./semantic";
 import { guardedRrf, weakLexicalCoverage, type FusionTrace } from "./rank-fusion";
 import { decomposeQuery, type DiscoveryOptions } from "./query-decomposition";
 
 const MAX_READS = 8;
+const MAX_EXPANDED_READS = 24;
 const MAX_SELECTED = 3;
 export const DISCOVERY_MAX_BYTES = 128 * 1024;
 type Execute = (name: "list_files" | "read_file", args: Record<string, string | number>) => Promise<ToolResult>;
@@ -33,6 +34,11 @@ export type DiscoveryTrace = {
     facets: { query: string; status: "selected" | "no-match"; path?: string;
       retrieval: "lexical" | "semantic" | "fusion" | "none"; semantic?: SemanticTrace; fusion?: FusionTrace; assessment?: EvidenceAssessment;
       ranges: {startLine:number;endLine:number;score:number;matchedTerms:number}[]; ranking: ReturnType<typeof rankCorpusEvidence>["ranking"] }[];
+  };
+  expansion?: {
+    method: "coverage-gated-v1"; initialReadLimit: number; maxReadLimit: number;
+    triggered: boolean; reason: "within-initial-budget" | "weak-coverage" | "adequate-coverage" | "no-query-terms";
+    queryTerms: number; initialBestCoverage: number | null; additionalReads: number; unreadCandidates: number;
   };
   selected: { path: string; matchedTerms: number; score: number }[];
 };
@@ -141,22 +147,51 @@ export async function discoverSources(
     candidates = [...new Set(parsed.files.filter((p): p is string => typeof p === "string" && eligible(p)))];
   } catch { return fail("Could not interpret the project file listing."); }
   trace.eligibleFiles = candidates.length;
-  const terms = new Set(words(query));
-  const priority = (path: string) => words(path).filter(term => terms.has(term)).length * 10 +
+  const pathTerms = new Set(words(query));
+  const priority = (path: string) => words(path).filter(term => pathTerms.has(term)).length * 10 +
     (/^(?:docs|documentation)\//i.test(path) ? 3 : !path.includes("/") ? 2 : 0);
   candidates.sort((a,b) => priority(b)-priority(a) || a.localeCompare(b));
   const documents: { path: string; message: string }[] = [];
-  for (const path of candidates.slice(0, MAX_READS)) {
-    trace.attemptedReads++;
-    const result = await execute("read_file", { path, maxBytes: DISCOVERY_MAX_BYTES });
-    if (result.status === "rejected") return fail("Source discovery stopped because a read was rejected.");
-    if (result.status !== "success") continue;
-    trace.successfulReads++;
-    documents.push({ path, message: redact(result.message.split("\n[hook]")[0]) });
+  const readCandidates = async (paths: string[]): Promise<boolean> => {
+    for (const path of paths) {
+      trace.attemptedReads++;
+      const result = await execute("read_file", { path, maxBytes: DISCOVERY_MAX_BYTES });
+      if (result.status === "rejected") return false;
+      if (result.status !== "success") continue;
+      trace.successfulReads++;
+      documents.push({ path, message: redact(result.message.split("\n[hook]")[0]) });
+    }
+    return true;
+  };
+  if (!await readCandidates(candidates.slice(0, MAX_READS))) return fail("Source discovery stopped because a read was rejected.");
+
+  const safeQuery = redact(query);
+  // A fixed alphabetical prefix can omit the right document as a repository grows.
+  // Expand once, only if a bounded scan left candidates unread and the best
+  // retained lexical passage has weak exact-term coverage. No new permissions,
+  // model calls, embeddings, or persistent index writes in this preview.
+  if (options?.expand) {
+    const queryTerms = new Set(terms(safeQuery)).size;
+    const more = candidates.length > MAX_READS;
+    const preview = more && queryTerms > 0
+      ? rankCorpusEvidence(documents.map(doc=>doc.message),safeQuery,perSourceChars)
+      : undefined;
+    const best = preview ? Math.max(0,...preview.results.flatMap(r=>r.trace.selected.map(c=>c.matchedTerms))) : null;
+    const reason = !more ? "within-initial-budget" : !queryTerms ? "no-query-terms"
+      : (best ?? 0) < Math.min(2,queryTerms) ? "weak-coverage" : "adequate-coverage";
+    const triggered = reason === "weak-coverage";
+    trace.expansion = {method:"coverage-gated-v1",initialReadLimit:MAX_READS,maxReadLimit:MAX_EXPANDED_READS,
+      triggered,reason,queryTerms,initialBestCoverage:best,additionalReads:0,unreadCandidates:candidates.length-trace.attemptedReads};
+    if (triggered) {
+      const before = trace.attemptedReads;
+      const ok = await readCandidates(candidates.slice(MAX_READS,MAX_EXPANDED_READS));
+      trace.expansion.additionalReads = trace.attemptedReads-before;
+      trace.expansion.unreadCandidates = candidates.length-trace.attemptedReads;
+      if (!ok) return fail("Source discovery stopped because a read was rejected.");
+    }
   }
   // Each facet ranks the same authorized, redacted scan. The total character
   // budget across the two selected pieces never exceeds one original source.
-  const safeQuery = redact(query);
   const passages = options?.assessment ? new WeakMap<Source,readonly string[]>() : undefined;
   const assessment = (q:string, lexical:Source[], selected:Source[]) => {
     if (!passages) return undefined;

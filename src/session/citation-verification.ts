@@ -16,8 +16,11 @@ export type CitationVerification = {
   semanticValidation: false;
 };
 
+// The local model may omit the L markers; both spellings carry the same bounds.
+const CITATION_PATTERN = /\[([^\[\]:\r\n]+):[Ll]?(\d+)(?:-[Ll]?(\d+))?\]/g;
+
 export const CITATION_INSTRUCTION =
-  "Use one '- ' bullet per factual point, each with an inline citation [relative/path.md:L3] or [relative/path.md:L3-L5] from the selected evidence. " +
+  "Use one '- ' bullet per factual point, each with an inline citation [relative/path.md:3] or [relative/path.md:3-5] from the selected evidence. " +
   "For raw evidence count lines from 1; for ranked excerpts use only their displayed ranges. Do not cite clipped, unnumbered excerpts. " +
   "For details that are not established, use a separate '- Insufficient evidence: ...' bullet. " +
   "Do not add headings, introductions, or unsupported claims. Citations are evidence coordinates, not proof of entailment.";
@@ -74,9 +77,9 @@ export function verifyCitations(messages: readonly Message[], answer: string, fi
     // It is not checked for correctness and gets no factual citation credit.
     if (bullet && /^Insufficient evidence:\s+\S/i.test(text)) { abstentionLines++; continue; }
     factualLines++;
-    const refs = [...text.matchAll(/\[([^\[\]:\r\n]+):L(\d+)(?:-L(\d+))?\]/g)];
+    const refs = [...text.matchAll(CITATION_PATTERN)];
     if (!refs.length) uncitedLines++;
-    if (refs.length && !/[\p{L}\p{N}]/u.test(text.replace(/\[([^\[\]:\r\n]+):L(\d+)(?:-L(\d+))?\]/g, ""))) malformedLines++;
+    if (refs.length && !/[\p{L}\p{N}]/u.test(text.replace(CITATION_PATTERN, ""))) malformedLines++;
     for (const [,path,start,end] of refs) {
       const range = { startLine:Number(start), endLine:Number(end ?? start) };
       if (validRange(range) && sources.get(path)?.some(r=>r.startLine<=range.startLine && r.endLine>=range.endLine)) validCitations++;

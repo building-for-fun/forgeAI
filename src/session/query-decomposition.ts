@@ -1,11 +1,12 @@
-export type DiscoveryOptions = { decompose?: boolean; fusion?: boolean; assessment?: boolean; recovery?: boolean };
+export type DiscoveryOptions = { decompose?: boolean; fusion?: boolean; assessment?: boolean; recovery?: boolean; expand?: boolean };
 
 export function discoveryOptionsFromEnv(env = process.env): DiscoveryOptions | undefined {
   const decompose = env.FORGE_QUERY_DECOMPOSITION === "1";
   const fusion = env.FORGE_RETRIEVAL_FUSION === "1";
   const assessment = env.FORGE_EVIDENCE_ASSESSMENT === "1";
   const recovery = env.FORGE_EVIDENCE_RECOVERY === "1";
-  return decompose || fusion || assessment || recovery ? {...(decompose?{decompose:true}:{}), ...(fusion?{fusion:true}:{}), ...(assessment?{assessment:true}:{}), ...(recovery?{recovery:true}:{})} : undefined;
+  const expand = env.FORGE_DISCOVERY_EXPAND === "1";
+  return decompose || fusion || assessment || recovery || expand ? {...(decompose?{decompose:true}:{}), ...(fusion?{fusion:true}:{}), ...(assessment?{assessment:true}:{}), ...(recovery?{recovery:true}:{}), ...(expand?{expand:true}:{})} : undefined;
 }
 
 /** Deliberately narrow, model-free parser for explicitly coordinated questions.
