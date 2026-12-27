@@ -44,3 +44,12 @@ export function hasConceptSupport(required: readonly string[], text: string): bo
   const present = new Set(retrievalConcepts(text));
   return required.every(concept => present.has(concept));
 }
+
+
+/** Additional temporal vocabulary only for experimental weak-hit recovery.
+ * Keep the original grounding vocabulary and its existing behavior frozen. */
+const LIFETIME = /\b(?:expire|expires|expired|expiring|expiry|expiration|expirations|lifetime|lifetimes|validity|ttl)\b/i;
+export function recoveryConcepts(text: string): string[] {
+  const concepts = retrievalConcepts(text);
+  return LIFETIME.test(text) ? [...concepts,"lifetime"].sort() : concepts;
+}

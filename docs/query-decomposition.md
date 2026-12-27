@@ -243,3 +243,47 @@ or model calls, and is disabled by default. Coverage is neither a confidence
 score nor semantic validation; negation and relationships are not understood.
 The fusion benchmark prints coverage gaps for changed cases; use `--json`
 for the full comparison. A denied read never produces an assessment.
+
+
+### Experimental evidence recovery
+
+The assessment trace showed two kinds of valid evidence lost by the guarded
+fusion route: single-concept questions (including token lifetime), and
+coordinated requirements sharing a subject. The existing grounding vocabulary
+is limited; an empty missing-concepts list is not evidence that all query
+requirements are met.
+
+Enable `FORGE_EVIDENCE_RECOVERY=1` together with the semantic, grounding and
+fusion flags. In the weak lexical hit route only, when the original grounding
+requires more concepts than the query supplies, allow a passage to become an
+embedding candidate if it contains one recognized concept (including an
+additional temporal concept for expiry/lifetime) and at least one independent
+literal query anchor of four or more characters. Generic request verbs and
+concept aliases do not count as anchors. Both signals must occur in the same
+masked chunk. The configured cosine cutoff still applies; this is not an
+unconditional lexical fallback. The original >=2-concept gate, strong lexical
+fast path, scan limits, permissions, and defaults are unchanged. Embedding
+failure remains fail-closed for weak hits. The grounding trace includes the
+recovery method, eligible chunk count and anchor count, not raw source text.
+
+With decomposition enabled, the narrow pattern “what SUBJECT is/are
+needed/required for X and Y” keeps SUBJECT in both retrieval facets, instead
+of requiring a single semantic passage to cover both operations. This reuses
+the existing facet budgets and shared timeout. Unsupported constructions are
+not split by the new rule.
+
+Compare adaptive, guarded fusion and guarded recovery:
+
+```bash
+FORGE_SEMANTIC=1 FORGE_SEMANTIC_GROUNDING=1 \\
+FORGE_EMBED_MODEL=nomic-embed-text FORGE_EMBED_MIN_SCORE=0.40 \\
+FORGE_EVIDENCE_ASSESSMENT=1 FORGE_EVIDENCE_RECOVERY=1 \\
+node --import tsx src/eval/retrieval-fusion.ts
+````
+
+Mock-vector tests recover three previously lost cases (16/22 → 19/22), with
+zero false-positive queries on the inspected regression corpus. Actual Nomic
+scores may differ. Anchor matching does not establish entailment and can admit
+irrelevant chunks with a shared anchor; the negative cases and a fresh corpus
+must be evaluated before changing defaults. No chat model calls or persistent
+cache are used by this benchmark.

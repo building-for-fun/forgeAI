@@ -164,7 +164,8 @@ export async function discoverSources(
     return assessEvidence(q,candidates(lexical),candidates(selected));
   };
   const fusionEnabled = options?.fusion === true && semantic?.grounding === true;
-  const facets = options?.decompose && perSourceChars >= 600 ? decomposeQuery(safeQuery) : undefined;
+  const recoveryEnabled = fusionEnabled && options?.recovery === true;
+  const facets = options?.decompose && perSourceChars >= 600 ? decomposeQuery(safeQuery,recoveryEnabled) : undefined;
   if (facets) {
     const facetBudget = Math.floor((perSourceChars-2)/facets.length);
     trace.decomposition = {method:"query-decomposition-v1",facetBudgetChars:facetBudget,semanticDeferred:false,facets:[]};
@@ -197,7 +198,7 @@ export async function discoverSources(
           semanticTrace = {...skippedSemantic(semantic),status:"failed"};
           if (weak) {fusionTrace = fuseSources(ranked.sources,[],semanticTrace,redact).fusion;best=undefined;}
         } else {
-          const fallback = await rankSemantic(documents,facet,redact,facetBudget,{...semantic,timeoutMs:remaining,maxChunks:semanticBudget},passages);
+          const fallback = await rankSemantic(documents,facet,redact,facetBudget,{...semantic,timeoutMs:remaining,maxChunks:semanticBudget,anchorRecovery:recoveryEnabled && weak},passages);
           semanticTrace = fallback.trace;
           if (weak) {
             const fused=fuseSources(ranked.sources,fallback.sources,semanticTrace,redact);
@@ -243,7 +244,7 @@ export async function discoverSources(
   if (semantic && sources.length && !weak) {
     trace.semantic = skippedSemantic(semantic);
   } else if (semantic) {
-    const ranked = await rankSemantic(documents,safeQuery,redact,perSourceChars,semantic,passages);
+    const ranked = await rankSemantic(documents,safeQuery,redact,perSourceChars,{...semantic,anchorRecovery:recoveryEnabled && weak},passages);
     trace.semantic = ranked.trace;
     if (weak) {
       const fused=fuseSources(sources,ranked.sources,ranked.trace,redact);
@@ -257,5 +258,6 @@ export async function discoverSources(
   return sources.length ? { sources, trace } : fail("No relevant local documentation was found in the bounded scan. Specify a source file or refine your question." +
     (trace.semantic?.status === "failed" ? " Local embedding fallback was unavailable; check your Ollama model and configuration." : ""));
 }
+
 
 

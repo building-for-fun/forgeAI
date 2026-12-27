@@ -8,6 +8,8 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 ### Added
 
+- **Experimental evidence recovery.** Opt in with `FORGE_EVIDENCE_RECOVERY=1` alongside grounded semantic retrieval and guarded fusion. Weak lexical hits with one recognized concept and an independent literal anchor in the same masked passage may enter the existing embedding gate; temporal vocabulary is scoped to this recovery route. Coordinated shared requirements can be split when decomposition is enabled. The cosine cutoff, scan and embedding budgets, permission checks and defaults remain unchanged. In mock-vector regression, guarded fusion improved from 16/22 to 19/22 strict passes with zero false-positive queries; actual Nomic scores and fresh-corpus validation are pending. The fusion benchmark compares all three modes when recovery is enabled.
+
 - **Opt-in evidence coverage diagnostics.** `FORGE_EVIDENCE_ASSESSMENT=1` compares lexical candidates and selected excerpts, per query or facet, exposing exact-term gaps, concept coverage and best-passage versus union coverage. It makes no retrieval or synthesis decisions and performs no extra reads, embedding or chat calls. See [adaptive retrieval](docs/query-decomposition.md). The reported Nomic 0.40 guarded-fusion comparison removed all three false positives (negative abstention 50% → 100%) but lost three valid matches (passage recall 80% → 66.7%); both modes passed 16/22. Fusion remains opt-in.
 
 - **Experimental guarded source-level rank fusion.** With

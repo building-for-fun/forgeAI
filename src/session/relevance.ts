@@ -1,6 +1,6 @@
 import type { LexicalIndex, IndexedChunk } from "./lexical-index";
 import type { OpenEmbeddingIndex } from "./embedding-index";
-import { retrievalConcepts, hasConceptSupport, MIN_QUERY_CONCEPTS } from "./retrieval-concepts";
+import { retrievalConcepts, recoveryConcepts, hasConceptSupport, MIN_QUERY_CONCEPTS } from "./retrieval-concepts";
 import { cosine, unitVectors, SEMANTIC_BATCH, SEMANTIC_MAX_CHUNKS, type SemanticOptions, type SemanticTrace, type SemanticCandidate } from "./semantic";
 
 /** Lightweight local ranking of already-authorized, redacted source text. */
@@ -250,9 +250,17 @@ export async function rankSemanticEvidence(
     return { chunks, relevance, scored: [] as ScoredChunk[] };
   });
   const concepts = options.grounding ? retrievalConcepts(query) : [];
+  // One concept alone is insufficient. For weak lexical hits only, allow
+  // an experimental second independent signal: a non-concept literal anchor.
+  const recovery = options.grounding && options.anchorRecovery && concepts.length < MIN_QUERY_CONCEPTS;
+  const recoveryRequired = recovery ? recoveryConcepts(query) : [];
+  const genericAnchors = new Set("must need needs needed require requires required someone anyone give given get gets use uses used using make makes made take takes provide provides provided please".split(" "));
+  const anchors = recoveryRequired.length === 1 ? queryTerms.filter(term =>
+    term.length >= 4 && !genericAnchors.has(term) && !recoveryConcepts(term).length) : [];
   if (options.grounding) trace.grounding = {
     method: "concept-support-v1", status: concepts.length < MIN_QUERY_CONCEPTS ? "insufficient-query-concepts" : "no-supported-chunks",
     requiredConcepts: concepts, eligibleChunks: 0, rejectedChunks: 0,
+    ...(recovery ? { recovery:{method:"single-concept-anchor-v1",requiredConcepts:recoveryRequired,queryAnchors:anchors.length,eligibleChunks:0} } : {}),
   };
   const cap = Math.max(1, Math.min(SEMANTIC_MAX_CHUNKS, Math.floor(options.maxChunks ?? SEMANTIC_MAX_CHUNKS)));
   let eligibleChunks = 0;
@@ -264,7 +272,12 @@ export async function rankSemanticEvidence(
       trace.candidateChunks++;
       // Support must come from the same masked chunk, not an unrelated heading
       // or another passage in the same file. Do not send unsupported chunks.
-      if (trace.grounding && !hasConceptSupport(concepts, chunk.searchText)) {
+      const standardSupport = !trace.grounding || hasConceptSupport(concepts, chunk.searchText);
+      const recovered = !standardSupport && anchors.length > 0 &&
+        recoveryRequired.every(concept=>recoveryConcepts(chunk.searchText).includes(concept)) &&
+        anchors.some(anchor=>terms(chunk.searchText).includes(anchor));
+      if (recovered && trace.grounding?.recovery) trace.grounding.recovery.eligibleChunks++;
+      if (trace.grounding && !standardSupport && !recovered) {
         trace.grounding.rejectedChunks++;
         continue;
       }
@@ -341,5 +354,6 @@ export async function rankSemanticEvidence(
   trace.status = results.some(result => result.message !== undefined) ? "matched" : "no-match";
   return { results, trace };
 }
+
 
 
