@@ -1,0 +1,223 @@
+{
+  "version": 1,
+  "method": "bm25-corpus-v1",
+  "metrics": {
+    "cases": 22,
+    "passed": 13,
+    "hitAt1": 0.6666666666666666,
+    "recallAt3": 0.6333333333333333,
+    "mrr": 0.6666666666666666,
+    "passageRecall": 0.6333333333333333,
+    "abstentionAccuracy": 0.5714285714285714,
+    "strictPassed": 13,
+    "macroSourcePrecision": 0.6666666666666666,
+    "extraSources": 0,
+    "falsePositiveQueries": 3,
+    "negativeCases": 6,
+    "negativeAbstention": 0.5,
+    "deniedCorrect": 1,
+    "deniedCases": 1,
+    "embeddingFailures": 0,
+    "embeddedDocumentChunks": 0
+  },
+  "categories": [
+    {
+      "category": "direct",
+      "cases": 6,
+      "passed": 6,
+      "strictPassed": 6
+    },
+    {
+      "category": "paraphrase",
+      "cases": 6,
+      "passed": 1,
+      "strictPassed": 1
+    },
+    {
+      "category": "multi-source",
+      "cases": 3,
+      "passed": 2,
+      "strictPassed": 2
+    },
+    {
+      "category": "hard-negative",
+      "cases": 4,
+      "passed": 1,
+      "strictPassed": 1
+    },
+    {
+      "category": "out-of-domain",
+      "cases": 2,
+      "passed": 2,
+      "strictPassed": 2
+    },
+    {
+      "category": "denied",
+      "cases": 1,
+      "passed": 1,
+      "strictPassed": 1
+    }
+  ],
+  "results": [
+    {
+      "id": "direct-timeout",
+      "passed": true,
+      "strictPassed": true,
+      "selected": [
+        "docs/runner.md"
+      ]
+    },
+    {
+      "id": "direct-retention",
+      "passed": true,
+      "strictPassed": true,
+      "selected": [
+        "docs/ledger.md"
+      ]
+    },
+    {
+      "id": "direct-rollback",
+      "passed": true,
+      "strictPassed": true,
+      "selected": [
+        "docs/deploy.md"
+      ]
+    },
+    {
+      "id": "direct-backups",
+      "passed": true,
+      "strictPassed": true,
+      "selected": [
+        "docs/storage.md"
+      ]
+    },
+    {
+      "id": "direct-token",
+      "passed": true,
+      "strictPassed": true,
+      "selected": [
+        "docs/identity.md"
+      ]
+    },
+    {
+      "id": "direct-plugin",
+      "passed": true,
+      "strictPassed": true,
+      "selected": [
+        "docs/extensions.md"
+      ]
+    },
+    {
+      "id": "paraphrase-isolation",
+      "passed": false,
+      "strictPassed": false,
+      "selected": []
+    },
+    {
+      "id": "paraphrase-release",
+      "passed": false,
+      "strictPassed": false,
+      "selected": []
+    },
+    {
+      "id": "paraphrase-log",
+      "passed": false,
+      "strictPassed": false,
+      "selected": []
+    },
+    {
+      "id": "paraphrase-cache",
+      "passed": false,
+      "strictPassed": false,
+      "selected": []
+    },
+    {
+      "id": "paraphrase-consent",
+      "passed": true,
+      "strictPassed": true,
+      "selected": [
+        "docs/runner.md"
+      ]
+    },
+    {
+      "id": "paraphrase-failure",
+      "passed": false,
+      "strictPassed": false,
+      "selected": []
+    },
+    {
+      "id": "cross-retention",
+      "passed": true,
+      "strictPassed": true,
+      "selected": [
+        "docs/identity.md",
+        "docs/ledger.md"
+      ]
+    },
+    {
+      "id": "cross-approval",
+      "passed": true,
+      "strictPassed": true,
+      "selected": [
+        "docs/runner.md",
+        "docs/extensions.md"
+      ]
+    },
+    {
+      "id": "cross-lifetime",
+      "passed": false,
+      "strictPassed": false,
+      "selected": [
+        "docs/runner.md"
+      ]
+    },
+    {
+      "id": "negative-redis",
+      "passed": false,
+      "strictPassed": false,
+      "selected": [
+        "docs/storage.md"
+      ]
+    },
+    {
+      "id": "negative-audit-encryption",
+      "passed": false,
+      "strictPassed": false,
+      "selected": [
+        "docs/ledger.md"
+      ]
+    },
+    {
+      "id": "negative-cloud",
+      "passed": false,
+      "strictPassed": false,
+      "selected": [
+        "docs/deploy.md"
+      ]
+    },
+    {
+      "id": "negative-kubernetes",
+      "passed": true,
+      "strictPassed": true,
+      "selected": []
+    },
+    {
+      "id": "negative-nontech",
+      "passed": true,
+      "strictPassed": true,
+      "selected": []
+    },
+    {
+      "id": "negative-weather",
+      "passed": true,
+      "strictPassed": true,
+      "selected": []
+    },
+    {
+      "id": "denied-identity",
+      "passed": true,
+      "strictPassed": true,
+      "selected": []
+    }
+  ]
+}

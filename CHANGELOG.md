@@ -50,6 +50,13 @@ why it matters, how to try it, and the limitations that remain. Changes under
   formatted document input. Queries are always embedded fresh. Traces
   expose cache mode, hits, misses, stores and failed stores.
 
+- **Separate retrieval evaluation corpus.** Run `npm run eval:retrieval:holdout`
+  with optional semantic settings to compare against a frozen 22-case
+  synthetic project corpus. Measures direct and paraphrased questions,
+  multiple-source questions, hard negatives, unrelated queries and read
+  denial. Adds source precision, strict pass rate and false-positive counts
+  without changing the original development benchmark.
+
 ### Safety and limitations
 
 - Embeddings are off by default, disabled when redaction is off, and requested
@@ -92,6 +99,12 @@ why it matters, how to try it, and the limitations that remain. Changes under
   still run before cached vectors can be consulted; a missing digest or
   unavailable database falls back to live embeddings. Query vectors are never
   cached. Calibration intentionally does not use the persistent cache.
+- Cold live document cache replay passed 13/13 and recorded one miss and
+  one stored vector; warm live replay remains to be confirmed. The new
+  independent synthetic corpus's offline lexical baseline passed 13/22,
+  with 63.3% passage recall and three false-positive negative queries.
+  These cases were labeled separately after development, not blindly sampled
+  from real projects. No ranking thresholds were changed.
 
 ## [0.4.0] — Local knowledge engine
 
