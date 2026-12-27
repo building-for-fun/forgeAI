@@ -6,6 +6,10 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 ## [Unreleased]
 
+### Added
+
+- **General-agent end-to-end baseline.** Extend the existing evaluation runner with `--suite general` (seven read-only synthetic workspace tasks), `--list`, and a configurable per-task timeout. Validate expected fact/citation checks, unsupported-detail abstention, checklist verification, missing-tool behavior, direct answers without unnecessary tools, and unchanged workspace contents. Collect per-run tool counts, observed routes, model calls, token use and elapsed time from headless JSON. Read-only allowlist, no auto-approval, no trusted fixture grants; isolated temporary Forge home. Existing coding suite remains the default. Checks are deterministic proxies, not semantic entailment judgments. Offline checker and mock runner tested; live model baseline pending. See [agent intelligence](docs/agent-intelligence.md).
+
 ## [0.6.0] — Adaptive Context Engine (experimental)
 
 This release adds opt-in adaptive retrieval and evidence diagnostics. Default

@@ -21,6 +21,9 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [ ] Evaluate end-to-end answer quality and citation support on representative real-project tasks, including unsupported claims, ambiguous questions, and permission denial; report retrieval vs generation failures, latency and resource use.
 - [ ] Improve evidence sufficiency beyond concept/anchor overlap and cosine similarity; validate against another frozen corpus before considering default promotion. Keep the inspected gallery corpus as a regression suite. Do not tune its score and report it as unseen validation.
 
+- [x] General-agent synthetic end-to-end baseline runner (`npm run eval -- --suite general`): read-only fixture checks and model/tool metrics; live results pending. See `docs/agent-intelligence.md`.
+- [ ] Task understanding, bounded planning, tool selection and answer verification; compare against the frozen general-agent baseline before changing defaults.
+
 ## P2 — Headless / SDK / CI
 
 - [x] `forge -p` with `--output-format text|json|stream-json`, `--yes`, `--plan`, `--allowed-tools`, `--model` (`docs/headless.md`)
