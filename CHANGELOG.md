@@ -6,6 +6,13 @@ why it matters, how to try it, and the limitations that remain. Changes under
 
 ## [Unreleased]
 
+## [0.6.0] — Adaptive Context Engine (experimental)
+
+This release adds opt-in adaptive retrieval and evidence diagnostics. Default
+retrieval behavior is unchanged: the fresh 25-case validation did not establish
+a consistent quality improvement across modes. The earlier 19/22 result is a
+regression result, not a general model-accuracy claim.
+
 ### Added
 
 - **Fresh post-freeze retrieval validation.** `npm run eval:retrieval:validation` compares lexical, adaptive, guarded fusion and guarded recovery on a new 25-case synthetic gallery workspace, including six hard negatives, two unrelated queries and a denied read. No retriever settings, thresholds or default behavior changed. The offline lexical baseline is 14/25 strict passes with five false-positive queries; the user-reported live Nomic validation at 0.40 found adaptive, fusion and recovery each at 15/25 strict passes. Recovery regained three answerable cases versus fusion but introduced three false positives; passage recall was 59.375% versus 43.75% for fusion and 87.5% for adaptive. Defaults remain unchanged; no corpus-specific retuning. See [retrieval validation](docs/retrieval-validation.md).
