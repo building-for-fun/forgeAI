@@ -18,6 +18,28 @@ allow it. After the first publish, check package visibility in GitHub package
 settings; packages may initially be private. GitHub Packages installation
 requires authentication. Automated npmjs.com publishing is disabled.
 
+## Maintain release notes
+
+Update `CHANGELOG.md` in every user-facing feature/fix PR, under `[Unreleased]`.
+Explain why the change matters, how to try it, and any compatibility or safety
+limitations. Include benchmark context rather than generalizing from one run.
+At release preparation, rename the accumulated section to the exact package
+version (for example `## [0.4.0] — Local knowledge engine`), add a new
+`[Unreleased]` heading above it, and bump the manifest and lockfile together.
+
+The regular test suite verifies that the current package version has an exact,
+non-empty changelog section. The release workflow extracts that section into
+`release/release-notes.md`, uploads it with the validated tarball, and passes it
+to GitHub Release creation via `--notes-file`. It never includes Unreleased
+notes or earlier version sections. Missing or duplicate version headings fail
+release packaging. Existing releases and assets are not overwritten.
+
+Preview notes locally after installing dependencies:
+
+```sh
+node --import tsx src/release-notes.ts CHANGELOG.md "$(node -p "require('./package.json').version")" /tmp/forge-release-notes.md
+```
+
 ## Cut a release
 
 First merge and verify the intended changes on main. Choose a version not

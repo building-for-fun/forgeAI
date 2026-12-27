@@ -69,6 +69,11 @@ jobs:
       - name: Create release directory
         run: mkdir -p release
 
+      - name: Extract versioned release notes
+        run: |
+          PACKAGE_VERSION=$(node -p "require('./package.json').version")
+          node --import tsx src/release-notes.ts CHANGELOG.md "$PACKAGE_VERSION" release/release-notes.md
+
       - name: Package Forge
         run: npm pack --pack-destination release
 
@@ -76,7 +81,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: forge-npm-package
-          path: release/*.tgz
+          path: |
+            release/*.tgz
+            release/release-notes.md
           if-no-files-found: error
           retention-days: 7
 
@@ -157,4 +164,4 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "Forge $RELEASE_TAG" \
-            --generate-notes
+            --notes-file release/release-notes.md
