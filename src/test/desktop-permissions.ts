@@ -15,7 +15,14 @@ try {
   const trust=new ProjectTrust(home);
   let prompts=0, allow=false;
   const manager=new PermissionManager(async()=>{prompts++;return allow;},trust);
-  const edit={name:"edit_file",access:"write",preview:()=>"diff"} as ForgeTool;
+  const edit: ForgeTool = {
+    name: "edit_file",
+    access: "write",
+    definition: { type: "function", function: { name: "edit_file" } },
+    validate: () => null,
+    run: async () => { throw new Error("Permission test must not execute a tool"); },
+    preview: () => "diff",
+  };
   const authorize=(path:string)=>manager.authorizeDetailed(edit,{path});
   manager.setWritePolicy("auto");
   assert.equal((await authorize("normal.txt")).allowed,false); // untrusted fallback

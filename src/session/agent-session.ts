@@ -18,7 +18,7 @@ import {
 } from "./context";
 
 import type { AgentSessionOptions } from "./events";
-import { offeredFileWrites, permissionTurn, projectPermissionHistory, shouldRetryPermissionRefusal } from "./permission-context";
+import { offeredFileWrites, permissionTurn, projectPermissionHistory, shouldRetryPermissionRefusal, type PermissionContextTrace } from "./permission-context";
 
 import {
   applyBudget,
@@ -735,7 +735,7 @@ export class AgentSession {
 
       const permissionHistory = () => projectPermissionHistory(this.turns, prompt,
         permissionMode ? offeredFileWrites(tools) : []);
-      const permissionTrace = () => permissionMode ? {
+      const permissionTrace = (): { permissionContext?: PermissionContextTrace } => permissionMode ? {
         permissionContext: { current: permissionMode, previous: previousPermission,
           suppressedRefusals: permissionHistory().suppressedRefusals, correctiveRetry: permissionRetry }
       } : {};
