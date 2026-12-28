@@ -107,8 +107,11 @@ entries up to date as part of normal development.
 - [x] Add a separate Tauri source preview with native workspace picker, read-tool chat, streaming events, model/profile controls and context inspector.
 - [x] Add separate path-filtered desktop CI (macOS, Windows, Linux) with frontend checks and native bridge compilation/tests; does not run during CLI package releases.
 - [x] Add development-only prerequisite doctor and guard chat submission until event subscription is ready.
+- [x] Maintainer confirmed initial native macOS window launch; previous desktop CI passed.
+- [x] Add offline safe Markdown subset, basic code coloring and copy controls for chat responses.
 - [ ] Validate native dev launch, cancellation and sessions on all three platforms; commit resolved lockfiles.
-- [ ] Add persisted history UI, interactive write approvals and extensible action surfaces after validating the read-only preview.
+- [ ] Add persisted history UI after validating live read-only chat and session resume.
+- [ ] Add interactive write approvals and extensible action surfaces.
 - [ ] Package versioned standalone Forge runtime and native installers; sign, checksum and publish platform release assets.
 - [ ] Add guided Ollama setup and hardware-aware model selection in the GUI; do not require users to install language toolchains.
 - [ ] Add a Homebrew cask through a Building For Fun tap when real signed macOS DMGs exist. See docs/desktop-distribution.md.

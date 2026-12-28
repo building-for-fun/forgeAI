@@ -1,4 +1,5 @@
 import {newTurn,applyEvent} from "./state.mjs";
+import {renderMarkdown,copyButton} from "./markdown.mjs";
 const $=id=>document.getElementById(id);
 const api=window.__TAURI__;
 let workspace=null, chats=[], activeId=null, runningId=null, counter=0;
@@ -32,22 +33,41 @@ function renderWelcome(){
   }
   section.append(cards);return section;
 }
+const messageNodes=new WeakMap();
+let displayedChat=null;
 function renderMessages(){
   const chat=active(), area=$("conversation");
   const nearBottom=area.scrollHeight-area.clientHeight-area.scrollTop<100;
-  if(!chat.messages.length)area.replaceChildren(renderWelcome());
+  const switched=displayedChat!==chat;
+  if(!chat.messages.length){area.replaceChildren(renderWelcome())}
   else{
-    const list=document.createDocumentFragment();
+    if(switched||area.querySelector(".welcome"))area.replaceChildren();
     for(const message of chat.messages){
-      const article=node("article","message "+message.role+(message.turn?.error?" error":""));
-      article.append(node("div","message-label",message.role==="user"?"You":"Forge"),
-        node("div","message-body",message.turn?(message.turn.answer||"Working…"):message.text));
-      list.append(article);
+      let view=messageNodes.get(message);
+      if(!view){
+        const article=node("article","message "+message.role);
+        const header=node("div","message-header"),label=node("div","message-label",message.role==="user"?"You":"Forge");
+        const actions=node("div","message-actions"),body=node("div","message-body");
+        header.append(label,actions);article.append(header,body);
+        view={article,body,actions,source:null,rich:null};messageNodes.set(message,view);
+      }
+      const source=message.turn?(message.turn.answer||"Working…"):message.text;
+      const rich=message.role==="assistant"&&!!message.turn?.answer&&!message.turn.error;
+      view.article.classList.toggle("error",!!message.turn?.error);
+      if(view.source!==source||view.rich!==rich){
+        view.body.classList.toggle("markdown",rich);
+        if(rich)view.body.replaceChildren(renderMarkdown(document,source));
+        else view.body.textContent=source;
+        view.actions.replaceChildren();
+        if(message.role==="assistant"&&message.turn?.answer)view.actions.append(copyButton(document,source));
+        view.source=source;view.rich=rich;
+      }
+      if(view.article.parentNode!==area)area.append(view.article);
     }
-    area.replaceChildren(list);
   }
+  displayedChat=chat;
   area.setAttribute("aria-busy",String(runningId===activeId));
-  if(nearBottom||busy())area.scrollTop=area.scrollHeight;
+  if(nearBottom||switched)area.scrollTop=area.scrollHeight;
 }
 function renderSidebar(){
   const list=$("chat-list");list.replaceChildren();

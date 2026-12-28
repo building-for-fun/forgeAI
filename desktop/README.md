@@ -42,6 +42,14 @@ flags for that turn. No model download, endpoint override or account is
 performed by the desktop app. If Forge is configured with a hosted provider,
 the existing provider will still be used.
 
+Responses support a deliberately limited Markdown subset: headings, flat lists,
+tables, quotes, emphasis, inline code and fenced code blocks (including partial
+streaming fences). Common code languages have lightweight lexical coloring.
+Copy buttons use the system webview clipboard when available; if unavailable,
+select and copy manually. Raw HTML, hyperlinks and image syntax stay inert;
+no remote resources are loaded. Full Markdown nesting and link navigation are
+not yet supported.
+
 The right-hand inspector presents actual streamed route, context character
 budget, selected source ranges, tool status, model calls, token usage and
 citation/checklist reports. References are checked structurally; they are
@@ -56,8 +64,8 @@ not a guarantee that every factual claim is correct.
   existing configuration, trust, hooks, MCP startup, permissions and provider
   behavior still apply. **This is not an OS-level read-only sandbox.**
   Choose trusted workspaces and review any existing hooks or MCP settings.
-- Prompt enters the CLI via stdin, not flags. UI displays output as text, never
-  HTML. The local webview uses a narrow IPC surface and no shell/fs permissions.
+- Prompt enters the CLI via stdin, not flags. UI renders model output through fixed DOM elements and text nodes, never
+  parses model-provided HTML. The local webview uses a narrow IPC surface and no shell/fs permissions.
 - Chats are in-window, with session resume delegated to Forge for the same
   workspace/profile. History browsing across app restarts comes later; Forge's
   normal session persistence remains in effect. Switching folders resets the
@@ -75,7 +83,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 npm run tauri -- build --no-bundle
 ```
 
-The separate Forge Desktop CI workflow compiles and tests the native bridge on macOS, Windows and Linux for desktop changes; it does not run during CLI package releases. Initial lockfiles and launch validation remain pending.
+The separate Forge Desktop CI workflow compiles and tests the native bridge on macOS, Windows and Linux for desktop changes; it does not run during CLI package releases. Maintainer confirmed macOS window launch; full live chat/cancellation/resume and Windows/Linux launches remain pending, as do resolved lockfiles.
 
 See [desktop distribution roadmap](../docs/desktop-distribution.md) for
 macOS, Windows, Linux and Homebrew release plans.
