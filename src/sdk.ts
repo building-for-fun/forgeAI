@@ -5,6 +5,8 @@ import { createAgentSession } from "./agent";
 import { limits } from "./session/limits";
 import { startMcp, stopMcp } from "./mcp/client";
 import { projectTrust } from "./permissions/trust";
+import type { ApprovalHandler, WritePolicy } from "./permissions/manager";
+import { DESKTOP_FILE_TOOLS } from "./permissions/approval-stream";
 import type { TokenUsage } from "./session/agent-session";
 import type { AgentEvent } from "./session/events";
 import type { CitationVerification } from "./session/citation-verification";
@@ -17,6 +19,9 @@ export type RunOptions = {
   prompt: string;
   /** Auto-approve write operations. Without it, writes are denied. */
   yes?: boolean;
+  /** Restrict writes to reviewed or trusted automatic file edits for a UI. */
+  writePolicy?: WritePolicy;
+  onApproval?: ApprovalHandler;
   /** Read-only tools only. */
   plan?: boolean;
   model?: string;
@@ -66,6 +71,10 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
   }
 
   try {
+    if (options.writePolicy && (options.yes || options.plan || !options.allowedTools?.length ||
+        options.allowedTools.some(t=>!(DESKTOP_FILE_TOOLS as readonly string[]).includes(t)))) {
+      throw new Error("File-edit permission policy requires an explicit file-tool allowlist; no --yes or plan mode.");
+    }
     if (options.maxTurns !== undefined) {
       if (!Number.isInteger(options.maxTurns) || options.maxTurns < 1) {
         throw new Error("maxTurns must be a positive integer");
@@ -96,8 +105,10 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
     let verification: ChecklistVerification | undefined;
     let citationVerification: CitationVerification | undefined;
 
+    toolRegistry.setWritePolicy(options.writePolicy);
     toolRegistry.setApprovalHandler(async (request) => {
-      if (options.yes) return "yolo";
+      if (options.onApproval) return options.onApproval(request);
+      if (options.yes && !options.writePolicy) return "yolo";
 
       console.error(
         `[Forge] Denied ${request.tool}: pass --yes to allow writes.`
@@ -118,6 +129,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
         profile,
         maxTurns: options.maxTurns,
         allowedTools: options.allowedTools,
+        verifyAfterEdits: options.writePolicy ? false : undefined,
         appendSystemPrompt: options.appendSystemPrompt,
         onEvent: (event) => {
           if (event.type === "tool.completed") {
@@ -183,6 +195,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
       await stopMcp();
     }
   } finally {
+    toolRegistry.setWritePolicy(undefined);
     limits.maxIterations = previousMaxIterations;
     process.chdir(previousCwd);
   }

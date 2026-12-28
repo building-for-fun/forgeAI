@@ -3,6 +3,11 @@ use serde_json::Value;
 use std::io::{self, BufRead};
 
 pub const READ_TOOLS: &str = "read_file,list_files,glob_files,search_files";
+pub const FILE_TOOLS: &str = "read_file,list_files,glob_files,search_files,create_file,edit_file,multi_edit_file";
+
+#[derive(Deserialize, Default, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum PermissionMode { #[default] ReadOnly, Edit, Auto }
 pub const EXPERIMENTS: [&str; 4] = [
     "FORGE_TASK_PLANNING", "FORGE_CITATION_VERIFY", "FORGE_DISCOVERY_EXPAND", "FORGE_TOOL_RECOVERY",
 ];
@@ -17,6 +22,8 @@ pub struct Request {
     pub intelligent: bool,
     #[serde(default)]
     pub quick: bool,
+    #[serde(default)]
+    pub permission: PermissionMode,
 }
 
 pub fn valid_session(id: &str) -> bool {
@@ -43,12 +50,19 @@ impl Request {
         Ok(())
     }
 
+    pub fn interactive_approval(&self) -> bool {
+        !self.quick && self.permission != PermissionMode::ReadOnly
+    }
+
     pub fn args(&self, session: Option<&str>) -> Result<Vec<String>, String> {
         self.validate()?;
         let mut args: Vec<String> = [
             "-p", "--output-format", "stream-json", "--trace-context",
-            "--profile", &self.profile, "--allowed-tools", if self.quick { "" } else { READ_TOOLS }, "--max-turns", if self.quick { "1" } else { "8" },
+            "--profile", &self.profile, "--allowed-tools", if self.quick { "" } else if self.interactive_approval() { FILE_TOOLS } else { READ_TOOLS }, "--max-turns", if self.quick { "1" } else { "8" },
         ].iter().map(|s| s.to_string()).collect();
+        if self.interactive_approval() {
+            args.extend(["--approval-stream".into(), (if self.permission==PermissionMode::Auto {"auto"} else {"review"}).into()]);
+        }
         if self.quick {
             args.extend(["--append-system-prompt".into(), "Answer directly and concisely without tools. Do not claim to inspect files or current project state.".into()]);
         }
@@ -108,7 +122,7 @@ mod tests {
     use super::*;
     use std::io::{BufReader, Cursor};
     fn request() -> Request {
-        Request {chat_id:"chat-1".into(),prompt:"--yes --resume malicious".into(),profile:"general".into(),model:"qwen3:4b".into(),intelligent:true,quick:false}
+        Request {chat_id:"chat-1".into(),prompt:"--yes --resume malicious".into(),profile:"general".into(),model:"qwen3:4b".into(),intelligent:true,quick:false,permission:PermissionMode::ReadOnly}
     }
     #[test]
     fn arguments_are_read_only_and_prompt_is_not_a_flag() {
@@ -127,6 +141,32 @@ mod tests {
         assert_eq!(args[args.iter().position(|a|a=="--max-turns").unwrap()+1],"1");
         assert!(!args.contains(&READ_TOOLS.into()));
     }
+    #[test]
+    fn edit_and_auto_modes_are_file_only() {
+        let mut r=request();
+        for (mode, expected) in [(PermissionMode::Edit,"review"),(PermissionMode::Auto,"auto")] {
+            r.permission=mode;
+            let args=r.args(None).unwrap();
+            assert!(args.contains(&FILE_TOOLS.into()));
+            assert_eq!(args[args.iter().position(|a|a=="--approval-stream").unwrap()+1],expected);
+            assert!(!args.contains(&"--yes".into()));
+            assert!(!args.contains(&"--yolo".into()));
+        }
+        r.quick=true;
+        let args=r.args(None).unwrap();
+        assert!(!args.contains(&"--approval-stream".into()));
+        assert!(!args.contains(&FILE_TOOLS.into()));
+    }
+
+    #[test]
+    fn permission_defaults_and_unknown_modes_fail_closed() {
+        let mut payload=serde_json::json!({"chatId":"chat-1","prompt":"test","profile":"general","model":"","intelligent":false});
+        let r:Request=serde_json::from_value(payload.clone()).unwrap();
+        assert!(!r.interactive_approval());
+        payload["permission"]=serde_json::json!("unrestricted");
+        assert!(serde_json::from_value::<Request>(payload).is_err());
+    }
+
     #[test]
     fn rejects_arbitrary_model_and_profile() {
         let mut r = request();

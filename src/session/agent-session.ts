@@ -981,6 +981,7 @@ export class AgentSession {
           mode === "build" &&
           this.getProfile() === "code" &&
           editedSinceVerify &&
+          this.options.verifyAfterEdits !== false &&
           verifyEnabled() &&
           verifyRounds < MAX_VERIFY_ROUNDS &&
           iteration < maxIterations - 2

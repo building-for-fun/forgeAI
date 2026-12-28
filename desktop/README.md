@@ -55,12 +55,17 @@ budget, selected source ranges, tool status, model calls, token usage and
 citation/checklist reports. References are checked structurally; they are
 not a guarantee that every factual claim is correct. Explicit concise comparison tables with source references retain the requested format; the bullet-only audit is not applied to that format yet.
 
+## Permissions
+
+Each new conversation defaults to **Read-only**. The composer offers **Edit · ask** (review each proposed create/edit/multi-edit with Approve or Reject) and **Auto · file edits** (explicit opt-in, automatically applies only ordinary file writes in an already-trusted project). Auto falls back to review in an untrusted project and prompts for explicit ask rules. Deny rules always win; review mode does not inherit allow rules, persistent grants, or yolo. Chat only disables all tools irrespective of the selected permission. A mode cannot be changed mid-turn. Approvals expire after five minutes; a stale, malformed or missing response is rejected. Stop cancels the running process; already completed changes are not rolled back.
+
+No shell, Git write, web, or arbitrary MCP tools are exposed by these modes; automatic post-edit code verification is disabled in Desktop for now. Configured hooks and MCP startup still follow the existing runtime configuration, and this is not an OS sandbox. Use a trusted disposable checkout for testing; inspect the diff yourself before selecting Auto. The preview uses an internal framed stdin approval protocol with the shared CLI registry, not `--yes`.
+
 ## Boundaries
 
 - Native folder picker; one active turn. No raw command, arbitrary executable,
   workspace path or session ID is accepted from the renderer.
-- Only read_file, list_files, glob_files and search_files are offered to
-  the model. No auto-approval, shell or write tools are exposed. Forge's
+- Read-only offers read_file, list_files, glob_files and search_files. Edit and Auto add only create_file, edit_file and multi_edit_file. No shell or Git write tools are exposed. Forge's
   existing configuration, trust, hooks, MCP startup, permissions and provider
   behavior still apply. **This is not an OS-level read-only sandbox.**
   Choose trusted workspaces and review any existing hooks or MCP settings.

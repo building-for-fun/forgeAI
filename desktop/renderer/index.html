@@ -16,7 +16,7 @@
       <button id="choose-folder" class="folder"><span class="folder-icon">▱</span><span><strong id="folder-name">Open a folder</strong><small id="folder-path">Choose files to work with</small></span><span class="chevron">›</span></button>
     </section>
     <section class="side-section history"><span class="eyebrow">CONVERSATIONS</span><div id="chat-list"></div></section>
-    <div class="side-bottom"><span class="status-dot"></span> Local workspace <span class="muted">·</span> Read tools only</div>
+    <div class="side-bottom"><span class="status-dot"></span> Local workspace <span class="muted">·</span> <span id="permission-status">Read-only</span></div>
   </aside>
   <main class="chat-panel">
     <header class="toolbar">
@@ -26,12 +26,18 @@
     </header>
     <div id="conversation" class="conversation" aria-live="polite" aria-busy="false"></div>
     <div class="compose-area">
+      <section class="approval" id="approval" hidden aria-labelledby="approval-title">
+        <div class="approval-header"><strong id="approval-title">Approve file change</strong><span id="approval-tool"></span></div>
+        <pre id="approval-preview" tabindex="0"></pre>
+        <div class="approval-actions"><small>Review the proposed change before applying it.</small><button type="button" id="reject-change">Reject</button><button type="button" id="approve-change" class="send">Approve</button></div>
+      </section>
       <div id="run-status" class="run-status" role="status"></div>
       <form id="composer" class="composer">
         <label for="prompt" class="sr-only">Message Forge</label>
         <textarea id="prompt" placeholder="Ask Forge about your workspace…" rows="3" maxlength="32000"></textarea>
         <div class="compose-controls"><div class="compose-options">
           <label class="model-label" for="model"><span>Model</span><select id="model"><option value="">Configured default</option></select></label><button id="refresh-models" class="refresh-models" type="button" title="Refresh installed models" aria-label="Refresh installed models">↻</button>
+          <label class="model-label permission-label" for="permission"><span>Permissions</span><select id="permission" title="Read-only: no writes; Edit: review changes; Auto: automatic edits in trusted workspaces"><option value="read-only">Read-only</option><option value="edit">Edit · ask</option><option value="auto">Auto · file edits</option></select></label>
           <label class="toggle" title="Skip file tools and use one model iteration"><input type="checkbox" id="quick"><span>Chat only</span></label>
           <label class="toggle"><input type="checkbox" id="intelligence"><span>Context intelligence</span></label>
         </div><button id="stop" type="button" class="stop" hidden>Stop</button><button id="send" class="send" type="submit" title="Send (Ctrl or Cmd + Enter)">Send <span>↑</span></button></div>

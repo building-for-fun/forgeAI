@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { ApprovalStream, DESKTOP_FILE_TOOLS } from "./permissions/approval-stream";
+import type { WritePolicy } from "./permissions/manager";
 
 import { runForge } from "./sdk";
 import type { AgentEvent } from "./session/events";
@@ -21,6 +23,7 @@ export type HeadlessOptions = {
   resume?: string | true;
   help: boolean;
   traceContext?: boolean;
+  approvalStream?: WritePolicy;
 };
 
 export const HEADLESS_USAGE =
@@ -94,6 +97,12 @@ export function parseArgs(argv: string[]): HeadlessOptions {
       case "--yolo":
         options.yes = true;
         break;
+      case "--approval-stream": {
+        const mode = take();
+        if (mode !== "review" && mode !== "auto") throw new UsageError("Invalid approval stream mode");
+        options.approvalStream = mode;
+        break;
+      }
       case "--plan":
         options.plan = true;
         break;
@@ -164,6 +173,10 @@ export function parseArgs(argv: string[]): HeadlessOptions {
   }
 
   options.prompt = words.join(" ").trim();
+  if (options.approvalStream && (options.output !== "stream-json" || options.yes || options.plan || options.prompt ||
+      !options.allowedTools?.length || options.allowedTools.some(t=>!(DESKTOP_FILE_TOOLS as readonly string[]).includes(t)))) {
+    throw new UsageError("Approval stream requires stream-json, framed stdin and an explicit file-tool allowlist; no --yes or --plan.");
+  }
   return options;
 }
 
@@ -179,9 +192,11 @@ function readStdin(): string {
 export async function runHeadless(
   options: HeadlessOptions
 ): Promise<number> {
-  let prompt = options.prompt;
+  const emit = (record: object): void => { process.stdout.write(JSON.stringify(record) + "\n"); };
+  const approval = options.approvalStream ? new ApprovalStream(process.stdin, emit) : undefined;
+  let prompt = approval ? await approval.prompt() : options.prompt;
 
-  if (!process.stdin.isTTY) {
+  if (!approval && !process.stdin.isTTY) {
     const piped = readStdin().trim();
 
     if (piped) {
@@ -190,6 +205,7 @@ export async function runHeadless(
   }
 
   if (!prompt) {
+    approval?.close();
     console.error("Please provide a non-empty prompt.");
     return 2;
   }
@@ -200,10 +216,6 @@ export async function runHeadless(
   if (machine) {
     console.log = (...args: unknown[]) => console.error(...args);
   }
-
-  const emit = (record: object): void => {
-    process.stdout.write(JSON.stringify(record) + "\n");
-  };
 
   const traces: ContextTrace[] = [];
   const modelMetrics: Extract<AgentEvent, { type: "model.finished" }>[] = [];
@@ -260,6 +272,8 @@ export async function runHeadless(
     const run = await runForge({
       prompt,
       yes: options.yes,
+      writePolicy: options.approvalStream,
+      onApproval: approval ? request => approval.approve(request) : undefined,
       plan: options.plan,
       model: options.model,
       profile: options.profile,
@@ -309,5 +323,5 @@ export async function runHeadless(
     }
 
     return 1;
-  }
+  } finally { approval?.close(); }
 }

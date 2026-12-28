@@ -5,7 +5,7 @@ const api=window.__TAURI__;
 let workspace=null, chats=[], activeId=null, runningId=null, counter=0;
 let renderQueued=false, eventsReady=false, discovering=false, choosing=false;
 const createChat=()=>{
-  const chat={id:"chat-"+Date.now()+"-"+(++counter),title:"New conversation",profile:$("profile").value,messages:[],turn:newTurn()};
+  const chat={id:"chat-"+Date.now()+"-"+(++counter),title:"New conversation",profile:$("profile").value,permission:"read-only",messages:[],turn:newTurn()};
   chats.unshift(chat);activeId=chat.id;return chat;
 };
 const active=()=>chats.find(c=>c.id===activeId);
@@ -152,6 +152,9 @@ function renderControls(){
   const chat=active();
   for(const id of ["new-chat","choose-folder","model","quick","refresh-models"])$(id).disabled=busy()||discovering||choosing||!api;
   $("refresh-models").disabled ||= !workspace;
+  $("permission").value=chat.permission;
+  $("permission").disabled=busy()||choosing||!api||$("quick").checked;
+  text("permission-status",$("quick").checked?"Chat only":chat.permission==="edit"?"Review edits":chat.permission==="auto"?"Auto file edits":"Read-only");
   $("intelligence").disabled=busy()||choosing||!api||$("quick").checked;
   $("profile").disabled=busy()||choosing||chat.messages.length>0||!api;
   $("send").disabled=busy()||discovering||choosing||!workspace||!eventsReady;
@@ -159,12 +162,33 @@ function renderControls(){
   $("prompt").disabled=busy()||!api;
   text("run-status",api?(chat.turn.status||(workspace?($("quick").checked?"Chat only: no file tools for this turn.":""):"Choose a folder to begin.")):"Run this preview using npm run dev in desktop.");
 }
-function render(){renderSidebar();renderMessages();renderInspector();renderControls()}
+function renderApproval(){
+  const pending=active().turn.approval;
+  $("approval").hidden=!pending;
+  if(!pending){text("approval-preview","");return;}
+  text("approval-tool",pending.tool);text("approval-preview",pending.preview);
+  $("approve-change").disabled=$("reject-change").disabled=pending.submitting;
+}
+async function decideApproval(approved){
+  const chat=active(),pending=chat.turn.approval;
+  if(!busy()||!pending||pending.submitting)return;
+  pending.submitting=true;renderApproval();
+  try{await api.core.invoke("decide_approval",{chatId:chat.id,requestId:pending.id,approved});}
+  catch(error){if(chat.turn.approval===pending){pending.submitting=false;setNote(String(error));renderApproval();}}
+}
+function render(){renderSidebar();renderMessages();renderInspector();renderControls();renderApproval()}
 function scheduleRender(){if(!renderQueued){renderQueued=true;requestAnimationFrame(()=>{renderQueued=false;render()})}}
 createChat();render();
 setInterval(()=>{if(busy())renderTiming()},1000);
 $("refresh-models").addEventListener("click",refreshModels);
 $("quick").addEventListener("change",renderControls);
+$("permission").addEventListener("change",()=>{
+  const chat=active(),next=$("permission").value;
+  if(next==="auto"&&!window.confirm("Allow automatic file edits in this trusted workspace? Explicit ask rules still require approval. Untrusted workspaces fall back to review. Shell and Git write tools are not enabled.")) {renderControls();return;}
+  chat.permission=next;renderControls();
+});
+$("approve-change").addEventListener("click",()=>decideApproval(true));
+$("reject-change").addEventListener("click",()=>decideApproval(false));
 $("new-chat").addEventListener("click",()=>{if(busy())return;createChat();$("prompt").value="";render();$("prompt").focus()});
 $("profile").addEventListener("change",()=>{if(!active().messages.length)active().profile=$("profile").value});
 $("choose-folder").addEventListener("click",async()=>{
@@ -192,10 +216,10 @@ $("composer").addEventListener("submit",async e=>{
   chat.messages.push({role:"user",text:prompt},{role:"assistant",turn:chat.turn});
   runningId=chat.id;$("prompt").value="";render();
   try{
-    await api.core.invoke("run_turn",{request:{chatId:chat.id,prompt,profile:chat.profile,model:$("model").value.trim(),intelligent:$("intelligence").checked,quick:$("quick").checked}});
+    await api.core.invoke("run_turn",{request:{chatId:chat.id,prompt,profile:chat.profile,model:$("model").value.trim(),intelligent:$("intelligence").checked,quick:$("quick").checked,permission:chat.permission}});
   }catch(error){chat.turn.error=true;chat.turn.answer=String(error);chat.turn.status="Could not start Forge.";chat.turn.endedAt=performance.now();runningId=null;render()}
 });
-$("stop").addEventListener("click",async()=>{if(!busy())return;const id=runningId, turn=active().turn;try{await api.core.invoke("stop_turn");if(runningId===id&&active().turn===turn)setNote("Stopping Forge…")}catch(error){if(runningId===id&&active().turn===turn)setNote(String(error))}});
+$("stop").addEventListener("click",async()=>{if(!busy())return;const id=runningId, turn=active().turn;try{await api.core.invoke("stop_turn");if(runningId===id&&active().turn===turn){turn.approval=null;setNote("Stopping Forge…")}}catch(error){if(runningId===id&&active().turn===turn)setNote(String(error))}});
 if(api){
   // Do not allow sending until the event listener is attached.
   $("send").disabled=true;

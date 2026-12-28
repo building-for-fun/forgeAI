@@ -22,3 +22,14 @@ test("cancellation and missing result do not appear successful",()=>{
   const t=newTurn();applyEvent(t,{type:"desktop.exit",cancelled:true,code:null});assert.match(t.status,/Stopped/);
   const f=newTurn();applyEvent(f,{type:"desktop.exit",code:1});assert.equal(f.error,true);
 });
+
+test("approval stays pending until matching resolution, result, or exit",()=>{
+  const t=newTurn();
+  applyEvent(t,{type:"approval.request",requestId:"a",tool:"edit_file",preview:"<script>literal diff</script>"});
+  assert.equal(t.approval.preview,"<script>literal diff</script>");assert.match(t.status,/approval/);
+  applyEvent(t,{type:"approval.resolved",requestId:"old",approved:true});assert.equal(t.approval.id,"a");
+  applyEvent(t,{type:"approval.resolved",requestId:"a",approved:false});assert.equal(t.approval,null);
+  applyEvent(t,{type:"approval.request",requestId:"b",tool:"run_command",preview:"bad"});assert.equal(t.approval,null);
+  applyEvent(t,{type:"approval.request",requestId:"c",tool:"create_file",preview:"new file"});
+  applyEvent(t,{type:"desktop.exit",cancelled:true});assert.equal(t.approval,null);
+});

@@ -6,7 +6,7 @@ use runtime::{Request, EXPERIMENTS, valid_session, read_records};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap, io::{BufReader, Write}, path::PathBuf,
-    process::{Child, Command, Stdio},
+    process::{Child, ChildStdin, Command, Stdio},
     sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}},
     thread,
 };
@@ -17,6 +17,10 @@ use tauri_plugin_dialog::DialogExt;
 struct ChatSession { workspace: PathBuf, profile: String, session: Option<String> }
 
 struct Active {
+    chat_id: String,
+    stdin: Arc<Mutex<Option<ChildStdin>>>,
+    approval_stream: bool,
+    pending_approval: Option<String>,
     child: Arc<Mutex<Child>>,
     cancelled: Arc<AtomicBool>,
 }
@@ -134,6 +138,9 @@ fn run_turn(window: WebviewWindow, state: State<'_, Runtime>, request: Request) 
     let args = request.args(saved.as_ref().and_then(|s| s.session.as_deref()))?;
     cmd.arg(launcher).args(args).current_dir(&workspace)
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    // Coding verification can spawn test commands outside the model tool loop.
+    // Keep desktop edit modes file-only; configured hooks/MCP still apply.
+    cmd.env("FORGE_VERIFY", "0");
     for key in EXPERIMENTS { cmd.env(key, if request.intelligent && !request.quick {"1"} else {"0"}); }
     #[cfg(unix)] {
         use std::os::unix::process::CommandExt;
@@ -144,11 +151,12 @@ fn run_turn(window: WebviewWindow, state: State<'_, Runtime>, request: Request) 
         cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
     }
     let mut child = cmd.spawn().map_err(|e| format!("Could not start Forge (Node 22+ required): {e}"))?;
-    let stdin = child.stdin.take().expect("piped stdin");
+    let stdin = Arc::new(Mutex::new(child.stdin.take()));
+    let approval_stream = request.interactive_approval();
     let stdout = child.stdout.take().expect("piped stdout");
     let child = Arc::new(Mutex::new(child));
     let cancelled = Arc::new(AtomicBool::new(false));
-    data.active = Some(Active {child:child.clone(),cancelled:cancelled.clone()});
+    data.active = Some(Active {chat_id:request.chat_id.clone(),stdin:stdin.clone(),approval_stream,pending_approval:None,child:child.clone(),cancelled:cancelled.clone()});
     data.chats.insert(request.chat_id.clone(),ChatSession {
         workspace,profile:request.profile,session:saved.and_then(|s|s.session),
     });
@@ -157,11 +165,40 @@ fn run_turn(window: WebviewWindow, state: State<'_, Runtime>, request: Request) 
     thread::spawn(move || {
         let chat = request.chat_id;
         let mut received_result = false;
-        let mut stdin = stdin;
-        let _ = stdin.write_all(request.prompt.as_bytes());
-        drop(stdin);
+        if let Ok(mut slot) = stdin.lock() {
+            if let Some(pipe) = slot.as_mut() {
+                if approval_stream {
+                    let frame = json!({"type":"prompt","prompt":request.prompt});
+                    if writeln!(pipe,"{}",frame).is_err() { slot.take(); }
+                } else {
+                    let _ = pipe.write_all(request.prompt.as_bytes());
+                    slot.take();
+                }
+            }
+        }
         let read = read_records(BufReader::new(stdout),2*1024*1024,|record| {
             if cancelled.load(Ordering::Acquire) { return; }
+            if record["type"] == "approval.request" {
+                let Ok(mut data) = runtime.0.lock() else { return; };
+                let Some(run) = data.active.as_mut().filter(|r|r.chat_id==chat && r.approval_stream) else { return; };
+                let id=record["requestId"].as_str().filter(|id|id.len()==36 && id.bytes().all(|b|b.is_ascii_hexdigit()||b==b'-'));
+                let tool=record["tool"].as_str().unwrap_or("");
+                let preview=record["preview"].as_str().filter(|p|!p.trim().is_empty() && p.len()<=128_000);
+                if run.pending_approval.is_some() || id.is_none() || preview.is_none() || !matches!(tool,"create_file"|"edit_file"|"multi_edit_file") {
+                    if let Ok(mut slot)=run.stdin.lock() { slot.take(); }
+                    return;
+                }
+                run.pending_approval=id.map(str::to_owned);
+            }
+            if record["type"] == "approval.resolved" {
+                if let Ok(mut data)=runtime.0.lock() {
+                    if let Some(run)=data.active.as_mut().filter(|r|r.chat_id==chat) {
+                        if run.pending_approval.as_deref()==record["requestId"].as_str() {
+                            run.pending_approval=None;
+                        }
+                    }
+                }
+            }
             if record["type"] == "result" {
                 received_result = true;
                 if record["is_error"] == false {
@@ -174,6 +211,7 @@ fn run_turn(window: WebviewWindow, state: State<'_, Runtime>, request: Request) 
             }
             emit(&window,&chat,record);
         });
+        if let Ok(mut slot)=stdin.lock() { slot.take(); }
         // try_wait rather than waiting with the lock; stop must still be able
         // to terminate the child if stdout closes before the process exits.
         let status = loop {
@@ -191,6 +229,23 @@ fn run_turn(window: WebviewWindow, state: State<'_, Runtime>, request: Request) 
         emit(&window,&chat,json!({"type":"desktop.exit","code":status,
             "cancelled":cancelled.load(Ordering::Acquire),"receivedResult":received_result}));
     });
+    Ok(())
+}
+
+#[tauri::command]
+fn decide_approval(window: WebviewWindow,state:State<'_,Runtime>,chat_id:String,request_id:String,approved:bool) -> Result<(),String> {
+    trusted(&window)?;
+    let mut data=state.0.lock().map_err(|_| "Runtime unavailable.")?;
+    let run=data.active.as_mut().filter(|r|r.chat_id==chat_id && r.approval_stream && !r.cancelled.load(Ordering::Acquire)).ok_or("No active approval.")?;
+    if run.pending_approval.as_deref()!=Some(request_id.as_str()) { return Err("Approval is no longer pending.".into()); }
+    let mut slot=run.stdin.lock().map_err(|_| "Approval channel unavailable.")?;
+    let pipe=slot.as_mut().ok_or("Approval channel closed.")?;
+    if writeln!(pipe,"{}",json!({"type":"approval.decision","requestId":request_id,"approved":approved})).is_err() {
+        slot.take();
+        run.pending_approval=None;
+        return Err("Approval could not be delivered.".into());
+    }
+    run.pending_approval=None;
     Ok(())
 }
 
@@ -228,7 +283,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Runtime::default())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![choose_workspace,list_models,run_turn,stop_turn])
+        .invoke_handler(tauri::generate_handler![choose_workspace,list_models,run_turn,stop_turn,decide_approval])
         .on_window_event(|window,event| {
             if matches!(event,tauri::WindowEvent::CloseRequested {..}) {
                 stop(window.state::<Runtime>().inner());

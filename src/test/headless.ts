@@ -46,6 +46,10 @@ assert.equal(parseArgs(["--resume", "ab12cd34", "x"]).resume, "ab12cd34");
 assert.throws(() => parseArgs(["--max-turns", "0"]), UsageError);
 assert.throws(() => parseArgs(["--max-turns", "abc"]), UsageError);
 
+assert.equal(parseArgs(["-p","--output-format","stream-json","--approval-stream","review","--allowed-tools","read_file,edit_file"]).approvalStream,"review");
+assert.throws(()=>parseArgs(["-p","--approval-stream","auto","--output-format","stream-json","--allowed-tools","run_command"]),UsageError);
+assert.throws(()=>parseArgs(["-p","--approval-stream","review","--output-format","stream-json","--allowed-tools","edit_file","--yes"]),UsageError);
+assert.throws(()=>parseArgs(["-p","--approval-stream","auto","--allowed-tools","edit_file"]),UsageError);
 console.log("headless: ok");
 
 assert.equal(parseArgs(["-p", "hello", "--trace-context"]).traceContext, true);

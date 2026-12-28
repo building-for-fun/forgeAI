@@ -1,5 +1,5 @@
 export function newTurn() {
-  return {route:"",trace:null,calls:0,model:"",elapsed:null,startedAt:null,endedAt:null,modelProgress:null,progressAt:null,modelRunning:false,usage:null,tools:[],sources:[],verification:null,status:"",answer:"",received:false,error:false};
+  return {route:"",trace:null,calls:0,model:"",elapsed:null,startedAt:null,endedAt:null,modelProgress:null,progressAt:null,modelRunning:false,usage:null,tools:[],sources:[],verification:null,status:"",answer:"",received:false,error:false,approval:null};
 }
 const n = value => Number.isFinite(value) && value >= 0 ? value : null;
 export function applyEvent(turn, event, now=()=>performance.now()) {
@@ -35,6 +35,15 @@ export function applyEvent(turn, event, now=()=>performance.now()) {
       }
       break;
     }
+    case "approval.request":
+      if(!turn.received && typeof event.requestId==="string" && typeof event.preview==="string" && ["create_file","edit_file","multi_edit_file"].includes(event.tool)){
+        turn.approval={id:event.requestId,tool:event.tool,preview:event.preview,submitting:false};
+        turn.status="Waiting for your approval…";
+      }
+      break;
+    case "approval.resolved":
+      if(turn.approval?.id===event.requestId){turn.approval=null;turn.status=event.approved?"Applying approved change…":"Change rejected or approval expired.";}
+      break;
     case "tool.started":
       turn.tools.push({name:event.name,status:"running"});
       turn.status="Running "+String(event.name)+"…";
@@ -49,7 +58,7 @@ export function applyEvent(turn, event, now=()=>performance.now()) {
     case "response.verified": turn.verification={kind:"checklist",value:event.verification};break;
     case "notice": turn.status=String(event.text||"");break;
     case "result":
-      turn.modelRunning=false;turn.received=true;turn.error=event.is_error===true;
+      turn.approval=null;turn.modelRunning=false;turn.received=true;turn.error=event.is_error===true;
       turn.answer=String(event.result??"");
       turn.usage=event.usage||null;turn.elapsed=n(event.duration_ms);
       if (Array.isArray(event.model_metrics)) turn.calls=event.model_metrics.length;
@@ -60,7 +69,7 @@ export function applyEvent(turn, event, now=()=>performance.now()) {
       break;
     case "desktop.error": turn.answer=String(event.text||"Runtime error.");turn.error=true;break;
     case "desktop.exit":
-      turn.modelRunning=false;
+      turn.approval=null;turn.modelRunning=false;
       if(event.cancelled) {
         turn.status="Stopped. Interrupted turns may not be saved.";
         if(!turn.answer)turn.answer="Response stopped.";

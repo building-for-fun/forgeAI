@@ -46,6 +46,8 @@ export type AgentSessionOptions = {
   onEvent?: AgentEventHandler;
   profile?: AgentProfile;
   maxTurns?: number;
+  // File-only UI sessions must not run the automatic command-based verify loop.
+  verifyAfterEdits?: boolean;
 
   // When omitted, use all registered tools.
   // TUI will explicitly specify read-only tools.
