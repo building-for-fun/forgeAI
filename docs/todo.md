@@ -18,6 +18,7 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [ ] Repo map: tree-sitter parsing, Python/Go import edges, personalize ranking to files mentioned in the prompt
 
 - [x] Experimental adaptive retrieval: decomposition, guarded fusion, evidence coverage trace and guarded recovery; frozen synthetic validation documented in `docs/retrieval-validation.md` (all opt-in).
+- [ ] Validate Desktop trust/untrust against shared CLI trust records on all supported platforms, including nested Git folders, stale scope and permission-mode switches in resumed chats.
 - [ ] Validate Desktop permission modes on macOS, Windows and Linux: review/deny/timeout/stop, explicit permission rules, Auto in trusted versus untrusted workspaces, and file changes in a disposable checkout. Add a changes/diff history, undo and explicitly permission-gated command execution later.
 - [ ] Validate desktop conversation quality on fresh and resumed chats: direct answer format, named and multi-source routing, unsupported claims, time to first chunk, per-call versus total token usage; compare same model and prompt with CLI and provider. Avoid treating sequential chats as independent latency benchmarks.
 - [ ] Support structural citation auditing for explicitly requested Markdown tables without replacing the requested table with bullets.

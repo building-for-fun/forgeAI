@@ -29,6 +29,7 @@ struct Data {
     workspace: Option<PathBuf>,
     choosing: bool,
     listing: bool,
+    trust_scope: Option<(String,String)>,
     active: Option<Active>,
     chats: HashMap<String, ChatSession>,
 }
@@ -59,7 +60,7 @@ async fn choose_workspace(window: WebviewWindow, app: AppHandle, state: State<'_
     if let Some(path) = chosen {
         if !path.is_dir() { return Err("Select a directory.".into()); }
         let label = path.to_str().ok_or("Workspace path must be valid UTF-8.")?.to_owned();
-        if data.workspace.as_ref() != Some(&path) { data.chats.clear(); }
+        if data.workspace.as_ref() != Some(&path) { data.chats.clear(); data.trust_scope=None; }
         data.workspace = Some(path);
         return Ok(Some(label));
     }
@@ -110,6 +111,56 @@ async fn list_models(window: WebviewWindow, state: State<'_, Runtime>) -> Result
     }).await;
     if let Ok(mut data) = runtime.0.lock() { data.listing = false; }
     result.map_err(|_| "Model discovery interrupted.".to_string())?
+}
+
+// Only the native-selected workspace is used. The renderer never supplies a
+// filesystem path, trust file or command; the mutation is tied to a prior status.
+async fn workspace_trust_operation(runtime: Runtime, change: Option<bool>) -> Result<Value,String> {
+    let root=repo_root()?;
+    let (workspace,scope)={
+        let mut data=runtime.0.lock().map_err(|_| "Runtime unavailable.")?;
+        if data.active.is_some()||data.choosing||data.listing {return Err("Forge is busy.".into());}
+        let workspace=data.workspace.clone().ok_or("Choose a workspace first.")?;
+        let scope=if change.is_some() {Some(data.trust_scope.clone().ok_or("Refresh workspace trust first.")?)} else {None};
+        data.listing=true;
+        (workspace,scope)
+    };
+    let result=tauri::async_runtime::spawn_blocking(move || -> Result<Value,String> {
+        let node=std::env::var_os("npm_node_execpath").unwrap_or_else(||"node".into());
+        let mut cmd=Command::new(node);
+        cmd.arg(root.join("desktop/scripts/workspace-trust.mjs"))
+            .current_dir(workspace).stdin(Stdio::null()).stderr(Stdio::null());
+        if let (Some(value),Some((expected_root,expected_store)))=(change,scope) {
+            cmd.arg(if value {"trust"} else {"untrust"}).arg(expected_root).arg(expected_store);
+        } else { cmd.arg("status"); }
+        #[cfg(windows)] { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
+        let output=cmd.output().map_err(|_|"Could not start workspace trust check.".to_string())?;
+        if !output.status.success()||output.stdout.len()>128*1024 {
+            return Err("Workspace trust operation failed. Refresh status and retry.".into());
+        }
+        serde_json::from_slice::<Value>(&output.stdout).map_err(|_|"Invalid workspace trust status.".into())
+    }).await;
+    let mut data=runtime.0.lock().map_err(|_|"Runtime unavailable.")?;
+    data.listing=false;
+    data.trust_scope=None;
+    let value=result.map_err(|_|"Trust operation interrupted.".to_string())??;
+    let project=value["root"].as_str().filter(|s|!s.is_empty()&&s.len()<32768).ok_or("Invalid trust root.")?;
+    let store=value["store"].as_str().filter(|s|!s.is_empty()&&s.len()<32768).ok_or("Invalid trust store.")?;
+    let trusted=value["trusted"].as_bool().ok_or("Invalid trust status.")?;
+    data.trust_scope=Some((project.to_owned(),store.to_owned()));
+    Ok(json!({"root":project,"trusted":trusted}))
+}
+
+#[tauri::command]
+async fn workspace_trust(window:WebviewWindow,state:State<'_,Runtime>)->Result<Value,String>{
+    trusted(&window)?;
+    workspace_trust_operation(state.inner().clone(),None).await
+}
+
+#[tauri::command]
+async fn set_workspace_trust(window:WebviewWindow,state:State<'_,Runtime>,value:bool)->Result<Value,String>{
+    trusted(&window)?;
+    workspace_trust_operation(state.inner().clone(),Some(value)).await
 }
 
 #[tauri::command]
@@ -283,7 +334,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Runtime::default())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![choose_workspace,list_models,run_turn,stop_turn,decide_approval])
+        .invoke_handler(tauri::generate_handler![choose_workspace,list_models,workspace_trust,set_workspace_trust,run_turn,stop_turn,decide_approval])
         .on_window_event(|window,event| {
             if matches!(event,tauri::WindowEvent::CloseRequested {..}) {
                 stop(window.state::<Runtime>().inner());

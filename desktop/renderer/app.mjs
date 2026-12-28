@@ -4,6 +4,7 @@ const $=id=>document.getElementById(id);
 const api=window.__TAURI__;
 let workspace=null, chats=[], activeId=null, runningId=null, counter=0;
 let renderQueued=false, eventsReady=false, discovering=false, choosing=false;
+let trustInfo=null, checkingTrust=false, confirmTrust=null, trustError=false;
 const createChat=()=>{
   const chat={id:"chat-"+Date.now()+"-"+(++counter),title:"New conversation",profile:$("profile").value,permission:"read-only",messages:[],turn:newTurn()};
   chats.unshift(chat);activeId=chat.id;return chat;
@@ -99,6 +100,8 @@ function renderInspector(){
     row.append(node("small","", [source.representation,ranges,source.truncated?"Partial evidence":""].filter(Boolean).join(" · ")));
     sources.append(row);
   }
+  text("offered-count",t.offeredTools===null?"Offered tools: —":"Offered tools: "+t.offeredTools.length);
+  text("offered-list",t.offeredTools?.length?t.offeredTools.join(", "):t.offeredTools===null?"No model request recorded.":"No tools were offered.");
   const tools=$("tools");tools.replaceChildren();text("tool-count",t.tools.length);
   if(!t.tools.length)tools.append(node("p","empty-detail","No tools called yet."));
   for(const tool of t.tools){
@@ -126,7 +129,7 @@ function renderTiming(){
   text("first-chunk",p?.firstChunkMs==null?(t.modelRunning?"Waiting…":"—"):seconds(p.firstChunkMs));
 }
 async function refreshModels(){
-  if(!api||!workspace||discovering||busy()||choosing)return;
+  if(!api||!workspace||discovering||busy()||choosing||checkingTrust||confirmTrust!==null)return;
   discovering=true;renderControls();text("model-status","Discovering installed models…");
   const select=$("model"),previous=select.value;
   try{
@@ -148,18 +151,53 @@ async function refreshModels(){
     text("model-status","Could not load model list. Configured default remains available; try Refresh.");
   }finally{discovering=false;renderControls()}
 }
+function renderTrust(){
+  const locked=busy()||choosing||discovering||checkingTrust||!api;
+  $("workspace-trust").hidden=!workspace;
+  text("trust-status",checkingTrust?"Checking trust…":trustInfo?(trustInfo.trusted?"Trusted workspace":"Untrusted workspace"):trustError?"Trust status unavailable":"Checking trust…");
+  $("trust-indicator").classList.toggle("trusted",trustInfo?.trusted===true);
+  $("trust-indicator").classList.toggle("untrusted",trustInfo?.trusted===false);
+  text("trust-root",trustInfo?.root||"");$("trust-root").title=trustInfo?.root||"";
+  $("trust-action").hidden=!trustInfo||confirmTrust!==null;
+  text("trust-action",trustInfo?.trusted?"Revoke trust":"Trust workspace");
+  $("trust-action").disabled=locked;
+  $("trust-refresh").hidden=!trustError;$("trust-refresh").disabled=locked;
+  $("trust-confirm").hidden=confirmTrust===null;
+  $("trust-apply").disabled=$("trust-cancel").disabled=locked;
+  if(confirmTrust!==null){
+    text("trust-explanation",confirmTrust?
+      "Trust this project root? "+trustInfo.root+" — enables project instructions, trusted hooks/settings and automatic edits when Auto is selected. Only trust code you know.":
+      "Revoke trust for "+trustInfo.root+"? Saved CLI permission grants for this project will also be cleared.");
+    text("trust-apply",confirmTrust?"Trust project":"Revoke trust");
+  }
+}
+async function updateTrust(change=null){
+  if(!api||!workspace||busy()||discovering||choosing||checkingTrust)return;
+  checkingTrust=true;confirmTrust=null;trustError=false;renderControls();
+  try{
+    const result=await api.core.invoke(change===null?"workspace_trust":"set_workspace_trust",change===null?{}:{value:change});
+    if(typeof result.root!=="string"||typeof result.trusted!=="boolean")throw Error("Invalid trust status.");
+    trustInfo=result;
+  }catch(error){trustInfo=null;trustError=true;setNote(String(error))}
+  finally{
+    if(!trustInfo?.trusted)for(const chat of chats)if(chat.permission==="auto")chat.permission="read-only";
+    checkingTrust=false;renderControls();
+  }
+}
 function renderControls(){
   const chat=active();
-  for(const id of ["new-chat","choose-folder","model","quick","refresh-models"])$(id).disabled=busy()||discovering||choosing||!api;
+  for(const id of ["new-chat","choose-folder","model","quick","refresh-models"])$(id).disabled=busy()||discovering||choosing||checkingTrust||!api;
   $("refresh-models").disabled ||= !workspace;
+  $("permission").querySelector('option[value="auto"]').disabled=!trustInfo?.trusted;
   $("permission").value=chat.permission;
-  $("permission").disabled=busy()||choosing||!api||$("quick").checked;
+  $("permission").disabled=busy()||choosing||checkingTrust||!api||$("quick").checked;
   text("permission-status",$("quick").checked?"Chat only":chat.permission==="edit"?"Review edits":chat.permission==="auto"?"Auto file edits":"Read-only");
   $("intelligence").disabled=busy()||choosing||!api||$("quick").checked;
   $("profile").disabled=busy()||choosing||chat.messages.length>0||!api;
-  $("send").disabled=busy()||discovering||choosing||!workspace||!eventsReady;
+  $("send").disabled=busy()||discovering||choosing||checkingTrust||confirmTrust!==null||!workspace||!eventsReady;
   $("stop").hidden=!busy();
   $("prompt").disabled=busy()||!api;
+  renderTrust();
   text("run-status",api?(chat.turn.status||(workspace?($("quick").checked?"Chat only: no file tools for this turn.":""):"Choose a folder to begin.")):"Run this preview using npm run dev in desktop.");
 }
 function renderApproval(){
@@ -184,23 +222,28 @@ $("refresh-models").addEventListener("click",refreshModels);
 $("quick").addEventListener("change",renderControls);
 $("permission").addEventListener("change",()=>{
   const chat=active(),next=$("permission").value;
-  if(next==="auto"&&!window.confirm("Allow automatic file edits in this trusted workspace? Explicit ask rules still require approval. Untrusted workspaces fall back to review. Shell and Git write tools are not enabled.")) {renderControls();return;}
+  if(next==="auto"&&(!trustInfo?.trusted||!window.confirm("Allow automatic file edits in this trusted workspace? Explicit ask rules still require approval. Shell and Git write tools are not enabled."))) {renderControls();return;}
   chat.permission=next;renderControls();
 });
+$("trust-action").addEventListener("click",()=>{if(trustInfo&&!busy()&&!checkingTrust){confirmTrust=!trustInfo.trusted;renderControls()}});
+$("trust-cancel").addEventListener("click",()=>{confirmTrust=null;renderControls()});
+$("trust-apply").addEventListener("click",()=>{if(confirmTrust!==null)updateTrust(confirmTrust)});
+$("trust-refresh").addEventListener("click",()=>updateTrust());
 $("approve-change").addEventListener("click",()=>decideApproval(true));
 $("reject-change").addEventListener("click",()=>decideApproval(false));
 $("new-chat").addEventListener("click",()=>{if(busy())return;createChat();$("prompt").value="";render();$("prompt").focus()});
 $("profile").addEventListener("change",()=>{if(!active().messages.length)active().profile=$("profile").value});
 $("choose-folder").addEventListener("click",async()=>{
-  if(!api||busy()||discovering||choosing)return;
-  choosing=true;renderControls();
+  if(!api||busy()||discovering||choosing||checkingTrust)return;
+  confirmTrust=null;choosing=true;renderControls();
   let changed=false;
   try{
     const chosen=await api.core.invoke("choose_workspace");
-    if(chosen&&chosen!==workspace){workspace=chosen;chats=[];createChat();$("prompt").value="";$("model").replaceChildren(Object.assign(node("option","","Configured default"),{value:""}));changed=true}
+    if(chosen&&chosen!==workspace){workspace=chosen;trustInfo=null;trustError=false;chats=[];createChat();$("prompt").value="";$("model").replaceChildren(Object.assign(node("option","","Configured default"),{value:""}));changed=true}
   }catch(error){setNote(String(error))}
   choosing=false;render();
-  if(changed)await refreshModels();
+  if(changed){await updateTrust();await refreshModels();}
+  else if(workspace)await updateTrust();
 });
 $("toggle-inspector").addEventListener("click",()=>{
   const hidden=document.querySelector(".shell").classList.toggle("inspector-hidden");
@@ -210,7 +253,7 @@ $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.met
 $("composer").addEventListener("submit",async e=>{
   e.preventDefault();
   const prompt=$("prompt").value.trim();
-  if(!prompt||!eventsReady||!workspace||busy()||discovering||choosing)return;
+  if(!prompt||!eventsReady||!workspace||busy()||discovering||choosing||checkingTrust||confirmTrust!==null)return;
   const chat=active();chat.turn=newTurn();chat.turn.status="Starting Forge…";chat.turn.startedAt=performance.now();
   if(!chat.messages.length)chat.title=prompt.replace(/\s+/g," ").slice(0,60);
   chat.messages.push({role:"user",text:prompt},{role:"assistant",turn:chat.turn});

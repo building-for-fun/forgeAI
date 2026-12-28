@@ -63,9 +63,14 @@ impl Request {
         if self.interactive_approval() {
             args.extend(["--approval-stream".into(), (if self.permission==PermissionMode::Auto {"auto"} else {"review"}).into()]);
         }
-        if self.quick {
-            args.extend(["--append-system-prompt".into(), "Answer directly and concisely without tools. Do not claim to inspect files or current project state.".into()]);
-        }
+        let permission_prompt=if self.quick {
+            "Current turn: Chat only. Answer directly and concisely without tools. Do not claim to inspect files or current project state."
+        } else if self.interactive_approval() {
+            "Current turn: file editing is enabled. When the user explicitly asks to create a new file, call create_file with its relative path and complete content. For changes to existing files, inspect the file and use edit_file or multi_edit_file. The runtime handles approval and may reject the call. Do not refuse based on an earlier read-only turn; use the tools actually offered now, and never claim a file changed without a successful tool result. Shell and Git write tools are unavailable."
+        } else {
+            "Current turn: read-only. Use offered read tools for workspace questions. Do not claim to create or modify files; if the user requests edits explain that they can choose Edit mode."
+        };
+        args.extend(["--append-system-prompt".into(),permission_prompt.into()]);
         if !self.model.is_empty() {
             args.extend(["--model".into(), self.model.clone()]);
         }
@@ -131,6 +136,7 @@ mod tests {
         assert!(!args.contains(&"--yes".into()));
         assert!(!args.contains(&r.prompt));
         assert!(args.contains(&READ_TOOLS.into()));
+        assert!(args.iter().any(|a|a.contains("Current turn: read-only")));
         assert!(r.args(Some("../../secret")).is_err());
     }
     #[test]
@@ -148,6 +154,7 @@ mod tests {
             r.permission=mode;
             let args=r.args(None).unwrap();
             assert!(args.contains(&FILE_TOOLS.into()));
+            assert!(args.iter().any(|a|a.contains("Current turn: file editing is enabled")&&a.contains("call create_file")));
             assert_eq!(args[args.iter().position(|a|a=="--approval-stream").unwrap()+1],expected);
             assert!(!args.contains(&"--yes".into()));
             assert!(!args.contains(&"--yolo".into()));
@@ -156,6 +163,7 @@ mod tests {
         let args=r.args(None).unwrap();
         assert!(!args.contains(&"--approval-stream".into()));
         assert!(!args.contains(&FILE_TOOLS.into()));
+        assert!(args.iter().any(|a|a.contains("Current turn: Chat only")));
     }
 
     #[test]

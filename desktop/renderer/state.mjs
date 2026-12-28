@@ -1,5 +1,5 @@
 export function newTurn() {
-  return {route:"",trace:null,calls:0,model:"",elapsed:null,startedAt:null,endedAt:null,modelProgress:null,progressAt:null,modelRunning:false,usage:null,tools:[],sources:[],verification:null,status:"",answer:"",received:false,error:false,approval:null};
+  return {route:"",trace:null,calls:0,model:"",elapsed:null,startedAt:null,endedAt:null,modelProgress:null,progressAt:null,modelRunning:false,usage:null,tools:[],offeredTools:null,sources:[],verification:null,status:"",answer:"",received:false,error:false,approval:null};
 }
 const n = value => Number.isFinite(value) && value >= 0 ? value : null;
 export function applyEvent(turn, event, now=()=>performance.now()) {
@@ -22,6 +22,7 @@ export function applyEvent(turn, event, now=()=>performance.now()) {
     case "context.selected": {
       turn.trace=event.trace||null;
       turn.route=event.trace?.route||turn.route;
+      if(Array.isArray(event.trace?.offeredTools))turn.offeredTools=[...new Set([...(turn.offeredTools||[]),...event.trace.offeredTools.filter(t=>typeof t==="string")])];
       const selected = event.trace?.toolResults;
       if (Array.isArray(selected)) {
         const sources = new Map();

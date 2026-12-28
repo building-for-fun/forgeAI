@@ -33,3 +33,11 @@ test("approval stays pending until matching resolution, result, or exit",()=>{
   applyEvent(t,{type:"approval.request",requestId:"c",tool:"create_file",preview:"new file"});
   applyEvent(t,{type:"desktop.exit",cancelled:true});assert.equal(t.approval,null);
 });
+
+test("offered tool list records evidence even after final synthesis removes tools",()=>{
+  const t=newTurn();assert.equal(t.offeredTools,null);
+  applyEvent(t,{type:"context.selected",trace:{offeredTools:["read_file","create_file"]}});
+  applyEvent(t,{type:"context.selected",trace:{offeredTools:["read_file","edit_file"]}});
+  applyEvent(t,{type:"context.selected",trace:{offeredTools:[]}});
+  assert.deepEqual(t.offeredTools,["read_file","create_file","edit_file"]);
+});

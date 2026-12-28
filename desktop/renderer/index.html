@@ -14,6 +14,16 @@
     <button id="new-chat" class="new-chat"><span>＋</span> New conversation</button>
     <section class="side-section"><span class="eyebrow">WORKSPACE</span>
       <button id="choose-folder" class="folder"><span class="folder-icon">▱</span><span><strong id="folder-name">Open a folder</strong><small id="folder-path">Choose files to work with</small></span><span class="chevron">›</span></button>
+      <div class="workspace-trust" id="workspace-trust" hidden>
+        <div class="trust-line"><span id="trust-indicator" class="trust-indicator"></span><strong id="trust-status">Checking trust…</strong></div>
+        <small id="trust-root"></small>
+        <button id="trust-action" type="button" hidden>Trust workspace</button>
+        <button id="trust-refresh" type="button" hidden>Retry trust check</button>
+        <div id="trust-confirm" class="trust-confirm" hidden>
+          <p id="trust-explanation"></p>
+          <button id="trust-cancel" type="button">Cancel</button><button id="trust-apply" type="button">Confirm</button>
+        </div>
+      </div>
     </section>
     <section class="side-section history"><span class="eyebrow">CONVERSATIONS</span><div id="chat-list"></div></section>
     <div class="side-bottom"><span class="status-dot"></span> Local workspace <span class="muted">·</span> <span id="permission-status">Read-only</span></div>
@@ -51,7 +61,7 @@
       <section class="info-section"><h3>Runtime</h3><div class="metric-row"><span>Route</span><strong id="route">—</strong></div><div class="metric-row"><span>Model calls</span><strong id="calls">—</strong></div><div class="metric-row"><span>Elapsed</span><strong id="elapsed">—</strong></div><div class="metric-row"><span>Current model call</span><strong id="model-time">—</strong></div><div class="metric-row"><span>First chunk</span><strong id="first-chunk">—</strong></div><div class="metric-row"><span>Model</span><strong id="active-model">—</strong></div></section>
       <section class="info-section"><h3>Context budget</h3><div class="meter"><div id="context-bar"></div></div><div class="meter-label"><span id="context-used">—</span><span id="context-limit">—</span></div><div class="metric-row"><span>Prompt tokens</span><strong id="prompt-tokens">—</strong></div><div class="metric-row"><span>Completion tokens</span><strong id="completion-tokens">—</strong></div></section>
       <section class="info-section"><h3>Selected evidence <span id="source-count" class="count">0</span></h3><div id="sources" class="detail-list"><p class="empty-detail">Source excerpts appear here when Forge selects evidence.</p></div></section>
-      <section class="info-section"><h3>Tool activity <span id="tool-count" class="count">0</span></h3><div id="tools" class="detail-list"><p class="empty-detail">No tools called yet.</p></div></section>
+      <section class="info-section"><h3>Tool activity <span id="tool-count" class="count">0</span></h3><details class="offered-tools"><summary id="offered-count">Offered tools: —</summary><p id="offered-list" class="empty-detail"></p></details><div id="tools" class="detail-list"><p class="empty-detail">No tools called yet.</p></div></section>
       <section class="info-section"><h3>Verification</h3><div id="verification" class="empty-detail">No citation or checklist report yet.</div></section>
     </div>
   </aside>
