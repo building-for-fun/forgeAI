@@ -18,7 +18,7 @@ import {
 } from "./context";
 
 import type { AgentSessionOptions } from "./events";
-import { offeredFileWrites, permissionTurn, projectPermissionHistory, shouldRetryPermissionRefusal, type PermissionContextTrace } from "./permission-context";
+import { offeredFileWrites, permissionTurn, projectPermissionHistory, shouldRetryPermissionRefusal, shouldRetryChatConfirmation, type PermissionContextTrace } from "./permission-context";
 
 import {
   applyBudget,
@@ -468,6 +468,9 @@ export class AgentSession {
     const maxIterations = this.options.maxTurns ?? limits.maxIterations;
     let emptyRetries = 0;
     let permissionRetry = false;
+    let reviewRetryIteration = -1;
+    let reviewReadSucceeded = false;
+    let reviewBlocked = false;
     const permissionMode = this.options.permissionContextMode;
     const previousPermission = this.options.previousPermissionContextMode ?? "unknown";
     let editedSinceVerify = false;
@@ -740,7 +743,9 @@ export class AgentSession {
           suppressedRefusals: permissionHistory().suppressedRefusals, correctiveRetry: permissionRetry }
       } : {};
       const build = () => {
-        const active = forceFinal ? [...turn, finalPrompt()] : turn;
+        const active: Message[] = forceFinal ? [...turn, finalPrompt()] : reviewRetryIteration === iteration
+          ? [...turn, { role: "user", content: "[Forge runtime: Submit the requested file change through the offered edit tool to open the native approval preview. No change is applied unless the user approves. Do not request a separate chat confirmation.]" }]
+          : turn;
         return selectContext({
           systemPrompt,
           completedTurns: permissionHistory().history,
@@ -997,6 +1002,19 @@ export class AgentSession {
         continue;
       }
 
+      // In review mode a successful read followed by a generic chat
+      // confirmation is not the native review flow. Retry once, only if
+      // no write was attempted and no tool failed or was rejected.
+      if (permissionMode === "edit" && !permissionRetry && reviewReadSucceeded && !reviewBlocked &&
+          !forceFinal && iteration < maxIterations - 3 && !assistant.tool_calls.length &&
+          shouldRetryChatConfirmation(prompt, assistant.content, offeredFileWrites(iterationTools))) {
+        permissionRetry = true;
+        reviewRetryIteration = iteration + 1;
+        this.emit({ type: "message.reset" });
+        this.emit({ type: "notice", text: "Preparing the native file approval preview instead of asking for chat confirmation." });
+        continue;
+      }
+
       if (!assistant.tool_calls?.length) {
         // Check edited code before accepting the final answer.
         if (
@@ -1173,6 +1191,9 @@ export class AgentSession {
         });
 
         if (recovery) recoveryBatch.push({name,status:result.status,message:result.message,loopBlocked:!!loopMessage});
+
+        if (name === "read_file" && result.status === "success") reviewReadSucceeded = true;
+        if (!toolRegistry.isReadOnly(name) || result.status !== "success") reviewBlocked = true;
 
         if (EDIT_TOOLS.has(name) && result.status === "success") {
           editedSinceVerify = true;

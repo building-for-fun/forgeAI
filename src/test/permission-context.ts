@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { offeredFileWrites, permissionTurn, projectPermissionHistory, scopedPermissionMode, shouldRetryPermissionRefusal } from "../session/permission-context";
+import { offeredFileWrites, permissionTurn, projectPermissionHistory, scopedPermissionMode, shouldRetryPermissionRefusal, shouldRetryChatConfirmation } from "../session/permission-context";
 import type { Message, ToolDefinition } from "../session/context";
 
 const read = ["read_file","list_files","glob_files","search_files"];
@@ -37,4 +37,15 @@ assert.equal(shouldRetryPermissionRefusal(prompt,refusal,["create_file"]),true);
 assert.equal(shouldRetryPermissionRefusal(prompt,refusal,[]),false);
 assert.equal(shouldRetryPermissionRefusal("Explain read-only mode",refusal,["create_file"]),false);
 assert.equal(shouldRetryPermissionRefusal(prompt,"Approval denied.",["create_file"]),false);
+const update = 'Update forge-test.txt by replacing "old" with "new". Show me the proposed changes before applying them.';
+const ask = "Please confirm if you would like me to proceed with this update.";
+assert.match(String(projected[0].content), /native approval dialog for EVERY file write/);
+assert.match(String(projected[0].content), /Do not ask the user to type yes in chat instead/);
+assert.doesNotMatch(String(permissionTurn(active,"auto","edit",tools,false)[0].content), /native approval dialog for EVERY/);
+assert.equal(shouldRetryChatConfirmation(update,ask,["edit_file"]),true);
+assert.equal(shouldRetryChatConfirmation(update,ask,[]),false);
+assert.equal(shouldRetryChatConfirmation("Show me a draft edit to forge-test.txt",ask,["edit_file"]),false);
+assert.equal(shouldRetryChatConfirmation(update+" Do not apply changes.",ask,["edit_file"]),false);
+assert.equal(shouldRetryChatConfirmation(update+" Only show a draft.",ask,["edit_file"]),false);
+assert.equal(shouldRetryChatConfirmation(update,"The operation was rejected.",["edit_file"]),false);
 console.log("permission-context: ok");

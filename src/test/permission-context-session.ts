@@ -20,7 +20,8 @@ const refusal="I cannot create or modify files because I am a read-only AI assis
 type Payload = {messages:{role:string;content:string|null}[];tools?:{function:{name:string}}[]};
 const payloads:Payload[]=[];
 const traces:PermissionContextTrace[]=[];
-let stage:"read"|"reject"|"approve"|"downgrade"="read";
+let stage:"read"|"reject"|"approve"|"review"|"downgrade"="read";
+const updated = "Forge Desktop permissions are working correctly.";
 let editCalls=0, resets=0, approvals=0;
 const server=createServer((req,res)=>{
   if (!req.url?.endsWith("/chat/completions")) { req.resume(); res.end("{}"); return; }
@@ -36,6 +37,13 @@ const server=createServer((req,res)=>{
     res.writeHead(200,{"content-type":"text/event-stream"});
     if(stage==="read"||stage==="downgrade") {
       res.write(chunk({content:refusal},"stop"));
+    } else if(stage==="review") {
+      const step=++editCalls;
+      const call=(name:string,args:object)=>chunk({tool_calls:[{index:0,id:"review-"+step,type:"function",function:{name,arguments:JSON.stringify(args)}}]},"tool_calls");
+      if(step===1)res.write(call("read_file",{path:filename}));
+      else if(step===2)res.write(chunk({content:"Please confirm if you would like me to proceed with this update."},"stop"));
+      else if(step===3)res.write(call("edit_file",{path:filename,oldText:content,newText:updated}));
+      else res.write(chunk({content:"The edit was applied."},"stop"));
     } else if(++editCalls===1 && stage==="reject") {
       // Simulate a stubborn model that repeats the refusal even after the mode note.
       res.write(chunk({content:refusal},"stop"));
@@ -86,6 +94,25 @@ try {
   assert.equal(readFileSync(filename,"utf8"),content);
   assert.equal(approvals,2);assert.equal(resets,1);
 
+  // Even after an approved creation in this conversation, each later edit
+  // requests its own native approval. A textual confirmation after a read
+  // triggers a bounded correction without silently applying the edit.
+  stage="review";
+  const updatePrompt=`Update ${filename} by replacing "${content}" with "${updated}". Show me the proposed changes before applying them.`;
+  for (const allow of [false,true]) {
+    editCalls=0;
+    const edited=await runForge({prompt:updatePrompt,profile:"general",allowedTools:write,writePolicy:"review",resume:first.sessionId,maxTurns:6,onEvent,onApproval:async request=>{
+      approvals++;
+      assert.equal(request.tool,"edit_file");
+      assert.match(request.preview,/Forge Desktop permissions are working correctly/);
+      assert.equal(readFileSync(filename,"utf8"),content);
+      return allow;
+    }});
+    assert.equal(edited.tools.find(t=>t.name==="edit_file")?.status,allow?"success":"rejected");
+    assert.equal(readFileSync(filename,"utf8"),allow?updated:content);
+    assert.ok(payloads.some(p=>p.messages.some(m=>m.content?.includes("Submit the requested file change through the offered edit tool"))));
+  }
+  assert.equal(approvals,4);assert.equal(resets,3);
   stage="downgrade";
   await runForge({prompt:"Create a file called blocked.txt",profile:"general",allowedTools:read,resume:first.sessionId,maxTurns:5,onEvent});
   const last=payloads.at(-1)!;
