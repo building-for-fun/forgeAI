@@ -1,8 +1,8 @@
 export function newTurn() {
-  return {route:"",trace:null,calls:0,model:"",elapsed:null,usage:null,tools:[],sources:[],verification:null,status:"",answer:"",received:false,error:false};
+  return {route:"",trace:null,calls:0,model:"",elapsed:null,startedAt:null,endedAt:null,modelProgress:null,progressAt:null,modelRunning:false,usage:null,tools:[],sources:[],verification:null,status:"",answer:"",received:false,error:false};
 }
 const n = value => Number.isFinite(value) && value >= 0 ? value : null;
-export function applyEvent(turn, event) {
+export function applyEvent(turn, event, now=()=>performance.now()) {
   if (!event || typeof event.type !== "string") return;
   switch(event.type) {
     case "message.delta":
@@ -10,10 +10,12 @@ export function applyEvent(turn, event) {
       break;
     case "model.progress":
       turn.model=event.model||turn.model;
+      turn.modelProgress=event;turn.progressAt=now();turn.modelRunning=true;
       turn.status=event.phase==="waiting"?"Waiting for the first model chunk…":event.phase==="idle"?"Model stream idle…":"Generating response…";
       break;
     case "model.finished":
       turn.calls++;
+      turn.modelProgress=event.metrics||null;turn.progressAt=now();turn.modelRunning=false;
       turn.model=event.model||turn.model;
       turn.status="Processing response…";
       break;
@@ -47,7 +49,7 @@ export function applyEvent(turn, event) {
     case "response.verified": turn.verification={kind:"checklist",value:event.verification};break;
     case "notice": turn.status=String(event.text||"");break;
     case "result":
-      turn.received=true;turn.error=event.is_error===true;
+      turn.modelRunning=false;turn.received=true;turn.error=event.is_error===true;
       turn.answer=String(event.result??"");
       turn.usage=event.usage||null;turn.elapsed=n(event.duration_ms);
       if (Array.isArray(event.model_metrics)) turn.calls=event.model_metrics.length;
@@ -58,6 +60,7 @@ export function applyEvent(turn, event) {
       break;
     case "desktop.error": turn.answer=String(event.text||"Runtime error.");turn.error=true;break;
     case "desktop.exit":
+      turn.modelRunning=false;
       if(event.cancelled) {
         turn.status="Stopped. Interrupted turns may not be saved.";
         if(!turn.answer)turn.answer="Response stopped.";

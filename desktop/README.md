@@ -35,9 +35,9 @@ The desktop manifest is separate, and npm/Cargo lockfiles should be generated
 and committed after the first successful dependency resolution on a native
 development machine. No runtime dependencies were added to the CLI package.
 
-Choose a workspace, select General or Coding, optionally enter an existing
-model name, and ask a question. Leave the model blank to use Forge's configured
-default. The Context intelligence checkbox controls the four opt-in agent
+Choose a workspace, select General or Coding, select an installed
+model from the dropdown (refresh after installing one), and ask a question. Leave the model blank to use Forge's configured
+default. Discovery uses the configured model server and lists explicitly configured hosted models without querying additional hosted providers. Model names are not proof of chat capabilities (embedding-only models may appear). If discovery fails, the configured default remains usable. Chat only omits all agent tools for that turn, caps it at one model iteration, and disables the experimental context policies; workspace and prior session context, plus existing runtime startup behaviour, still apply. Use it for self-contained questions, not fresh repository analysis. Total elapsed, current model call time and first chunk time appear during streaming. The Context intelligence checkbox controls the four opt-in agent
 flags for that turn. No model download, endpoint override or account is
 performed by the desktop app. If Forge is configured with a hosted provider,
 the existing provider will still be used.

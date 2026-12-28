@@ -109,6 +109,8 @@ entries up to date as part of normal development.
 - [x] Add development-only prerequisite doctor and guard chat submission until event subscription is ready.
 - [x] Maintainer confirmed initial native macOS window launch; previous desktop CI passed.
 - [x] Add offline safe Markdown subset, basic code coloring and copy controls for chat responses.
+- [x] Add desktop installed-model dropdown and refresh, tool-free chat option and live model timing.
+- [ ] Benchmark real local chat and workspace question latency by model, context size and mode; validate picker and live timing on native platforms.
 - [ ] Validate native dev launch, cancellation and sessions on all three platforms; commit resolved lockfiles.
 - [ ] Add persisted history UI after validating live read-only chat and session resume.
 - [ ] Add interactive write approvals and extensible action surfaces.

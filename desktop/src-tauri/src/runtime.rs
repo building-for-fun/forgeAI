@@ -15,6 +15,8 @@ pub struct Request {
     pub profile: String,
     pub model: String,
     pub intelligent: bool,
+    #[serde(default)]
+    pub quick: bool,
 }
 
 pub fn valid_session(id: &str) -> bool {
@@ -45,8 +47,11 @@ impl Request {
         self.validate()?;
         let mut args: Vec<String> = [
             "-p", "--output-format", "stream-json", "--trace-context",
-            "--profile", &self.profile, "--allowed-tools", READ_TOOLS, "--max-turns", "8",
+            "--profile", &self.profile, "--allowed-tools", if self.quick { "" } else { READ_TOOLS }, "--max-turns", if self.quick { "1" } else { "8" },
         ].iter().map(|s| s.to_string()).collect();
+        if self.quick {
+            args.extend(["--append-system-prompt".into(), "Answer directly and concisely without tools. Do not claim to inspect files or current project state.".into()]);
+        }
         if !self.model.is_empty() {
             args.extend(["--model".into(), self.model.clone()]);
         }
@@ -103,7 +108,7 @@ mod tests {
     use super::*;
     use std::io::{BufReader, Cursor};
     fn request() -> Request {
-        Request {chat_id:"chat-1".into(),prompt:"--yes --resume malicious".into(),profile:"general".into(),model:"qwen3:4b".into(),intelligent:true}
+        Request {chat_id:"chat-1".into(),prompt:"--yes --resume malicious".into(),profile:"general".into(),model:"qwen3:4b".into(),intelligent:true,quick:false}
     }
     #[test]
     fn arguments_are_read_only_and_prompt_is_not_a_flag() {
@@ -113,6 +118,14 @@ mod tests {
         assert!(!args.contains(&r.prompt));
         assert!(args.contains(&READ_TOOLS.into()));
         assert!(r.args(Some("../../secret")).is_err());
+    }
+    #[test]
+    fn quick_chat_never_offers_workspace_tools() {
+        let mut r=request(); r.quick=true;
+        let args=r.args(None).unwrap();
+        assert_eq!(args[args.iter().position(|a|a=="--allowed-tools").unwrap()+1],"");
+        assert_eq!(args[args.iter().position(|a|a=="--max-turns").unwrap()+1],"1");
+        assert!(!args.contains(&READ_TOOLS.into()));
     }
     #[test]
     fn rejects_arbitrary_model_and_profile() {

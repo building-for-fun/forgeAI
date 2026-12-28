@@ -24,6 +24,7 @@ struct Active {
 struct Data {
     workspace: Option<PathBuf>,
     choosing: bool,
+    listing: bool,
     active: Option<Active>,
     chats: HashMap<String, ChatSession>,
 }
@@ -40,7 +41,7 @@ async fn choose_workspace(window: WebviewWindow, app: AppHandle, state: State<'_
     let state = state.inner().clone();
     {
         let mut data = state.0.lock().map_err(|_| "Runtime unavailable.")?;
-        if data.active.is_some() || data.choosing { return Err("Finish the current action first.".into()); }
+        if data.active.is_some() || data.choosing || data.listing { return Err("Finish the current action first.".into()); }
         data.choosing = true;
     }
     let selection = tauri::async_runtime::spawn_blocking(move || {
@@ -72,13 +73,48 @@ fn repo_root() -> Result<PathBuf, String> {
     root.canonicalize().map_err(|_| "Forge checkout not found.".into())
 }
 
+// A fixed, read-only catalog command. No renderer-supplied endpoint, path,
+// executable, arguments or credentials. Use the selected workspace's config.
+#[tauri::command]
+async fn list_models(window: WebviewWindow, state: State<'_, Runtime>) -> Result<Value, String> {
+    trusted(&window)?;
+    let runtime = state.inner().clone();
+    let root = repo_root()?;
+    let workspace = {
+        let mut data = runtime.0.lock().map_err(|_| "Runtime unavailable.")?;
+        if data.active.is_some() || data.choosing || data.listing {
+            return Err("Forge is busy.".into());
+        }
+        let workspace = data.workspace.clone().ok_or("Choose a workspace first.")?;
+        data.listing = true;
+        workspace
+    };
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let node = std::env::var_os("npm_node_execpath").unwrap_or_else(|| "node".into());
+        let mut cmd = Command::new(node);
+        cmd.arg(root.join("desktop/scripts/model-catalog.mjs"))
+            .current_dir(workspace).stdin(Stdio::null()).stderr(Stdio::null());
+        #[cfg(windows)] {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        let output = cmd.output().map_err(|_| "Could not start model discovery.".to_string())?;
+        if !output.status.success() || output.stdout.len() > 128 * 1024 {
+            return Err("Model discovery failed or timed out.".into());
+        }
+        serde_json::from_slice::<Value>(&output.stdout).map_err(|_| "Invalid model catalog.".into())
+    }).await;
+    if let Ok(mut data) = runtime.0.lock() { data.listing = false; }
+    result.map_err(|_| "Model discovery interrupted.".to_string())?
+}
+
 #[tauri::command]
 fn run_turn(window: WebviewWindow, state: State<'_, Runtime>, request: Request) -> Result<(), String> {
     trusted(&window)?;
     request.validate()?;
     let runtime = state.inner().clone();
     let mut data = runtime.0.lock().map_err(|_| "Runtime unavailable.")?;
-    if data.active.is_some() || data.choosing { return Err("Forge is busy.".into()); }
+    if data.active.is_some() || data.choosing || data.listing { return Err("Forge is busy.".into()); }
     let workspace = data.workspace.clone().ok_or("Choose a workspace first.")?;
     let saved = data.chats.get(&request.chat_id).cloned();
     if let Some(ref saved) = saved {
@@ -98,7 +134,7 @@ fn run_turn(window: WebviewWindow, state: State<'_, Runtime>, request: Request) 
     let args = request.args(saved.as_ref().and_then(|s| s.session.as_deref()))?;
     cmd.arg(launcher).args(args).current_dir(&workspace)
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-    for key in EXPERIMENTS { cmd.env(key, if request.intelligent {"1"} else {"0"}); }
+    for key in EXPERIMENTS { cmd.env(key, if request.intelligent && !request.quick {"1"} else {"0"}); }
     #[cfg(unix)] {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
@@ -192,7 +228,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Runtime::default())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![choose_workspace,run_turn,stop_turn])
+        .invoke_handler(tauri::generate_handler![choose_workspace,list_models,run_turn,stop_turn])
         .on_window_event(|window,event| {
             if matches!(event,tauri::WindowEvent::CloseRequested {..}) {
                 stop(window.state::<Runtime>().inner());

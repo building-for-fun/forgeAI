@@ -31,17 +31,18 @@
         <label for="prompt" class="sr-only">Message Forge</label>
         <textarea id="prompt" placeholder="Ask Forge about your workspace…" rows="3" maxlength="32000"></textarea>
         <div class="compose-controls"><div class="compose-options">
-          <label class="model-label" for="model"><span>Model</span><input id="model" placeholder="Configured default" maxlength="128" autocomplete="off"></label>
+          <label class="model-label" for="model"><span>Model</span><select id="model"><option value="">Configured default</option></select></label><button id="refresh-models" class="refresh-models" type="button" title="Refresh installed models" aria-label="Refresh installed models">↻</button>
+          <label class="toggle" title="Skip file tools and use one model iteration"><input type="checkbox" id="quick"><span>Chat only</span></label>
           <label class="toggle"><input type="checkbox" id="intelligence"><span>Context intelligence</span></label>
         </div><button id="stop" type="button" class="stop" hidden>Stop</button><button id="send" class="send" type="submit" title="Send (Ctrl or Cmd + Enter)">Send <span>↑</span></button></div>
       </form>
-      <p class="composer-foot">Uses your existing Forge provider configuration. Local or hosted, depending on your settings.</p>
+      <p class="composer-foot" id="model-status" role="status">Choose a workspace to discover installed models.</p>
     </div>
   </main>
   <aside id="inspector" class="inspector">
     <header><div><h2>Context inspector</h2><small>Current turn</small></div><span class="live-dot" id="inspector-dot"></span></header>
     <div class="inspector-body">
-      <section class="info-section"><h3>Runtime</h3><div class="metric-row"><span>Route</span><strong id="route">—</strong></div><div class="metric-row"><span>Model calls</span><strong id="calls">—</strong></div><div class="metric-row"><span>Elapsed</span><strong id="elapsed">—</strong></div><div class="metric-row"><span>Model</span><strong id="active-model">—</strong></div></section>
+      <section class="info-section"><h3>Runtime</h3><div class="metric-row"><span>Route</span><strong id="route">—</strong></div><div class="metric-row"><span>Model calls</span><strong id="calls">—</strong></div><div class="metric-row"><span>Elapsed</span><strong id="elapsed">—</strong></div><div class="metric-row"><span>Current model call</span><strong id="model-time">—</strong></div><div class="metric-row"><span>First chunk</span><strong id="first-chunk">—</strong></div><div class="metric-row"><span>Model</span><strong id="active-model">—</strong></div></section>
       <section class="info-section"><h3>Context budget</h3><div class="meter"><div id="context-bar"></div></div><div class="meter-label"><span id="context-used">—</span><span id="context-limit">—</span></div><div class="metric-row"><span>Prompt tokens</span><strong id="prompt-tokens">—</strong></div><div class="metric-row"><span>Completion tokens</span><strong id="completion-tokens">—</strong></div></section>
       <section class="info-section"><h3>Selected evidence <span id="source-count" class="count">0</span></h3><div id="sources" class="detail-list"><p class="empty-detail">Source excerpts appear here when Forge selects evidence.</p></div></section>
       <section class="info-section"><h3>Tool activity <span id="tool-count" class="count">0</span></h3><div id="tools" class="detail-list"><p class="empty-detail">No tools called yet.</p></div></section>

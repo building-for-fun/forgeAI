@@ -3,7 +3,7 @@ import {renderMarkdown,copyButton} from "./markdown.mjs";
 const $=id=>document.getElementById(id);
 const api=window.__TAURI__;
 let workspace=null, chats=[], activeId=null, runningId=null, counter=0;
-let renderQueued=false, eventsReady=false;
+let renderQueued=false, eventsReady=false, discovering=false, choosing=false;
 const createChat=()=>{
   const chat={id:"chat-"+Date.now()+"-"+(++counter),title:"New conversation",profile:$("profile").value,messages:[],turn:newTurn()};
   chats.unshift(chat);activeId=chat.id;return chat;
@@ -16,7 +16,7 @@ const node=(tag,className,content)=>{const e=document.createElement(tag);if(clas
 const setNote=(message)=>{active().turn.status=message;scheduleRender()};
 const shortcuts=[
   ["Explore this folder","Summarize the notes in this directory","Understand what is in your workspace."],
-  ["Ask about a project","What is this project about?","Find and explain relevant documentation."],
+  ["Ask about a project","What is this project about? Read the README first and answer concisely.","Find and explain relevant documentation."],
   ["Find a reference","Search this repository for an identifier and explain what you find.","Locate files and exact matches."],
   ["Review the roadmap","What are the next priorities in this project?","Turn documentation into next steps."],
 ];
@@ -85,7 +85,7 @@ function renderSidebar(){
 function renderInspector(){
   const t=active().turn, stats=t.trace?.stats;
   text("route",t.route||"—");text("calls",t.calls||"—");
-  text("elapsed",t.elapsed===null?"—":(t.elapsed/1000).toFixed(1)+"s");text("active-model",t.model||"—");
+  renderTiming();text("active-model",t.model||"—");
   const used=stats?.estimatedContextChars,limit=stats?.contextBudgetChars;
   text("context-used",typeof used==="number"?num(used)+" chars":"—");
   text("context-limit",typeof limit==="number"?num(limit)+" budget":"—");
@@ -115,28 +115,68 @@ function renderInspector(){
   }else v.append(node("p","empty-detail","No citation or checklist report yet."));
   $("inspector-dot").classList.toggle("active",busy());
 }
+function renderTiming(){
+  const t=active().turn;
+  const ms=t.startedAt==null?t.elapsed:(t.endedAt??performance.now())-t.startedAt;
+  const seconds=v=>typeof v==="number"&&Number.isFinite(v)?(Math.max(0,v)/1000).toFixed(1)+"s":"—";
+  text("elapsed",seconds(ms));
+  const p=t.modelProgress;
+  const callMs=p?.elapsedMs==null?null:p.elapsedMs+(busy()&&t.modelRunning?Math.max(0,performance.now()-t.progressAt):0);
+  text("model-time",seconds(callMs));
+  text("first-chunk",p?.firstChunkMs==null?(t.modelRunning?"Waiting…":"—"):seconds(p.firstChunkMs));
+}
+async function refreshModels(){
+  if(!api||!workspace||discovering||busy()||choosing)return;
+  discovering=true;renderControls();text("model-status","Discovering installed models…");
+  const select=$("model"),previous=select.value;
+  try{
+    const catalog=await api.core.invoke("list_models");
+    const base=node("option","",catalog.defaultModel?"Default · "+catalog.defaultModel:"Configured default");base.value="";
+    select.replaceChildren(base);
+    const groups=new Map();
+    for(const choice of catalog.choices||[]){
+      if(!groups.has(choice.provider)){
+        const group=node("optgroup");group.label=choice.provider==="ollama"?"Installed models":choice.provider+" (configured)";
+        groups.set(choice.provider,group);select.append(group);
+      }
+      const option=node("option","",choice.label);option.value=choice.ref;groups.get(choice.provider).append(option);
+    }
+    select.value=[...select.options].some(o=>o.value===previous)?previous:"";
+    const status=catalog.localStatus==="unreachable"?"Model server not reachable; check Ollama or provider configuration.":catalog.localStatus==="empty"?"No local models installed.":"Installed models loaded.";
+    text("model-status",status+" Refresh after installing a model. Default uses existing Forge settings.");
+  }catch{
+    text("model-status","Could not load model list. Configured default remains available; try Refresh.");
+  }finally{discovering=false;renderControls()}
+}
 function renderControls(){
   const chat=active();
-  for(const id of ["new-chat","choose-folder","model","intelligence"])$(id).disabled=busy()||!api;
-  $("profile").disabled=busy()||chat.messages.length>0||!api;
-  $("send").disabled=busy()||!workspace||!eventsReady;
+  for(const id of ["new-chat","choose-folder","model","quick","refresh-models"])$(id).disabled=busy()||discovering||choosing||!api;
+  $("refresh-models").disabled ||= !workspace;
+  $("intelligence").disabled=busy()||choosing||!api||$("quick").checked;
+  $("profile").disabled=busy()||choosing||chat.messages.length>0||!api;
+  $("send").disabled=busy()||discovering||choosing||!workspace||!eventsReady;
   $("stop").hidden=!busy();
   $("prompt").disabled=busy()||!api;
-  text("run-status",api?(chat.turn.status||(workspace?"":"Choose a folder to begin.")):"Run this preview using npm run dev in desktop.");
+  text("run-status",api?(chat.turn.status||(workspace?($("quick").checked?"Chat only: no file tools for this turn.":""):"Choose a folder to begin.")):"Run this preview using npm run dev in desktop.");
 }
 function render(){renderSidebar();renderMessages();renderInspector();renderControls()}
 function scheduleRender(){if(!renderQueued){renderQueued=true;requestAnimationFrame(()=>{renderQueued=false;render()})}}
 createChat();render();
+setInterval(()=>{if(busy())renderTiming()},1000);
+$("refresh-models").addEventListener("click",refreshModels);
+$("quick").addEventListener("change",renderControls);
 $("new-chat").addEventListener("click",()=>{if(busy())return;createChat();$("prompt").value="";render();$("prompt").focus()});
 $("profile").addEventListener("change",()=>{if(!active().messages.length)active().profile=$("profile").value});
 $("choose-folder").addEventListener("click",async()=>{
-  if(!api||busy())return;
-  $("choose-folder").disabled=true;
+  if(!api||busy()||discovering||choosing)return;
+  choosing=true;renderControls();
+  let changed=false;
   try{
     const chosen=await api.core.invoke("choose_workspace");
-    if(chosen&&chosen!==workspace){workspace=chosen;chats=[];createChat();$("prompt").value=""}
+    if(chosen&&chosen!==workspace){workspace=chosen;chats=[];createChat();$("prompt").value="";$("model").replaceChildren(Object.assign(node("option","","Configured default"),{value:""}));changed=true}
   }catch(error){setNote(String(error))}
-  render();
+  choosing=false;render();
+  if(changed)await refreshModels();
 });
 $("toggle-inspector").addEventListener("click",()=>{
   const hidden=document.querySelector(".shell").classList.toggle("inspector-hidden");
@@ -146,14 +186,14 @@ $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.met
 $("composer").addEventListener("submit",async e=>{
   e.preventDefault();
   const prompt=$("prompt").value.trim();
-  if(!prompt||!eventsReady||!workspace||busy())return;
-  const chat=active();chat.turn=newTurn();chat.turn.status="Starting Forge…";
+  if(!prompt||!eventsReady||!workspace||busy()||discovering||choosing)return;
+  const chat=active();chat.turn=newTurn();chat.turn.status="Starting Forge…";chat.turn.startedAt=performance.now();
   if(!chat.messages.length)chat.title=prompt.replace(/\s+/g," ").slice(0,60);
   chat.messages.push({role:"user",text:prompt},{role:"assistant",turn:chat.turn});
   runningId=chat.id;$("prompt").value="";render();
   try{
-    await api.core.invoke("run_turn",{request:{chatId:chat.id,prompt,profile:chat.profile,model:$("model").value.trim(),intelligent:$("intelligence").checked}});
-  }catch(error){chat.turn.error=true;chat.turn.answer=String(error);chat.turn.status="Could not start Forge.";runningId=null;render()}
+    await api.core.invoke("run_turn",{request:{chatId:chat.id,prompt,profile:chat.profile,model:$("model").value.trim(),intelligent:$("intelligence").checked,quick:$("quick").checked}});
+  }catch(error){chat.turn.error=true;chat.turn.answer=String(error);chat.turn.status="Could not start Forge.";chat.turn.endedAt=performance.now();runningId=null;render()}
 });
 $("stop").addEventListener("click",async()=>{if(!busy())return;const id=runningId, turn=active().turn;try{await api.core.invoke("stop_turn");if(runningId===id&&active().turn===turn)setNote("Stopping Forge…")}catch(error){if(runningId===id&&active().turn===turn)setNote(String(error))}});
 if(api){
@@ -164,7 +204,7 @@ if(api){
       const chat=chats.find(c=>c.id===payload?.chatId);
       if(!chat||runningId!==chat.id)return;
       applyEvent(chat.turn,payload.record);
-      if(payload.record.type==="desktop.exit"){runningId=null;render();$("prompt").focus()}
+      if(payload.record.type==="desktop.exit"){chat.turn.endedAt=performance.now();runningId=null;render();$("prompt").focus()}
       else scheduleRender();
     });
     eventsReady=true;render();
