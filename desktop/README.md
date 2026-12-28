@@ -22,8 +22,11 @@ From the Forge repository root:
 npm ci
 cd desktop
 npm install
+npm run doctor  # optional; also runs automatically before dev
 npm run dev
 ```
+
+If Cargo is missing, install stable Rust from https://rustup.rs/ and reopen the terminal. On macOS/Linux, if Rust is installed but not on PATH, try `source ~/.cargo/env`. The doctor checks Node, dependencies, Cargo, rustc and macOS command line tools; it does not install anything or verify every native system library. Rust and native compilers are development-only requirements, not a requirement for the eventual installed app.
 
 Run from a terminal with your existing Forge configuration and Node on PATH.
 The app uses the Node executable provided by npm when available. It launches

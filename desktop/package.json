@@ -7,7 +7,9 @@
     "dev": "tauri dev",
     "test": "node --test test/*.test.mjs",
     "check": "npm test && node --check renderer/app.mjs",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "predev": "npm run doctor",
+    "doctor": "node scripts/preflight.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0"

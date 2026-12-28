@@ -16,6 +16,12 @@ Use Tauri native platform builders rather than require Electron.
 Measure cold start, memory, model latency and resource use on real hardware
 before making size/performance claims. Ollama/model weights are not bundled.
 
+## Release acceptance criteria
+
+- End users must not install Rust, Cargo, Node.js, npm, Python or build tools to run Forge Desktop. Bundle the supported Forge runtime and any required application dependencies; handle OS-provided webview/library requirements through platform installers.
+- Detect an existing Ollama installation or support a guided, explicit installation flow. Model downloads are opt-in, hardware-aware and managed through the GUI. No model weights in application installers.
+- Validate clean-machine installation, launch, local inference, cancellation and upgrades on each supported OS/architecture before advertising an installer. The development preview is not a standalone build.
+
 ## Packaging milestones
 
 - [x] Separate path-filtered native desktop CI workflow for macOS, Windows and Linux.

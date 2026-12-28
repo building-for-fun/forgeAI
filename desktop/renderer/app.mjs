@@ -2,7 +2,7 @@ import {newTurn,applyEvent} from "./state.mjs";
 const $=id=>document.getElementById(id);
 const api=window.__TAURI__;
 let workspace=null, chats=[], activeId=null, runningId=null, counter=0;
-let renderQueued=false;
+let renderQueued=false, eventsReady=false;
 const createChat=()=>{
   const chat={id:"chat-"+Date.now()+"-"+(++counter),title:"New conversation",profile:$("profile").value,messages:[],turn:newTurn()};
   chats.unshift(chat);activeId=chat.id;return chat;
@@ -99,7 +99,7 @@ function renderControls(){
   const chat=active();
   for(const id of ["new-chat","choose-folder","model","intelligence"])$(id).disabled=busy()||!api;
   $("profile").disabled=busy()||chat.messages.length>0||!api;
-  $("send").disabled=busy()||!workspace||!api;
+  $("send").disabled=busy()||!workspace||!eventsReady;
   $("stop").hidden=!busy();
   $("prompt").disabled=busy()||!api;
   text("run-status",api?(chat.turn.status||(workspace?"":"Choose a folder to begin.")):"Run this preview using npm run dev in desktop.");
@@ -126,7 +126,7 @@ $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.met
 $("composer").addEventListener("submit",async e=>{
   e.preventDefault();
   const prompt=$("prompt").value.trim();
-  if(!prompt||!api||!workspace||busy())return;
+  if(!prompt||!eventsReady||!workspace||busy())return;
   const chat=active();chat.turn=newTurn();chat.turn.status="Starting Forge…";
   if(!chat.messages.length)chat.title=prompt.replace(/\s+/g," ").slice(0,60);
   chat.messages.push({role:"user",text:prompt},{role:"assistant",turn:chat.turn});
@@ -135,7 +135,7 @@ $("composer").addEventListener("submit",async e=>{
     await api.core.invoke("run_turn",{request:{chatId:chat.id,prompt,profile:chat.profile,model:$("model").value.trim(),intelligent:$("intelligence").checked}});
   }catch(error){chat.turn.error=true;chat.turn.answer=String(error);chat.turn.status="Could not start Forge.";runningId=null;render()}
 });
-$("stop").addEventListener("click",async()=>{if(!busy())return;try{await api.core.invoke("stop_turn");setNote("Stopping Forge…")}catch(error){setNote(String(error))}});
+$("stop").addEventListener("click",async()=>{if(!busy())return;const id=runningId, turn=active().turn;try{await api.core.invoke("stop_turn");if(runningId===id&&active().turn===turn)setNote("Stopping Forge…")}catch(error){if(runningId===id&&active().turn===turn)setNote(String(error))}});
 if(api){
   // Do not allow sending until the event listener is attached.
   $("send").disabled=true;
@@ -147,6 +147,6 @@ if(api){
       if(payload.record.type==="desktop.exit"){runningId=null;render();$("prompt").focus()}
       else scheduleRender();
     });
-    render();
+    eventsReady=true;render();
   }catch(error){setNote("Unable to subscribe to Forge events: "+String(error));$("send").disabled=true}
 }
