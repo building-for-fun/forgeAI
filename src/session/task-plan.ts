@@ -3,15 +3,18 @@
  */
 export type DirectTaskPlan = {
   kind: "direct-answer";
-  reason: "explicit-no-tools" | "self-contained-calculation";
+  reason: "explicit-no-tools" | "self-contained-calculation" | "empty-tool-allowlist";
 };
 
 export function planDirectTask(
   prompt: string,
-  options: { enabled: boolean; general: boolean; build: boolean; hasAttachments: boolean; hasApprovedPlan: boolean }
+  options: { enabled: boolean; general: boolean; build: boolean; hasAttachments: boolean; hasApprovedPlan: boolean; noToolsAllowed?: boolean }
 ): DirectTaskPlan | undefined {
-  if (!options.enabled || !options.general || !options.build ||
-      options.hasAttachments || options.hasApprovedPlan) return;
+  if (!options.build || options.hasAttachments || options.hasApprovedPlan) return;
+  // An explicitly empty allowlist is an actual caller restriction, not a
+  // heuristic. Honor it even when experimental planning is disabled.
+  if (options.noToolsAllowed) return { kind: "direct-answer", reason: "empty-tool-allowlist" };
+  if (!options.enabled || !options.general) return;
   const input = prompt.trim().replace(/^please\s+/i, "");
   // Do not classify compound/multiline tasks or text added by hooks.
   if (input.length > 400 || /[\r\n]/.test(input)) return;

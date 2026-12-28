@@ -545,6 +545,7 @@ export class AgentSession {
       build: mode === "build",
       hasAttachments: images.length > 0 || attachments?.onlyTools !== undefined,
       hasApprovedPlan: this.plan !== null,
+      noToolsAllowed: this.allowedTools?.size === 0,
     });
     // Route only unambiguous read-only general requests. The normal
     // agent remains responsible for ambiguous, compound and write tasks.
@@ -556,7 +557,10 @@ export class AgentSession {
       this.getProfile() === "general" && mode === "build" && route === "agent" &&
       images.length === 0 && !this.plan ? new ReadRecovery() : undefined;
     if (directPlan) tools = [];
-    const auditCitations = process.env.FORGE_CITATION_VERIFY === "1" &&
+    // The current structural verifier requires one bullet per factual line.
+    // Do not override an explicitly requested table with that format.
+    const requestedTable = /\bPresent your findings in a concise table with source references[.!]?\s*$/i.test(prompt);
+    const auditCitations = !requestedTable && process.env.FORGE_CITATION_VERIFY === "1" &&
       (intent.kind === "project-question" || (intent.kind === "source-analysis" && intent.focus === "question"));
     let checklistExpectation: ChecklistExpectation | undefined;
     let discovery: DiscoveryTrace | undefined;
@@ -714,7 +718,7 @@ export class AgentSession {
           recoveryFinal
             ? "The last two read-tool batches made no progress. Stop investigating and answer from evidence already gathered. Explicitly report what remains unresolved; do not claim unverified work succeeded."
             : directPlan
-            ? "Answer the original request directly, following its requested output format. No tools are available. If the task requires unavailable external or local evidence, acknowledge that limitation; do not pretend to have inspected it."
+            ? "Answer the original request directly, following its requested output format. Produce the requested answer, table, or code itself, not a summary of what you would provide. Do not add a completion report or verification unless requested. No tools are available. If the task requires unavailable external or local evidence, acknowledge that limitation; do not pretend to have inspected it."
             : bounded
             ? "Answer the original read-only request from the selected evidence. Be explicit about any missing evidence."
             : mode === "plan"
