@@ -7,6 +7,7 @@ import { startMcp, stopMcp } from "./mcp/client";
 import { projectTrust } from "./permissions/trust";
 import type { ApprovalHandler, WritePolicy } from "./permissions/manager";
 import { DESKTOP_FILE_TOOLS } from "./permissions/approval-stream";
+import { knownPermissionMode, scopedPermissionMode } from "./session/permission-context";
 import type { TokenUsage } from "./session/agent-session";
 import type { AgentEvent } from "./session/events";
 import type { CitationVerification } from "./session/citation-verification";
@@ -125,7 +126,10 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
     }
 
     try {
+      const permissionContextMode = scopedPermissionMode(options.allowedTools, options.writePolicy);
       const session = createAgentSession({
+        permissionContextMode,
+        previousPermissionContextMode: knownPermissionMode(saved?.permissionContextMode),
         profile,
         maxTurns: options.maxTurns,
         allowedTools: options.allowedTools,
@@ -170,6 +174,7 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
                 : "(untitled)"),
             updatedAt: new Date().toISOString(),
             profile,
+            permissionContextMode,
             mode: session.getMode(),
             plan: session.getPlan(),
             turns,

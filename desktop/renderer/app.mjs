@@ -86,6 +86,8 @@ function renderSidebar(){
 function renderInspector(){
   const t=active().turn, stats=t.trace?.stats;
   text("route",t.route||"—");text("calls",t.calls||"—");
+  const permission=t.trace?.permissionContext;
+  text("runtime-permission",({"chat-only":"Chat only","read-only":"Read-only",edit:"Edit · ask",auto:"Auto · file edits"})[permission?.current]||"—");
   renderTiming();text("active-model",t.model||"—");
   const used=stats?.estimatedContextChars,limit=stats?.contextBudgetChars;
   text("context-used",typeof used==="number"?num(used)+" chars":"—");

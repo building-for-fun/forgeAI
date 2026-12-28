@@ -41,3 +41,11 @@ test("offered tool list records evidence even after final synthesis removes tool
   applyEvent(t,{type:"context.selected",trace:{offeredTools:[]}});
   assert.deepEqual(t.offeredTools,["read_file","create_file","edit_file"]);
 });
+
+test("corrective permission retry replaces only the in-flight answer",()=>{
+  const t=newTurn();applyEvent(t,{type:"message.delta",text:"I am read-only."});
+  applyEvent(t,{type:"message.reset"});assert.equal(t.answer,"");
+  applyEvent(t,{type:"message.delta",text:"Requesting approval."});
+  applyEvent(t,{type:"result",result:"Done",is_error:false});
+  applyEvent(t,{type:"message.reset"});assert.equal(t.answer,"Done");
+});

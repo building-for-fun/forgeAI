@@ -18,6 +18,7 @@ import {
 } from "./context";
 
 import type { AgentSessionOptions } from "./events";
+import { offeredFileWrites, permissionTurn, projectPermissionHistory, shouldRetryPermissionRefusal } from "./permission-context";
 
 import {
   applyBudget,
@@ -466,6 +467,9 @@ export class AgentSession {
     // Calibration may change global defaults, never the caller's explicit cap.
     const maxIterations = this.options.maxTurns ?? limits.maxIterations;
     let emptyRetries = 0;
+    let permissionRetry = false;
+    const permissionMode = this.options.permissionContextMode;
+    const previousPermission = this.options.previousPermissionContextMode ?? "unknown";
     let editedSinceVerify = false;
     let verifyRounds = 0;
     const seenCalls = new Set<string>();
@@ -729,13 +733,22 @@ export class AgentSession {
               "next steps: file, location and the change to make.",
       });
 
-      const build = () => selectContext({
-        systemPrompt,
-        completedTurns: this.turns,
-        activeTurn: forceFinal ? [...turn, finalPrompt()] : turn,
-        tools: iterationTools,
-        maxChars: limits.maxRequestChars,
-      });
+      const permissionHistory = () => projectPermissionHistory(this.turns, prompt,
+        permissionMode ? offeredFileWrites(tools) : []);
+      const permissionTrace = () => permissionMode ? {
+        permissionContext: { current: permissionMode, previous: previousPermission,
+          suppressedRefusals: permissionHistory().suppressedRefusals, correctiveRetry: permissionRetry }
+      } : {};
+      const build = () => {
+        const active = forceFinal ? [...turn, finalPrompt()] : turn;
+        return selectContext({
+          systemPrompt,
+          completedTurns: permissionHistory().history,
+          activeTurn: permissionMode ? permissionTurn(active, permissionMode, previousPermission, iterationTools, permissionRetry && turn.length === 1) : active,
+          tools: iterationTools,
+          maxChars: limits.maxRequestChars,
+        });
+      };
 
       let context: ReturnType<typeof build>;
 
@@ -758,7 +771,7 @@ export class AgentSession {
       this.lastContext = context.stats;
       this.emit({
         type: "context.selected",
-        trace: { ...traceContext(iteration + 1, false, context.stats, context.activeMessages, iterationTools, turn, route, discovery), ...(directPlan ? { taskPlan: directPlan } : {}), ...(recovery ? { toolRecovery: recovery.snapshot(recoveryFinal) } : {}) },
+        trace: { ...traceContext(iteration + 1, false, context.stats, context.activeMessages, iterationTools, turn, route, discovery), ...permissionTrace(), ...(directPlan ? { taskPlan: directPlan } : {}), ...(recovery ? { toolRecovery: recovery.snapshot(recoveryFinal) } : {}) },
       });
 
       this.emit({
@@ -825,7 +838,7 @@ export class AgentSession {
             this.lastContext = context.stats;
             this.emit({
               type: "context.selected",
-              trace: { ...traceContext(iteration + 1, true, context.stats, context.activeMessages, iterationTools, turn, route, discovery), ...(directPlan ? { taskPlan: directPlan } : {}), ...(recovery ? { toolRecovery: recovery.snapshot(recoveryFinal) } : {}) },
+              trace: { ...traceContext(iteration + 1, true, context.stats, context.activeMessages, iterationTools, turn, route, discovery), ...permissionTrace(), ...(directPlan ? { taskPlan: directPlan } : {}), ...(recovery ? { toolRecovery: recovery.snapshot(recoveryFinal) } : {}) },
             });
             stream = await request(images.length > 0);
           } else {
@@ -972,6 +985,15 @@ export class AgentSession {
             "Your last reply was empty. Continue the task: call a " +
             "tool or give your final answer.",
         });
+        continue;
+      }
+
+      if (permissionMode && !permissionRetry && iteration === 0 && maxIterations > 2 &&
+          !forceFinal && !assistant.tool_calls.length &&
+          shouldRetryPermissionRefusal(prompt, assistant.content, offeredFileWrites(iterationTools))) {
+        permissionRetry = true;
+        this.emit({ type: "message.reset" });
+        this.emit({ type: "notice", text: "The model reported stale read-only permissions. Retrying once with current file tools." });
         continue;
       }
 

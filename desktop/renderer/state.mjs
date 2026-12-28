@@ -5,6 +5,9 @@ const n = value => Number.isFinite(value) && value >= 0 ? value : null;
 export function applyEvent(turn, event, now=()=>performance.now()) {
   if (!event || typeof event.type !== "string") return;
   switch(event.type) {
+    case "message.reset":
+      if (!turn.received) turn.answer="";
+      break;
     case "message.delta":
       if (typeof event.text === "string" && !turn.received) turn.answer += event.text;
       break;

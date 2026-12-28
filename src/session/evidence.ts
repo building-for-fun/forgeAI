@@ -147,6 +147,7 @@ export function trimToolEvidence(content: string, limit: number): string {
 }
 
 export type ContextTrace = {
+  permissionContext?: import("./permission-context").PermissionContextTrace;
   iteration: number;
   retry: boolean;
   route: "agent" | "directory-summary" | "source-analysis" | "project-question" | "direct-answer";

@@ -261,6 +261,7 @@ export async function runHeadless(
 
     switch (event.type) {
       case "message.delta":
+      case "message.reset":
       case "tool.started":
       case "tool.completed":
       case "notice":
