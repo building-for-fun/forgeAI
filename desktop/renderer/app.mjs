@@ -22,17 +22,24 @@ const shortcuts=[
   ["Review the roadmap","What are the next priorities in this project?","Turn documentation into next steps."],
 ];
 function renderWelcome(){
+  const chat=active(), standalone=!workspace&&chat.profile==="general";
   const section=node("div","welcome");
   section.append(node("div","hero-mark","F"),node("h1","","What are we working on?"),
-    node("p","",workspace?"Ask a question about your files. Forge can inspect your workspace, find relevant evidence and explain what it finds.":"Open a workspace to start a conversation with Forge."));
+    node("p","",workspace?"Ask a question about your files. Forge can inspect your workspace, find relevant evidence and explain what it finds.":standalone?"Ask a general question, draft something, or explore an idea. Open a folder whenever you want Forge to work with local files.":"Choose a workspace to enable Coding mode."));
+  const standaloneShortcuts=[
+    ["Explain a concept","Explain a concept in simple terms with a practical example.","Understand a topic or idea."],
+    ["Draft something","Help me draft a clear, thoughtful message.","Write and refine content."],
+    ["Plan an idea","Help me turn an idea into a practical plan.","Organize thoughts into next steps."]
+  ];
   const cards=node("div","suggestions");
-  for(const [label,prompt,description] of shortcuts){
+  for(const [label,prompt,description] of (workspace?shortcuts:standalone?standaloneShortcuts:[])){
     const button=node("button","suggestion");button.type="button";
     button.append(node("strong","",label),node("small","",description));
     button.disabled=busy();button.addEventListener("click",()=>{$("prompt").value=prompt;$("prompt").focus()});
     cards.append(button);
   }
-  section.append(cards);return section;
+  if(workspace||standalone)section.append(cards);
+  return section;
 }
 const messageNodes=new WeakMap();
 let displayedChat=null;
@@ -47,7 +54,8 @@ function renderMessages(){
       let view=messageNodes.get(message);
       if(!view){
         const article=node("article","message "+message.role);
-        const header=node("div","message-header"),label=node("div","message-label",message.role==="user"?"You":"Forge");
+        const modeLabel=message.profile==="code"?"Coding":message.profile==="general"?"General":null;
+        const header=node("div","message-header"),label=node("div","message-label",message.role==="user"?"You":modeLabel?"Forge · "+modeLabel:"Forge");
         const actions=node("div","message-actions"),body=node("div","message-body");
         header.append(label,actions);article.append(header,body);
         view={article,body,actions,source:null,rich:null};messageNodes.set(message,view);
@@ -81,6 +89,7 @@ function renderSidebar(){
   text("folder-name",workspace?workspace.split(/[\\/]/).filter(Boolean).at(-1)||workspace:"Open a folder");
   text("folder-path",workspace||"Choose files to work with");
   $("choose-folder").title=workspace||"Choose workspace";
+  text("workspace-mode-status",workspace?"Local workspace":"Standalone chat");
   text("chat-title",active().title);text("chat-subtitle",workspace||"No workspace selected");
 }
 function renderInspector(){
@@ -190,22 +199,27 @@ function renderControls(){
   const chat=active();
   for(const id of ["new-chat","choose-folder","model","quick","refresh-models"])$(id).disabled=busy()||discovering||choosing||checkingTrust||!api;
   $("refresh-models").disabled ||= !workspace;
-  $("permission").querySelector('option[value="auto"]').disabled=!trustInfo?.trusted;
+  $("permission").querySelector('option[value="auto"]').disabled=!workspace||!trustInfo?.trusted;
   $("permission").value=chat.permission;
   $("permission").disabled=busy()||choosing||checkingTrust||!api||$("quick").checked;
-  text("permission-status",$("quick").checked?"Chat only":chat.permission==="edit"?"Review edits":chat.permission==="auto"?"Auto file edits":"Read-only");
+  text("permission-status",$("quick").checked?"Chat only":!workspace?(chat.permission==="edit"?"Public fetch · approval":"Standalone · no local tools"):chat.permission==="edit"?"Review edits":chat.permission==="auto"?"Auto file edits":"Read-only");
+  text("mode-description",chat.profile==="code"?"Git inspection · repo map · knowledge graph":workspace?"Workspace tasks · public fetch by approval":"Standalone chat · optional approved web fetch");
+  $("profile").title=chat.profile==="code"?"Coding mode adds read-only Git and repository intelligence tools.":"General mode can run without a workspace; local file tools require selecting a folder.";
   $("intelligence").disabled=busy()||choosing||!api||$("quick").checked;
-  $("profile").disabled=busy()||choosing||chat.messages.length>0||!api;
-  $("send").disabled=busy()||discovering||choosing||checkingTrust||confirmTrust!==null||!workspace||!eventsReady;
+  $("profile").disabled=busy()||choosing||!api;
+  $("send").disabled=busy()||discovering||choosing||checkingTrust||confirmTrust!==null||(!workspace&&chat.profile==="code")||!eventsReady;
+  $("prompt").placeholder=workspace?"Ask Forge about your workspace…":chat.profile==="code"?"Choose a workspace to use Coding mode…":"Ask Forge anything…";
+  if(!workspace)text("model-status","Using the configured default model. Open a workspace to discover installed models.");
   $("stop").hidden=!busy();
   $("prompt").disabled=busy()||!api;
   renderTrust();
-  text("run-status",api?(chat.turn.status||(workspace?($("quick").checked?"Chat only: no file tools for this turn.":""):"Choose a folder to begin.")):"Run this preview using npm run dev in desktop.");
+  text("run-status",api?(chat.turn.status||(workspace?($("quick").checked?"Chat only: no file tools for this turn.":""):chat.profile==="code"?"Choose a workspace to use Coding mode.":$("quick").checked?"Chat only: no tools for this turn.":chat.permission==="edit"?"Standalone General · public fetch requires approval; local files are unavailable.":"Standalone General · local file tools are unavailable.")):"Run this preview using npm run dev in desktop.");
 }
 function renderApproval(){
   const pending=active().turn.approval;
   $("approval").hidden=!pending;
   if(!pending){text("approval-preview","");return;}
+  text("approval-title",pending.tool==="web_fetch"?"Approve public web fetch":"Approve file change");
   text("approval-tool",pending.tool);text("approval-preview",pending.preview);
   $("approve-change").disabled=$("reject-change").disabled=pending.submitting;
 }
@@ -224,7 +238,7 @@ $("refresh-models").addEventListener("click",refreshModels);
 $("quick").addEventListener("change",renderControls);
 $("permission").addEventListener("change",()=>{
   const chat=active(),next=$("permission").value;
-  if(next==="auto"&&(!trustInfo?.trusted||!window.confirm("Allow automatic file edits in this trusted workspace? Explicit ask rules still require approval. Shell and Git write tools are not enabled."))) {renderControls();return;}
+  if(next==="auto"&&(!trustInfo?.trusted||!window.confirm("Allow automatic file edits in this trusted workspace? Public web fetches are never auto-approved. Explicit ask rules still require approval. Shell and Git write tools are not enabled."))) {renderControls();return;}
   chat.permission=next;renderControls();
 });
 $("trust-action").addEventListener("click",()=>{if(trustInfo&&!busy()&&!checkingTrust){confirmTrust=!trustInfo.trusted;renderControls()}});
@@ -234,7 +248,7 @@ $("trust-refresh").addEventListener("click",()=>updateTrust());
 $("approve-change").addEventListener("click",()=>decideApproval(true));
 $("reject-change").addEventListener("click",()=>decideApproval(false));
 $("new-chat").addEventListener("click",()=>{if(busy())return;createChat();$("prompt").value="";render();$("prompt").focus()});
-$("profile").addEventListener("change",()=>{if(!active().messages.length)active().profile=$("profile").value});
+$("profile").addEventListener("change",()=>{if(!busy()){active().profile=$("profile").value;renderMessages();renderControls()}});
 $("choose-folder").addEventListener("click",async()=>{
   if(!api||busy()||discovering||choosing||checkingTrust)return;
   confirmTrust=null;choosing=true;renderControls();
@@ -255,10 +269,12 @@ $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.met
 $("composer").addEventListener("submit",async e=>{
   e.preventDefault();
   const prompt=$("prompt").value.trim();
-  if(!prompt||!eventsReady||!workspace||busy()||discovering||choosing||checkingTrust||confirmTrust!==null)return;
-  const chat=active();chat.turn=newTurn();chat.turn.status="Starting Forge…";chat.turn.startedAt=performance.now();
+  const chat=active();
+  if(!prompt||!eventsReady||(!workspace&&chat.profile==="code")||busy()||discovering||choosing||checkingTrust||confirmTrust!==null)return;
+  chat.turn=newTurn();chat.turn.status="Starting Forge…";chat.turn.startedAt=performance.now();
   if(!chat.messages.length)chat.title=prompt.replace(/\s+/g," ").slice(0,60);
-  chat.messages.push({role:"user",text:prompt},{role:"assistant",turn:chat.turn});
+  const turnProfile=chat.profile;
+  chat.messages.push({role:"user",text:prompt,profile:turnProfile},{role:"assistant",turn:chat.turn,profile:turnProfile});
   runningId=chat.id;$("prompt").value="";render();
   try{
     await api.core.invoke("run_turn",{request:{chatId:chat.id,prompt,profile:chat.profile,model:$("model").value.trim(),intelligent:$("intelligence").checked,quick:$("quick").checked,permission:chat.permission}});

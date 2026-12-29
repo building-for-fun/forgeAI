@@ -26,12 +26,12 @@
       </div>
     </section>
     <section class="side-section history"><span class="eyebrow">CONVERSATIONS</span><div id="chat-list"></div></section>
-    <div class="side-bottom"><span class="status-dot"></span> Local workspace <span class="muted">·</span> <span id="permission-status">Read-only</span></div>
+    <div class="side-bottom"><span class="status-dot"></span> <span id="workspace-mode-status">Standalone chat</span> <span class="muted">·</span> <span id="permission-status">Read-only</span></div>
   </aside>
   <main class="chat-panel">
     <header class="toolbar">
       <div class="toolbar-title"><strong id="chat-title">New conversation</strong><small id="chat-subtitle">No workspace selected</small></div>
-      <div class="toolbar-actions"><label class="sr-only" for="profile">Profile</label><select id="profile"><option value="general">General</option><option value="code">Coding</option></select>
+      <div class="toolbar-actions"><div class="mode-control"><label class="mode-select" for="profile"><span>Mode</span><select id="profile" aria-label="Agent mode" title="Switch modes for subsequent turns"><option value="general">General</option><option value="code">Coding</option></select></label><small id="mode-description">Workspace · public URLs by approval</small></div>
       <button id="toggle-inspector" class="icon-button" title="Toggle context inspector" aria-label="Toggle context inspector" aria-pressed="true">◫</button></div>
     </header>
     <div id="conversation" class="conversation" aria-live="polite" aria-busy="false"></div>
@@ -47,12 +47,12 @@
         <textarea id="prompt" placeholder="Ask Forge about your workspace…" rows="3" maxlength="32000"></textarea>
         <div class="compose-controls"><div class="compose-options">
           <label class="model-label" for="model"><span>Model</span><select id="model"><option value="">Configured default</option></select></label><button id="refresh-models" class="refresh-models" type="button" title="Refresh installed models" aria-label="Refresh installed models">↻</button>
-          <label class="model-label permission-label" for="permission"><span>Permissions</span><select id="permission" title="Read-only: no writes; Edit: review changes; Auto: automatic edits in trusted workspaces"><option value="read-only">Read-only</option><option value="edit">Edit · ask</option><option value="auto">Auto · file edits</option></select></label>
+          <label class="model-label permission-label" for="permission"><span>Permissions</span><select id="permission" title="Without a workspace: Read-only enables chat, Edit · ask enables separately approved public web fetches, and Auto has no tools. With a trusted workspace: file tools follow the selected permission."><option value="read-only">Read-only</option><option value="edit">Edit · ask</option><option value="auto">Auto · file edits</option></select></label>
           <label class="toggle" title="Skip file tools and use one model iteration"><input type="checkbox" id="quick"><span>Chat only</span></label>
           <label class="toggle"><input type="checkbox" id="intelligence"><span>Context intelligence</span></label>
         </div><button id="stop" type="button" class="stop" hidden>Stop</button><button id="send" class="send" type="submit" title="Send (Ctrl or Cmd + Enter)">Send <span>↑</span></button></div>
       </form>
-      <p class="composer-foot" id="model-status" role="status">Choose a workspace to discover installed models.</p>
+      <p class="composer-foot" id="model-status" role="status">Using the configured default model. Open a workspace to discover installed models.</p>
     </div>
   </main>
   <aside id="inspector" class="inspector">

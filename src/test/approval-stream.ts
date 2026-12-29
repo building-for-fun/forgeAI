@@ -20,6 +20,12 @@ const second=events.at(-1)!;
 assert.notEqual(first.requestId,second.requestId);
 send({type:"approval.decision",requestId:second.requestId,approved:true});
 assert.equal(await pending,true);
+const fetchPending=stream.approve({tool:"web_fetch",preview:"Fetch public page: https://example.com/docs"});
+const fetchRequest=events.at(-1)!;
+assert.equal(fetchRequest.type,"approval.request");
+assert.equal(fetchRequest.tool,"web_fetch");
+send({type:"approval.decision",requestId:fetchRequest.requestId,approved:true});
+assert.equal(await fetchPending,true);
 assert.equal(await stream.approve({tool:"run_command",preview:"not allowed"}),false);
 // A duplicate or stale approval must not authorize the next edit.
 pending=ask();

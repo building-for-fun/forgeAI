@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import type { ApprovalRequest } from "./manager";
+import { DESKTOP_REVIEW_WRITE_TOOL_SET } from "./desktop-policy";
 
-export const DESKTOP_FILE_TOOLS = ["read_file","list_files","glob_files","search_files","create_file","edit_file","multi_edit_file"] as const;
-const WRITE_TOOLS = new Set<string>(DESKTOP_FILE_TOOLS.slice(4));
+const WRITE_TOOLS = DESKTOP_REVIEW_WRITE_TOOL_SET;
 type Emit = (record: object) => void;
 
 /** Private, line-delimited stdin protocol for UI clients; never accepts a
- * model-generated decision. Missing, malformed, stale or timed-out input denies. */
+ * model-generated decision. Only file edits and explicitly approved public
+ * web fetches are eligible. Missing, malformed, stale or timed-out input denies. */
 export class ApprovalStream {
   private readonly lines;
   private readonly reader;
