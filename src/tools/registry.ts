@@ -8,6 +8,7 @@ import { subjectOf } from "../permissions/rules";
 import {
   PermissionManager,
   type ApprovalHandler,
+  type WritePolicy,
 } from "../permissions/manager";
 
 import {
@@ -79,6 +80,8 @@ export class ToolRegistry {
   clearGrants(): void {
     this.permissions.clearGrants();
   }
+
+  setWritePolicy(policy?: WritePolicy): void { this.permissions.setWritePolicy(policy); }
 
   setApprovalHandler(handler: ApprovalHandler): void {
     this.permissions.setApprovalHandler(handler);

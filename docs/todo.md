@@ -18,6 +18,10 @@ Legend: `[x]` done, `[ ]` open. Update this file as work lands.
 - [ ] Repo map: tree-sitter parsing, Python/Go import edges, personalize ranking to files mentioned in the prompt
 
 - [x] Experimental adaptive retrieval: decomposition, guarded fusion, evidence coverage trace and guarded recovery; frozen synthetic validation documented in `docs/retrieval-validation.md` (all opt-in).
+- [ ] Validate Desktop trust/untrust against shared CLI trust records on all supported platforms, including nested Git folders, stale scope and permission-mode switches in resumed chats.
+- [ ] Validate Desktop permission modes on macOS, Windows and Linux: review/deny/timeout/stop, explicit permission rules, Auto in trusted versus untrusted workspaces, and file changes in a disposable checkout. Add a changes/diff history, undo and explicitly permission-gated command execution later.
+- [ ] Validate desktop conversation quality on fresh and resumed chats: direct answer format, named and multi-source routing, unsupported claims, time to first chunk, per-call versus total token usage; compare same model and prompt with CLI and provider. Avoid treating sequential chats as independent latency benchmarks.
+- [ ] Support structural citation auditing for explicitly requested Markdown tables without replacing the requested table with bullets.
 - [ ] Evaluate end-to-end answer quality and citation support on representative real-project tasks, including unsupported claims, ambiguous questions, and permission denial; report retrieval vs generation failures, latency and resource use.
 - [ ] Improve evidence sufficiency beyond concept/anchor overlap and cosine similarity; validate against another frozen corpus before considering default promotion. Keep the inspected gallery corpus as a regression suite. Do not tune its score and report it as unseen validation.
 
@@ -101,3 +105,19 @@ entries up to date as part of normal development.
 - [x] MCP client, hooks, user slash commands, multi-provider + model picker
 - [x] `glob_files`, `multi_edit_file`, background shells, diagnostics tool
 - [x] Git write ops (`git_commit`, `git_branch`, `git_push`) and `gh` integration
+
+## Desktop milestone (v0.8.0)
+
+- [x] Add a separate Tauri source preview with native workspace picker, read-tool chat, streaming events, model/profile controls and context inspector.
+- [x] Add separate path-filtered desktop CI (macOS, Windows, Linux) with frontend checks and native bridge compilation/tests; does not run during CLI package releases.
+- [x] Add development-only prerequisite doctor and guard chat submission until event subscription is ready.
+- [x] Maintainer confirmed initial native macOS window launch; previous desktop CI passed.
+- [x] Add offline safe Markdown subset, basic code coloring and copy controls for chat responses.
+- [x] Add desktop installed-model dropdown and refresh, tool-free chat option and live model timing.
+- [ ] Benchmark real local chat and workspace question latency by model, context size and mode; validate picker and live timing on native platforms.
+- [ ] Validate native dev launch, cancellation and sessions on all three platforms; commit resolved lockfiles.
+- [ ] Add persisted history UI after validating live read-only chat and session resume.
+- [ ] Add interactive write approvals and extensible action surfaces.
+- [ ] Package versioned standalone Forge runtime and native installers; sign, checksum and publish platform release assets.
+- [ ] Add guided Ollama setup and hardware-aware model selection in the GUI; do not require users to install language toolchains.
+- [ ] Add a Homebrew cask through a Building For Fun tap when real signed macOS DMGs exist. See docs/desktop-distribution.md.

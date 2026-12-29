@@ -12,7 +12,10 @@ export type TurnIntent =
  * Named-source requests remain explicit. Project questions can discover local docs.
  */
 export function routeIntent(prompt: string, expanded = false): TurnIntent {
-  const input = prompt.trim().replace(/^please\s+/i, "");
+  let input = prompt.trim().replace(/^please\s+/i, "");
+  // Strip only recognized read-only formatting instructions for classification.
+  // The original user message remains in the synthesis request.
+  if (expanded) input = input.replace(/\s+(?:Provide (?:three|3) bullet points with source references|Present your findings in a concise table with source references|Find the relevant project documentation and answer in under \d{1,3} words|Find supporting evidence in this repository\. If no evidence exists, say so explicitly)[.!]?$/i, "");
   if (isDirectorySummaryRequest(input)) return { kind: "directory-summary" };
   const path = "([A-Za-z0-9_][A-Za-z0-9_./-]*\\.(?:md|markdown|txt|org|rst))";
   const file = "(?:`" + path + "`|" + path + ")";
@@ -27,6 +30,19 @@ export function routeIntent(prompt: string, expanded = false): TurnIntent {
     // Natural named-source question forms; no implicit path guessing.
     new RegExp("^using " + file + ", (?:answer: )?((?:what|how|when|where|why|which|does|is|are|can)\\b[^?\\n]+)\\?$", "i"),
   );
+  if (expanded) {
+    const namedRead = new RegExp("^read " + file + " and explain ((?:how|what|why|when|where|which|whether)\\b[^.!?;\\n]{1,200})[.!?]?$", "i").exec(input);
+    const comparison = new RegExp("^compare " + file + " (?:with|and|to) " + file +
+      "\\. Explain ((?:how|what|why|when|where|which|whether)\\b[^.!?;\\n]{1,200})[.!?]?$", "i").exec(input);
+    if (namedRead || comparison) {
+      const match = (namedRead ?? comparison)!;
+      const query = match[match.length - 1];
+      const sources = [...new Set(match.slice(1,-1).filter((p): p is string => !!p))];
+      if (sources.every(safe) && !/\b(?:and|then)\s+(?:then\s+)?(?:edit|write|delete|remove|modify|create|run|execute|install|publish|commit|push)\b/i.test(query)) {
+        return {kind:"source-analysis",sources,focus:"question",query};
+      }
+    }
+  }
   if (expanded) {
     const match = new RegExp("^((?:what|which|how many)\\b[^?\\n]{1,160}?) does " + file + " (?:document|describe|list|specify|support|mention)\\?$", "i").exec(input);
     if (match) {

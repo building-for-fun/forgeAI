@@ -44,6 +44,8 @@ export type AuthResult = {
   edited?: string;
 };
 
+export type WritePolicy = "review" | "auto";
+
 export type ApprovalHandler = (
   request: ApprovalRequest
 ) => Promise<ApprovalDecision>;
@@ -66,6 +68,10 @@ export class PermissionManager {
 ) {}
 
   private yolo = false;
+  private writePolicy?: WritePolicy;
+
+  /** A caller can require review or enable trusted automatic file edits. */
+  setWritePolicy(policy?: WritePolicy): void { this.writePolicy = policy; }
   // Grants made while the project is untrusted last for the session.
   private readonly sessionGrants = new Set<string>();
 
@@ -161,10 +167,17 @@ export class PermissionManager {
       return { allowed: false, via: "policy-deny" };
     }
 
+    if (this.writePolicy && !["create_file", "edit_file", "multi_edit_file"].includes(tool.name)) {
+      return { allowed: false, via: "policy-deny" };
+    }
     const mustAsk = match?.decision === "ask";
     const ruleAllowed = match?.decision === "allow";
 
-    if (!mustAsk) {
+    if (!mustAsk && this.writePolicy === "auto" && this.isTrusted()) {
+      return { allowed: true, via: "auto" };
+    }
+    // Explicit review (and auto in an untrusted workspace) cannot inherit grants.
+    if (!mustAsk && this.writePolicy === undefined) {
       if (ruleAllowed) {
         return { allowed: true, via: "rule-allow", rule: match?.rule };
       }
@@ -192,6 +205,9 @@ export class PermissionManager {
       editable: tool.editable?.text(args),
     });
 
+    if (this.writePolicy && decision !== true && decision !== false) {
+      return { allowed: false, via: "user-deny", rule: mustAsk ? match?.rule : undefined };
+    }
     if (typeof decision === "object") {
       return { allowed: false, via: "user-edit", edited: decision.edit };
     }

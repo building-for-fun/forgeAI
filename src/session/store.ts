@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { forgeHome } from "../permissions/trust";
 import type { Message } from "./context";
 import type { AgentProfile } from "../profiles";
+import type { PermissionContextMode } from "./permission-context";
 
 export type SavedSession = {
   id: string;
@@ -18,6 +19,7 @@ export type SavedSession = {
   title: string;
   updatedAt: string;
   profile?: AgentProfile;
+  permissionContextMode?: PermissionContextMode;
   mode: "plan" | "build";
   plan: string | null;
   turns: Message[][];

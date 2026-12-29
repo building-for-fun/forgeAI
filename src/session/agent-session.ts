@@ -18,6 +18,7 @@ import {
 } from "./context";
 
 import type { AgentSessionOptions } from "./events";
+import { offeredFileWrites, permissionTurn, projectPermissionHistory, shouldRetryPermissionRefusal, shouldRetryChatConfirmation, type PermissionContextTrace } from "./permission-context";
 
 import {
   applyBudget,
@@ -466,6 +467,12 @@ export class AgentSession {
     // Calibration may change global defaults, never the caller's explicit cap.
     const maxIterations = this.options.maxTurns ?? limits.maxIterations;
     let emptyRetries = 0;
+    let permissionRetry = false;
+    let reviewRetryIteration = -1;
+    let reviewReadSucceeded = false;
+    let reviewBlocked = false;
+    const permissionMode = this.options.permissionContextMode;
+    const previousPermission = this.options.previousPermissionContextMode ?? "unknown";
     let editedSinceVerify = false;
     let verifyRounds = 0;
     const seenCalls = new Set<string>();
@@ -545,6 +552,7 @@ export class AgentSession {
       build: mode === "build",
       hasAttachments: images.length > 0 || attachments?.onlyTools !== undefined,
       hasApprovedPlan: this.plan !== null,
+      noToolsAllowed: this.allowedTools?.size === 0,
     });
     // Route only unambiguous read-only general requests. The normal
     // agent remains responsible for ambiguous, compound and write tasks.
@@ -556,7 +564,10 @@ export class AgentSession {
       this.getProfile() === "general" && mode === "build" && route === "agent" &&
       images.length === 0 && !this.plan ? new ReadRecovery() : undefined;
     if (directPlan) tools = [];
-    const auditCitations = process.env.FORGE_CITATION_VERIFY === "1" &&
+    // The current structural verifier requires one bullet per factual line.
+    // Do not override an explicitly requested table with that format.
+    const requestedTable = /\bPresent your findings in a concise table with source references[.!]?\s*$/i.test(prompt);
+    const auditCitations = !requestedTable && process.env.FORGE_CITATION_VERIFY === "1" &&
       (intent.kind === "project-question" || (intent.kind === "source-analysis" && intent.focus === "question"));
     let checklistExpectation: ChecklistExpectation | undefined;
     let discovery: DiscoveryTrace | undefined;
@@ -714,7 +725,7 @@ export class AgentSession {
           recoveryFinal
             ? "The last two read-tool batches made no progress. Stop investigating and answer from evidence already gathered. Explicitly report what remains unresolved; do not claim unverified work succeeded."
             : directPlan
-            ? "Answer the original request directly, following its requested output format. No tools are available. If the task requires unavailable external or local evidence, acknowledge that limitation; do not pretend to have inspected it."
+            ? "Answer the original request directly, following its requested output format. Produce the requested answer, table, or code itself, not a summary of what you would provide. Do not add a completion report or verification unless requested. No tools are available. If the task requires unavailable external or local evidence, acknowledge that limitation; do not pretend to have inspected it."
             : bounded
             ? "Answer the original read-only request from the selected evidence. Be explicit about any missing evidence."
             : mode === "plan"
@@ -725,13 +736,24 @@ export class AgentSession {
               "next steps: file, location and the change to make.",
       });
 
-      const build = () => selectContext({
-        systemPrompt,
-        completedTurns: this.turns,
-        activeTurn: forceFinal ? [...turn, finalPrompt()] : turn,
-        tools: iterationTools,
-        maxChars: limits.maxRequestChars,
-      });
+      const permissionHistory = () => projectPermissionHistory(this.turns, prompt,
+        permissionMode ? offeredFileWrites(tools) : []);
+      const permissionTrace = (): { permissionContext?: PermissionContextTrace } => permissionMode ? {
+        permissionContext: { current: permissionMode, previous: previousPermission,
+          suppressedRefusals: permissionHistory().suppressedRefusals, correctiveRetry: permissionRetry }
+      } : {};
+      const build = () => {
+        const active: Message[] = forceFinal ? [...turn, finalPrompt()] : reviewRetryIteration === iteration
+          ? [...turn, { role: "user", content: "[Forge runtime: Submit the requested file change through the offered edit tool to open the native approval preview. No change is applied unless the user approves. Do not request a separate chat confirmation.]" }]
+          : turn;
+        return selectContext({
+          systemPrompt,
+          completedTurns: permissionHistory().history,
+          activeTurn: permissionMode ? permissionTurn(active, permissionMode, previousPermission, iterationTools, permissionRetry && turn.length === 1) : active,
+          tools: iterationTools,
+          maxChars: limits.maxRequestChars,
+        });
+      };
 
       let context: ReturnType<typeof build>;
 
@@ -754,7 +776,7 @@ export class AgentSession {
       this.lastContext = context.stats;
       this.emit({
         type: "context.selected",
-        trace: { ...traceContext(iteration + 1, false, context.stats, context.activeMessages, iterationTools, turn, route, discovery), ...(directPlan ? { taskPlan: directPlan } : {}), ...(recovery ? { toolRecovery: recovery.snapshot(recoveryFinal) } : {}) },
+        trace: { ...traceContext(iteration + 1, false, context.stats, context.activeMessages, iterationTools, turn, route, discovery), ...permissionTrace(), ...(directPlan ? { taskPlan: directPlan } : {}), ...(recovery ? { toolRecovery: recovery.snapshot(recoveryFinal) } : {}) },
       });
 
       this.emit({
@@ -821,7 +843,7 @@ export class AgentSession {
             this.lastContext = context.stats;
             this.emit({
               type: "context.selected",
-              trace: { ...traceContext(iteration + 1, true, context.stats, context.activeMessages, iterationTools, turn, route, discovery), ...(directPlan ? { taskPlan: directPlan } : {}), ...(recovery ? { toolRecovery: recovery.snapshot(recoveryFinal) } : {}) },
+              trace: { ...traceContext(iteration + 1, true, context.stats, context.activeMessages, iterationTools, turn, route, discovery), ...permissionTrace(), ...(directPlan ? { taskPlan: directPlan } : {}), ...(recovery ? { toolRecovery: recovery.snapshot(recoveryFinal) } : {}) },
             });
             stream = await request(images.length > 0);
           } else {
@@ -971,12 +993,35 @@ export class AgentSession {
         continue;
       }
 
+      if (permissionMode && !permissionRetry && iteration === 0 && maxIterations > 2 &&
+          !forceFinal && !assistant.tool_calls.length &&
+          shouldRetryPermissionRefusal(prompt, assistant.content, offeredFileWrites(iterationTools))) {
+        permissionRetry = true;
+        this.emit({ type: "message.reset" });
+        this.emit({ type: "notice", text: "The model reported stale read-only permissions. Retrying once with current file tools." });
+        continue;
+      }
+
+      // In review mode a successful read followed by a generic chat
+      // confirmation is not the native review flow. Retry once, only if
+      // no write was attempted and no tool failed or was rejected.
+      if (permissionMode === "edit" && !permissionRetry && reviewReadSucceeded && !reviewBlocked &&
+          !forceFinal && iteration < maxIterations - 3 && !assistant.tool_calls.length &&
+          shouldRetryChatConfirmation(prompt, assistant.content, offeredFileWrites(iterationTools))) {
+        permissionRetry = true;
+        reviewRetryIteration = iteration + 1;
+        this.emit({ type: "message.reset" });
+        this.emit({ type: "notice", text: "Preparing the native file approval preview instead of asking for chat confirmation." });
+        continue;
+      }
+
       if (!assistant.tool_calls?.length) {
         // Check edited code before accepting the final answer.
         if (
           mode === "build" &&
           this.getProfile() === "code" &&
           editedSinceVerify &&
+          this.options.verifyAfterEdits !== false &&
           verifyEnabled() &&
           verifyRounds < MAX_VERIFY_ROUNDS &&
           iteration < maxIterations - 2
@@ -1146,6 +1191,9 @@ export class AgentSession {
         });
 
         if (recovery) recoveryBatch.push({name,status:result.status,message:result.message,loopBlocked:!!loopMessage});
+
+        if (name === "read_file" && result.status === "success") reviewReadSucceeded = true;
+        if (!toolRegistry.isReadOnly(name) || result.status !== "success") reviewBlocked = true;
 
         if (EDIT_TOOLS.has(name) && result.status === "success") {
           editedSinceVerify = true;

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Forge</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><div class="mark">F</div><div><strong>Forge</strong><small>Desktop preview</small></div></div>
+    <button id="new-chat" class="new-chat"><span>＋</span> New conversation</button>
+    <section class="side-section"><span class="eyebrow">WORKSPACE</span>
+      <button id="choose-folder" class="folder"><span class="folder-icon">▱</span><span><strong id="folder-name">Open a folder</strong><small id="folder-path">Choose files to work with</small></span><span class="chevron">›</span></button>
+      <div class="workspace-trust" id="workspace-trust" hidden>
+        <div class="trust-line"><span id="trust-indicator" class="trust-indicator"></span><strong id="trust-status">Checking trust…</strong></div>
+        <small id="trust-root"></small>
+        <button id="trust-action" type="button" hidden>Trust workspace</button>
+        <button id="trust-refresh" type="button" hidden>Retry trust check</button>
+        <div id="trust-confirm" class="trust-confirm" hidden>
+          <p id="trust-explanation"></p>
+          <button id="trust-cancel" type="button">Cancel</button><button id="trust-apply" type="button">Confirm</button>
+        </div>
+      </div>
+    </section>
+    <section class="side-section history"><span class="eyebrow">CONVERSATIONS</span><div id="chat-list"></div></section>
+    <div class="side-bottom"><span class="status-dot"></span> Local workspace <span class="muted">·</span> <span id="permission-status">Read-only</span></div>
+  </aside>
+  <main class="chat-panel">
+    <header class="toolbar">
+      <div class="toolbar-title"><strong id="chat-title">New conversation</strong><small id="chat-subtitle">No workspace selected</small></div>
+      <div class="toolbar-actions"><label class="sr-only" for="profile">Profile</label><select id="profile"><option value="general">General</option><option value="code">Coding</option></select>
+      <button id="toggle-inspector" class="icon-button" title="Toggle context inspector" aria-label="Toggle context inspector" aria-pressed="true">◫</button></div>
+    </header>
+    <div id="conversation" class="conversation" aria-live="polite" aria-busy="false"></div>
+    <div class="compose-area">
+      <section class="approval" id="approval" hidden aria-labelledby="approval-title">
+        <div class="approval-header"><strong id="approval-title">Approve file change</strong><span id="approval-tool"></span></div>
+        <pre id="approval-preview" tabindex="0"></pre>
+        <div class="approval-actions"><small>Review the proposed change before applying it.</small><button type="button" id="reject-change">Reject</button><button type="button" id="approve-change" class="send">Approve</button></div>
+      </section>
+      <div id="run-status" class="run-status" role="status"></div>
+      <form id="composer" class="composer">
+        <label for="prompt" class="sr-only">Message Forge</label>
+        <textarea id="prompt" placeholder="Ask Forge about your workspace…" rows="3" maxlength="32000"></textarea>
+        <div class="compose-controls"><div class="compose-options">
+          <label class="model-label" for="model"><span>Model</span><select id="model"><option value="">Configured default</option></select></label><button id="refresh-models" class="refresh-models" type="button" title="Refresh installed models" aria-label="Refresh installed models">↻</button>
+          <label class="model-label permission-label" for="permission"><span>Permissions</span><select id="permission" title="Read-only: no writes; Edit: review changes; Auto: automatic edits in trusted workspaces"><option value="read-only">Read-only</option><option value="edit">Edit · ask</option><option value="auto">Auto · file edits</option></select></label>
+          <label class="toggle" title="Skip file tools and use one model iteration"><input type="checkbox" id="quick"><span>Chat only</span></label>
+          <label class="toggle"><input type="checkbox" id="intelligence"><span>Context intelligence</span></label>
+        </div><button id="stop" type="button" class="stop" hidden>Stop</button><button id="send" class="send" type="submit" title="Send (Ctrl or Cmd + Enter)">Send <span>↑</span></button></div>
+      </form>
+      <p class="composer-foot" id="model-status" role="status">Choose a workspace to discover installed models.</p>
+    </div>
+  </main>
+  <aside id="inspector" class="inspector">
+    <header><div><h2>Context inspector</h2><small>Current turn</small></div><span class="live-dot" id="inspector-dot"></span></header>
+    <div class="inspector-body">
+      <section class="info-section"><h3>Runtime</h3><div class="metric-row"><span>Route</span><strong id="route">—</strong></div><div class="metric-row"><span>Permission</span><strong id="runtime-permission">—</strong></div><div class="metric-row"><span>Model calls</span><strong id="calls">—</strong></div><div class="metric-row"><span>Elapsed</span><strong id="elapsed">—</strong></div><div class="metric-row"><span>Current model call</span><strong id="model-time">—</strong></div><div class="metric-row"><span>First chunk</span><strong id="first-chunk">—</strong></div><div class="metric-row"><span>Model</span><strong id="active-model">—</strong></div></section>
+      <section class="info-section"><h3>Context budget</h3><div class="meter"><div id="context-bar"></div></div><div class="meter-label"><span id="context-used">—</span><span id="context-limit">—</span></div><div class="metric-row"><span>Prompt tokens</span><strong id="prompt-tokens">—</strong></div><div class="metric-row"><span>Completion tokens</span><strong id="completion-tokens">—</strong></div></section>
+      <section class="info-section"><h3>Selected evidence <span id="source-count" class="count">0</span></h3><div id="sources" class="detail-list"><p class="empty-detail">Source excerpts appear here when Forge selects evidence.</p></div></section>
+      <section class="info-section"><h3>Tool activity <span id="tool-count" class="count">0</span></h3><details class="offered-tools"><summary id="offered-count">Offered tools: —</summary><p id="offered-list" class="empty-detail"></p></details><div id="tools" class="detail-list"><p class="empty-detail">No tools called yet.</p></div></section>
+      <section class="info-section"><h3>Verification</h3><div id="verification" class="empty-detail">No citation or checklist report yet.</div></section>
+    </div>
+  </aside>
+</div>
+</body>
+</html>

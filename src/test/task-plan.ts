@@ -26,4 +26,8 @@ for (const prompt of [
 for (const overrides of [{enabled:false},{general:false},{build:false},{hasAttachments:true},{hasApprovedPlan:true}]) {
   assert.equal(planDirectTask("Compute 1 + 2", {...options,...overrides}), undefined);
 }
+assert.deepEqual(planDirectTask("Compare languages in a table.", {...options, enabled:false, noToolsAllowed:true}), {kind:"direct-answer",reason:"empty-tool-allowlist"});
+assert.deepEqual(planDirectTask("What does docs/safety.md say about permissions?", {...options, enabled:false, general:false, noToolsAllowed:true}), {kind:"direct-answer",reason:"empty-tool-allowlist"});
+assert.equal(planDirectTask("Compare languages.", {...options, noToolsAllowed:true, hasAttachments:true}), undefined);
+assert.equal(planDirectTask("Compare languages.", {...options, noToolsAllowed:true, hasApprovedPlan:true}), undefined);
 console.log("task-plan: ok");

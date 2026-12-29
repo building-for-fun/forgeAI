@@ -45,6 +45,21 @@ assert.match(evidence.message, /L5 \[P2\]: second/);
 assert.doesNotMatch(evidence.message, /completed/);
 console.log("intent: ok");
 
+assert.deepEqual(routeIntent("Read docs/safety.md and explain how Forge enforces command permissions. Provide three bullet points with source references.",true), {
+  kind:"source-analysis",sources:["docs/safety.md"],focus:"question",query:"how Forge enforces command permissions",
+});
+assert.deepEqual(routeIntent("Compare docs/safety.md and docs/headless.md. Explain how permissions differ between interactive and headless execution. Present your findings in a concise table with source references.",true), {
+  kind:"source-analysis",sources:["docs/safety.md","docs/headless.md"],focus:"question",query:"how permissions differ between interactive and headless execution",
+});
+assert.equal(routeIntent("How does Forge manage conversation history and session persistence? Find the relevant project documentation and answer in under 100 words.",true).kind,"project-question");
+assert.equal(routeIntent("Does Forge support distributed GPU inference using Kubernetes? Find supporting evidence in this repository. If no evidence exists, say so explicitly.",true).kind,"project-question");
+for(const prompt of [
+  "Read docs/safety.md and explain how permissions work and edit the file.",
+  "Read ../safety.md and explain how permissions work. Provide three bullet points with source references.",
+  "Compare docs/a.md and docs/b.md. Explain how to deploy and then run the installer.",
+  "How does Forge work? Find supporting evidence in this repository. Then edit docs/safety.md.",
+]) assert.equal(routeIntent(prompt,true).kind,"agent",prompt);
+
 assert.deepEqual(routeIntent("Using docs/safety.md, what happens to a command if no working sandbox exists with FORGE_SANDBOX_REQUIRED=1, versus when it is unset?",true), {
   kind:"source-analysis",sources:["docs/safety.md"],focus:"question",query:"what happens to a command if no working sandbox exists with FORGE_SANDBOX_REQUIRED=1, versus when it is unset",
 });

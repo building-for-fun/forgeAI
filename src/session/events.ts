@@ -2,6 +2,7 @@ import type { TodoItem } from "../tools/todo/store";
 import type { ToolStatus } from "../tools/types";
 import type { AgentProfile } from "../profiles";
 import type { ContextTrace } from "./evidence";
+import type { PermissionContextMode } from "./permission-context";
 import type { CitationVerification } from "./citation-verification";
 import type { ChecklistVerification } from "./response-verification";
 
@@ -17,6 +18,7 @@ export type AgentEvent =
   | { type: "model.finished"; model: string; iteration: number; metrics: ModelMetrics }
   | { type: "message.delta"; text: string }
   | { type: "message.end" }
+  | { type: "message.reset" }
   | { type: "notice"; text: string }
   | { type: "context.selected"; trace: ContextTrace }
   | { type: "response.verified"; verification: ChecklistVerification }
@@ -46,6 +48,10 @@ export type AgentSessionOptions = {
   onEvent?: AgentEventHandler;
   profile?: AgentProfile;
   maxTurns?: number;
+  // File-only UI sessions must not run the automatic command-based verify loop.
+  verifyAfterEdits?: boolean;
+  permissionContextMode?: PermissionContextMode;
+  previousPermissionContextMode?: PermissionContextMode;
 
   // When omitted, use all registered tools.
   // TUI will explicitly specify read-only tools.

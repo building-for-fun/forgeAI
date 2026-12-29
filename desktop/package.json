@@ -1,0 +1,20 @@
+{
+  "name": "forge-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "test": "node --test test/*.test.mjs",
+    "check": "npm test && node --check renderer/app.mjs",
+    "tauri": "tauri",
+    "predev": "npm run doctor",
+    "doctor": "node scripts/preflight.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
