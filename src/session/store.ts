@@ -76,3 +76,12 @@ export function listSessions(root: string, profile?: AgentProfile): SavedSession
     b.updatedAt.localeCompare(a.updatedAt)
   );
 }
+
+/**
+ * Resolve an explicitly selected conversation without filtering by profile.
+ * The caller may resume it with a different agent mode; the session history
+ * stays intact while the next turn uses the newly selected profile.
+ */
+export function findSessionById(root: string, id: string): SavedSession | undefined {
+  return listSessions(root).find((session) => session.id === id);
+}

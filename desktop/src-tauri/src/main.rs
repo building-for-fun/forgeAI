@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 #[derive(Clone)]
-struct ChatSession { workspace: PathBuf, profile: String, session: Option<String> }
+struct ChatSession { workspace: PathBuf, session: Option<String> }
 
 struct Active {
     chat_id: String,
@@ -173,8 +173,8 @@ fn run_turn(window: WebviewWindow, state: State<'_, Runtime>, request: Request) 
     let workspace = data.workspace.clone().ok_or("Choose a workspace first.")?;
     let saved = data.chats.get(&request.chat_id).cloned();
     if let Some(ref saved) = saved {
-        if saved.workspace != workspace || saved.profile != request.profile {
-            return Err("Start a new chat for a different workspace or profile.".into());
+        if saved.workspace != workspace {
+            return Err("A conversation cannot be moved to a different workspace.".into());
         }
     } else if data.chats.len() >= 100 {
         return Err("Restart Forge Desktop to start more chats.".into());
@@ -209,7 +209,7 @@ fn run_turn(window: WebviewWindow, state: State<'_, Runtime>, request: Request) 
     let cancelled = Arc::new(AtomicBool::new(false));
     data.active = Some(Active {chat_id:request.chat_id.clone(),stdin:stdin.clone(),approval_stream,pending_approval:None,child:child.clone(),cancelled:cancelled.clone()});
     data.chats.insert(request.chat_id.clone(),ChatSession {
-        workspace,profile:request.profile,session:saved.and_then(|s|s.session),
+        workspace,session:saved.and_then(|s|s.session),
     });
     drop(data);
 

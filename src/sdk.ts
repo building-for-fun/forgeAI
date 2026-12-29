@@ -12,7 +12,7 @@ import type { TokenUsage } from "./session/agent-session";
 import type { AgentEvent } from "./session/events";
 import type { CitationVerification } from "./session/citation-verification";
 import type { ChecklistVerification } from "./session/response-verification";
-import { listSessions, newSessionId, saveSession } from "./session/store";
+import { findSessionById, listSessions, newSessionId, saveSession } from "./session/store";
 import { toolRegistry } from "./tools";
 import { resolveProfile, type AgentProfile } from "./profiles";
 
@@ -88,7 +88,9 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
     const saved = options.resume
       ? options.resume === true
         ? listSessions(root, profile)[0]
-        : listSessions(root, profile).find((s) => s.id === options.resume)
+        // An explicit session ID represents one ongoing conversation. Allow
+        // its agent profile to change while retaining the saved turn history.
+        : findSessionById(root, options.resume)
       : undefined;
 
     if (options.resume && !saved) {

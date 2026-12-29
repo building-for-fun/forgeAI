@@ -47,7 +47,8 @@ function renderMessages(){
       let view=messageNodes.get(message);
       if(!view){
         const article=node("article","message "+message.role);
-        const header=node("div","message-header"),label=node("div","message-label",message.role==="user"?"You":"Forge");
+        const modeLabel=message.profile==="code"?"Coding":message.profile==="general"?"General":null;
+        const header=node("div","message-header"),label=node("div","message-label",message.role==="user"?"You":modeLabel?"Forge · "+modeLabel:"Forge");
         const actions=node("div","message-actions"),body=node("div","message-body");
         header.append(label,actions);article.append(header,body);
         view={article,body,actions,source:null,rich:null};messageNodes.set(message,view);
@@ -195,7 +196,7 @@ function renderControls(){
   $("permission").disabled=busy()||choosing||checkingTrust||!api||$("quick").checked;
   text("permission-status",$("quick").checked?"Chat only":chat.permission==="edit"?"Review edits":chat.permission==="auto"?"Auto file edits":"Read-only");
   $("intelligence").disabled=busy()||choosing||!api||$("quick").checked;
-  $("profile").disabled=busy()||choosing||chat.messages.length>0||!api;
+  $("profile").disabled=busy()||choosing||!api;
   $("send").disabled=busy()||discovering||choosing||checkingTrust||confirmTrust!==null||!workspace||!eventsReady;
   $("stop").hidden=!busy();
   $("prompt").disabled=busy()||!api;
@@ -234,7 +235,7 @@ $("trust-refresh").addEventListener("click",()=>updateTrust());
 $("approve-change").addEventListener("click",()=>decideApproval(true));
 $("reject-change").addEventListener("click",()=>decideApproval(false));
 $("new-chat").addEventListener("click",()=>{if(busy())return;createChat();$("prompt").value="";render();$("prompt").focus()});
-$("profile").addEventListener("change",()=>{if(!active().messages.length)active().profile=$("profile").value});
+$("profile").addEventListener("change",()=>{if(!busy())active().profile=$("profile").value});
 $("choose-folder").addEventListener("click",async()=>{
   if(!api||busy()||discovering||choosing||checkingTrust)return;
   confirmTrust=null;choosing=true;renderControls();
@@ -258,7 +259,8 @@ $("composer").addEventListener("submit",async e=>{
   if(!prompt||!eventsReady||!workspace||busy()||discovering||choosing||checkingTrust||confirmTrust!==null)return;
   const chat=active();chat.turn=newTurn();chat.turn.status="Starting Forge…";chat.turn.startedAt=performance.now();
   if(!chat.messages.length)chat.title=prompt.replace(/\s+/g," ").slice(0,60);
-  chat.messages.push({role:"user",text:prompt},{role:"assistant",turn:chat.turn});
+  const turnProfile=chat.profile;
+  chat.messages.push({role:"user",text:prompt,profile:turnProfile},{role:"assistant",turn:chat.turn,profile:turnProfile});
   runningId=chat.id;$("prompt").value="";render();
   try{
     await api.core.invoke("run_turn",{request:{chatId:chat.id,prompt,profile:chat.profile,model:$("model").value.trim(),intelligent:$("intelligence").checked,quick:$("quick").checked,permission:chat.permission}});

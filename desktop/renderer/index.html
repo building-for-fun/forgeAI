@@ -31,7 +31,7 @@
   <main class="chat-panel">
     <header class="toolbar">
       <div class="toolbar-title"><strong id="chat-title">New conversation</strong><small id="chat-subtitle">No workspace selected</small></div>
-      <div class="toolbar-actions"><label class="sr-only" for="profile">Profile</label><select id="profile"><option value="general">General</option><option value="code">Coding</option></select>
+      <div class="toolbar-actions"><label class="mode-select" for="profile"><span>Mode</span><select id="profile" aria-label="Agent mode" title="Switch modes for subsequent turns"><option value="general">General</option><option value="code">Coding</option></select></label>
       <button id="toggle-inspector" class="icon-button" title="Toggle context inspector" aria-label="Toggle context inspector" aria-pressed="true">◫</button></div>
     </header>
     <div id="conversation" class="conversation" aria-live="polite" aria-busy="false"></div>

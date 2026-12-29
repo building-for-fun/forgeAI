@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 process.env.FORGE_HOME = mkdtempSync(join(tmpdir(), "forge-home-"));
 
-const { listSessions, saveSession } = await import("../session/store");
+const { findSessionById, listSessions, saveSession } = await import("../session/store");
 const { AgentSession } = await import("../session/agent-session");
 
 const turns = Array.from({ length: 5 }, (_, i) => [
@@ -25,6 +25,9 @@ saveSession({ id: "g1", root: "/repo/a", title: "general", updatedAt: "2026-01-0
 assert.deepEqual(listSessions("/repo/a", "code").map((s) => s.id), ["a2", "a1"]);
 assert.deepEqual(listSessions("/repo/a", "general").map((s) => s.id), ["g1"]);
 assert.deepEqual(listSessions("/repo/b", "general"), []);
+assert.equal(findSessionById("/repo/a", "g1")?.profile, "general");
+assert.equal(findSessionById("/repo/a", "a1")?.profile, undefined);
+assert.equal(findSessionById("/repo/b", "g1"), undefined);
 
 const session = new AgentSession("sys");
 assert.equal(session.compact(), null);
