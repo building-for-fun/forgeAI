@@ -47,7 +47,7 @@
         <textarea id="prompt" placeholder="Ask Forge about your workspace…" rows="3" maxlength="32000"></textarea>
         <div class="compose-controls"><div class="compose-options">
           <label class="model-label" for="model"><span>Model</span><select id="model"><option value="">Configured default</option></select></label><button id="refresh-models" class="refresh-models" type="button" title="Refresh installed models" aria-label="Refresh installed models">↻</button>
-          <label class="model-label permission-label" for="permission"><span>Permissions</span><select id="permission" title="Read-only: no writes; Edit: review changes; Auto: automatic edits in trusted workspaces"><option value="read-only">Read-only</option><option value="edit">Edit · ask</option><option value="auto">Auto · file edits</option></select></label>
+          <label class="model-label permission-label" for="permission"><span>Permissions</span><select id="permission" title="Read-only: no writes or web fetch; Edit · ask: approve file writes and public web fetches; Auto: trusted file edits only"><option value="read-only">Read-only</option><option value="edit">Edit · ask</option><option value="auto">Auto · file edits</option></select></label>
           <label class="toggle" title="Skip file tools and use one model iteration"><input type="checkbox" id="quick"><span>Chat only</span></label>
           <label class="toggle"><input type="checkbox" id="intelligence"><span>Context intelligence</span></label>
         </div><button id="stop" type="button" class="stop" hidden>Stop</button><button id="send" class="send" type="submit" title="Send (Ctrl or Cmd + Enter)">Send <span>↑</span></button></div>

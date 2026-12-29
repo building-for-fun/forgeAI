@@ -238,7 +238,7 @@ $("trust-refresh").addEventListener("click",()=>updateTrust());
 $("approve-change").addEventListener("click",()=>decideApproval(true));
 $("reject-change").addEventListener("click",()=>decideApproval(false));
 $("new-chat").addEventListener("click",()=>{if(busy())return;createChat();$("prompt").value="";render();$("prompt").focus()});
-$("profile").addEventListener("change",()=>{if(!busy())active().profile=$("profile").value});
+$("profile").addEventListener("change",()=>{if(!busy()){active().profile=$("profile").value;renderControls()}});
 $("choose-folder").addEventListener("click",async()=>{
   if(!api||busy()||discovering||choosing||checkingTrust)return;
   confirmTrust=null;choosing=true;renderControls();
