@@ -235,7 +235,7 @@ fn run_turn(window: WebviewWindow, state: State<'_, Runtime>, request: Request) 
                 let id=record["requestId"].as_str().filter(|id|id.len()==36 && id.bytes().all(|b|b.is_ascii_hexdigit()||b==b'-'));
                 let tool=record["tool"].as_str().unwrap_or("");
                 let preview=record["preview"].as_str().filter(|p|!p.trim().is_empty() && p.len()<=128_000);
-                if run.pending_approval.is_some() || id.is_none() || preview.is_none() || !matches!(tool,"create_file"|"edit_file"|"multi_edit_file") {
+                if run.pending_approval.is_some() || id.is_none() || preview.is_none() || !matches!(tool,"create_file"|"edit_file"|"multi_edit_file"|"web_fetch") {
                     if let Ok(mut slot)=run.stdin.lock() { slot.take(); }
                     return;
                 }

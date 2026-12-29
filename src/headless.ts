@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { ApprovalStream, DESKTOP_FILE_TOOLS } from "./permissions/approval-stream";
+import { ApprovalStream } from "./permissions/approval-stream";
+import { DESKTOP_ALLOWED_TOOL_SET } from "./permissions/desktop-policy";
 import type { WritePolicy } from "./permissions/manager";
 
 import { runForge } from "./sdk";
@@ -174,8 +175,8 @@ export function parseArgs(argv: string[]): HeadlessOptions {
 
   options.prompt = words.join(" ").trim();
   if (options.approvalStream && (options.output !== "stream-json" || options.yes || options.plan || options.prompt ||
-      !options.allowedTools?.length || options.allowedTools.some(t=>!(DESKTOP_FILE_TOOLS as readonly string[]).includes(t)))) {
-    throw new UsageError("Approval stream requires stream-json, framed stdin and an explicit file-tool allowlist; no --yes or --plan.");
+      !options.allowedTools?.length || options.allowedTools.some(t=>!DESKTOP_ALLOWED_TOOL_SET.has(t)))) {
+    throw new UsageError("Approval stream requires stream-json, framed stdin and an explicit Desktop tool allowlist; no --yes or --plan.");
   }
   return options;
 }

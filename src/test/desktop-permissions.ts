@@ -24,6 +24,15 @@ try {
     preview: () => "diff",
   };
   const authorize=(path:string)=>manager.authorizeDetailed(edit,{path});
+  const fetch: ForgeTool = {
+    name: "web_fetch",
+    access: "write",
+    definition: { type: "function", function: { name: "web_fetch" } },
+    validate: () => null,
+    run: async () => { throw new Error("Permission test must not execute a tool"); },
+    permissionKey: () => "web_fetch:example.com",
+    preview: () => "Fetch public page: https://example.com/docs",
+  };
   manager.setWritePolicy("auto");
   assert.equal((await authorize("normal.txt")).allowed,false); // untrusted fallback
   assert.equal(prompts,1);
@@ -43,7 +52,11 @@ try {
   assert.equal((await authorize("blocked.txt")).via,"rule-deny");
   assert.equal((await manager.authorizeDetailed({...edit,name:"run_command"},{command:"npm test"})).via,"policy-deny");
   assert.equal((await manager.authorizeDetailed({...edit,access:"execute"},{path:"normal.txt"})).via,"policy-deny");
-  assert.equal(prompts,5);
+  allow=true;
+  assert.equal((await manager.authorizeDetailed(fetch,{url:"https://example.com/docs"})).via,"user");
+  manager.setWritePolicy("auto");
+  assert.equal((await manager.authorizeDetailed(fetch,{url:"https://example.com/docs"})).via,"policy-deny");
+  assert.equal(prompts,6);
   manager.setWritePolicy(undefined);
   assert.equal((await authorize("allowed.txt")).via,"rule-allow");
 } finally {

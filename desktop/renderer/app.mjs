@@ -195,6 +195,8 @@ function renderControls(){
   $("permission").value=chat.permission;
   $("permission").disabled=busy()||choosing||checkingTrust||!api||$("quick").checked;
   text("permission-status",$("quick").checked?"Chat only":chat.permission==="edit"?"Review edits":chat.permission==="auto"?"Auto file edits":"Read-only");
+  text("mode-description",chat.profile==="code"?"Git inspection · repo map · knowledge graph":"Workspace tasks · public fetch by approval");
+  $("profile").title=chat.profile==="code"?"Coding mode adds read-only Git and repository intelligence tools.":"General mode keeps codebase-specific Git and repository tools unavailable.";
   $("intelligence").disabled=busy()||choosing||!api||$("quick").checked;
   $("profile").disabled=busy()||choosing||!api;
   $("send").disabled=busy()||discovering||choosing||checkingTrust||confirmTrust!==null||!workspace||!eventsReady;
@@ -207,6 +209,7 @@ function renderApproval(){
   const pending=active().turn.approval;
   $("approval").hidden=!pending;
   if(!pending){text("approval-preview","");return;}
+  text("approval-title",pending.tool==="web_fetch"?"Approve public web fetch":"Approve file change");
   text("approval-tool",pending.tool);text("approval-preview",pending.preview);
   $("approve-change").disabled=$("reject-change").disabled=pending.submitting;
 }
@@ -225,7 +228,7 @@ $("refresh-models").addEventListener("click",refreshModels);
 $("quick").addEventListener("change",renderControls);
 $("permission").addEventListener("change",()=>{
   const chat=active(),next=$("permission").value;
-  if(next==="auto"&&(!trustInfo?.trusted||!window.confirm("Allow automatic file edits in this trusted workspace? Explicit ask rules still require approval. Shell and Git write tools are not enabled."))) {renderControls();return;}
+  if(next==="auto"&&(!trustInfo?.trusted||!window.confirm("Allow automatic file edits in this trusted workspace? Public web fetches are never auto-approved. Explicit ask rules still require approval. Shell and Git write tools are not enabled."))) {renderControls();return;}
   chat.permission=next;renderControls();
 });
 $("trust-action").addEventListener("click",()=>{if(trustInfo&&!busy()&&!checkingTrust){confirmTrust=!trustInfo.trusted;renderControls()}});

@@ -3,6 +3,7 @@ import { terminal } from "../cli/terminal";
 import type { ForgeTool } from "../tools/types";
 import type { ProjectTrust } from "./trust";
 import { evaluateRules, subjectOf, type RuleMatch } from "./rules";
+import { DESKTOP_AUTO_WRITE_TOOL_SET, DESKTOP_REVIEW_WRITE_TOOL_SET } from "./desktop-policy";
 
 export type ApprovalRequest = {
   tool: string;
@@ -167,7 +168,10 @@ export class PermissionManager {
       return { allowed: false, via: "policy-deny" };
     }
 
-    if (this.writePolicy && !["create_file", "edit_file", "multi_edit_file"].includes(tool.name)) {
+    if (this.writePolicy === "review" && !DESKTOP_REVIEW_WRITE_TOOL_SET.has(tool.name)) {
+      return { allowed: false, via: "policy-deny" };
+    }
+    if (this.writePolicy === "auto" && !DESKTOP_AUTO_WRITE_TOOL_SET.has(tool.name)) {
       return { allowed: false, via: "policy-deny" };
     }
     const mustAsk = match?.decision === "ask";

@@ -6,7 +6,7 @@ import { limits } from "./session/limits";
 import { startMcp, stopMcp } from "./mcp/client";
 import { projectTrust } from "./permissions/trust";
 import type { ApprovalHandler, WritePolicy } from "./permissions/manager";
-import { DESKTOP_FILE_TOOLS } from "./permissions/approval-stream";
+import { DESKTOP_ALLOWED_TOOL_SET } from "./permissions/desktop-policy";
 import { knownPermissionMode, scopedPermissionMode } from "./session/permission-context";
 import type { TokenUsage } from "./session/agent-session";
 import type { AgentEvent } from "./session/events";
@@ -73,8 +73,8 @@ export async function runForge(options: RunOptions): Promise<RunResult> {
 
   try {
     if (options.writePolicy && (options.yes || options.plan || !options.allowedTools?.length ||
-        options.allowedTools.some(t=>!(DESKTOP_FILE_TOOLS as readonly string[]).includes(t)))) {
-      throw new Error("File-edit permission policy requires an explicit file-tool allowlist; no --yes or plan mode.");
+        options.allowedTools.some(t=>!DESKTOP_ALLOWED_TOOL_SET.has(t)))) {
+      throw new Error("Desktop permission policy requires an explicit Desktop tool allowlist; no --yes or plan mode.");
     }
     if (options.maxTurns !== undefined) {
       if (!Number.isInteger(options.maxTurns) || options.maxTurns < 1) {
