@@ -35,16 +35,22 @@ The desktop manifest is separate, and npm/Cargo lockfiles should be generated
 and committed after the first successful dependency resolution on a native
 development machine. No runtime dependencies were added to the CLI package.
 
-Choose a workspace, select General or Coding from the **Mode** selector,
-select an installed model from the dropdown (refresh after installing one),
+Choose General or Coding from the **Mode** selector. General can start a
+standalone conversation without a folder; choose a workspace whenever you want
+Forge to work with local files. Coding requires a selected workspace. Once a
+workspace is selected, you can select an installed model from the dropdown
+(refresh after installing one),
 and ask a question. You can switch modes between turns without starting a new
 conversation; the same saved session history is resumed with the newly selected
 profile. Assistant messages are labeled with the mode used for that turn.
 
-**General mode** offers workspace read/search tools and, when **Edit · ask** is
-selected, public-page fetching with a separate approval for each URL.
-**Coding mode** adds read-only Git status/diff/history, repository maps and the
-project knowledge graph (when available). Both modes use the same file-write
+**General mode** works without a selected folder for ordinary chat. In that
+standalone state it has no local filesystem tools; **Edit · ask** enables only
+public-page fetching, with a separate approval for each URL. After selecting a
+workspace, General also offers workspace read/search tools.
+**Coding mode** requires a selected repository and adds read-only Git
+status/diff/history, repository maps and the project knowledge graph (when
+available). Both modes use the same file-write
 permission controls. The renderer cannot supply tool names: the native bridge
 derives a fixed allowlist from the selected mode and permission setting. Leave the model blank to use Forge's configured
 default. Discovery uses the configured model server and lists explicitly configured hosted models without querying additional hosted providers. Model names are not proof of chat capabilities (embedding-only models may appear). If discovery fails, the configured default remains usable. Chat only omits all agent tools for that turn, caps it at one model iteration, and disables the experimental context policies. Its explicit empty tool allowlist now takes the direct-answer route instead of the agent's end-of-task summary. Workspace and prior session context, plus existing runtime startup behaviour, still apply. Use it for self-contained questions, not fresh repository analysis. Total elapsed, current model call time and first chunk time appear during streaming. The Context intelligence checkbox controls the four opt-in agent
@@ -79,10 +85,12 @@ actual edit request, Forge should submit the proposed change to the approval
 dialog, not ask you to type yes in chat. A draft-only request can still be
 answered without requesting a write.
 
-Each new conversation defaults to **Read-only**. The composer offers **Edit · ask**
-(review every file create/edit/multi-edit and every public web fetch) and
-**Auto · file edits** (explicit opt-in, automatically applies only ordinary
-file writes in an already-trusted project). Auto never auto-approves web
+Each new conversation defaults to **Read-only**. Without a selected workspace,
+Read-only is chat-only and Edit · ask enables only separately approved public
+web fetches; Auto has no tools. After selecting a workspace, the composer offers
+**Edit · ask** (review every file create/edit/multi-edit and every public web
+fetch) and **Auto · file edits** (explicit opt-in, automatically applies only
+ordinary file writes in an already-trusted project). Auto never auto-approves web
 fetches. It falls back to review in an untrusted project and prompts for
 explicit ask rules. Deny rules always win; review mode does not inherit allow
 rules, persistent grants, or yolo. Chat only disables all tools irrespective of
@@ -104,8 +112,11 @@ shared CLI registry, not `--yes`.
 
 - Native folder picker; one active turn. No raw command, arbitrary executable,
   workspace path or session ID is accepted from the renderer.
-- General offers workspace read/search tools; Coding additionally offers
-  git_status, git_diff, git_log, repo_map and graph_query. Edit · ask adds
+- General works without a workspace but has no local filesystem access in that
+  state; Edit · ask can use only separately approved public web fetches. Coding
+  requires a selected repository. With a workspace selected, General offers
+  workspace read/search tools and Coding additionally offers git_status,
+  git_diff, git_log, repo_map and graph_query. Edit · ask adds
   create_file, edit_file, multi_edit_file and the separately approved web_fetch.
   Auto adds only the file-write tools and never web_fetch. No shell, Git write,
   diagnostics, language-server process or arbitrary MCP tools are exposed.

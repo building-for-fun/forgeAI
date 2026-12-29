@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 #[derive(Clone)]
-struct ChatSession { workspace: PathBuf, session: Option<String> }
+struct ChatSession { workspace: Option<PathBuf>, session: Option<String> }
 
 struct Active {
     chat_id: String,
@@ -164,13 +164,26 @@ async fn set_workspace_trust(window:WebviewWindow,state:State<'_,Runtime>,value:
 }
 
 #[tauri::command]
-fn run_turn(window: WebviewWindow, state: State<'_, Runtime>, request: Request) -> Result<(), String> {
+fn run_turn(window: WebviewWindow, app: AppHandle, state: State<'_, Runtime>, request: Request) -> Result<(), String> {
     trusted(&window)?;
     request.validate()?;
     let runtime = state.inner().clone();
     let mut data = runtime.0.lock().map_err(|_| "Runtime unavailable.")?;
     if data.active.is_some() || data.choosing || data.listing { return Err("Forge is busy.".into()); }
-    let workspace = data.workspace.clone().ok_or("Choose a workspace first.")?;
+    let workspace = data.workspace.clone();
+    request.validate_workspace(workspace.is_some())?;
+    let has_workspace = workspace.is_some();
+    let cwd = if let Some(path) = workspace.as_ref() {
+        path.clone()
+    } else {
+        let scratch = app.path().app_cache_dir()
+            .map_err(|_| "Forge cache directory is unavailable.")?
+            .join("general")
+            .join(&request.chat_id);
+        std::fs::create_dir_all(&scratch)
+            .map_err(|_| "Could not prepare a standalone General session.")?;
+        scratch
+    };
     let saved = data.chats.get(&request.chat_id).cloned();
     if let Some(ref saved) = saved {
         if saved.workspace != workspace {
@@ -186,8 +199,8 @@ fn run_turn(window: WebviewWindow, state: State<'_, Runtime>, request: Request) 
     }
     let node = std::env::var_os("npm_node_execpath").unwrap_or_else(|| "node".into());
     let mut cmd = Command::new(node);
-    let args = request.args(saved.as_ref().and_then(|s| s.session.as_deref()))?;
-    cmd.arg(launcher).args(args).current_dir(&workspace)
+    let args = request.args(saved.as_ref().and_then(|s| s.session.as_deref()), has_workspace)?;
+    cmd.arg(launcher).args(args).current_dir(&cwd)
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     // Coding verification can spawn test commands outside the model tool loop.
     // Keep desktop edit modes file-only; configured hooks/MCP still apply.
@@ -203,7 +216,7 @@ fn run_turn(window: WebviewWindow, state: State<'_, Runtime>, request: Request) 
     }
     let mut child = cmd.spawn().map_err(|e| format!("Could not start Forge (Node 22+ required): {e}"))?;
     let stdin = Arc::new(Mutex::new(child.stdin.take()));
-    let approval_stream = request.interactive_approval();
+    let approval_stream = request.interactive_approval(has_workspace);
     let stdout = child.stdout.take().expect("piped stdout");
     let child = Arc::new(Mutex::new(child));
     let cancelled = Arc::new(AtomicBool::new(false));

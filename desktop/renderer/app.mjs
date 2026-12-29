@@ -22,17 +22,24 @@ const shortcuts=[
   ["Review the roadmap","What are the next priorities in this project?","Turn documentation into next steps."],
 ];
 function renderWelcome(){
+  const chat=active(), standalone=!workspace&&chat.profile==="general";
   const section=node("div","welcome");
   section.append(node("div","hero-mark","F"),node("h1","","What are we working on?"),
-    node("p","",workspace?"Ask a question about your files. Forge can inspect your workspace, find relevant evidence and explain what it finds.":"Open a workspace to start a conversation with Forge."));
+    node("p","",workspace?"Ask a question about your files. Forge can inspect your workspace, find relevant evidence and explain what it finds.":standalone?"Ask a general question, draft something, or explore an idea. Open a folder whenever you want Forge to work with local files.":"Choose a workspace to enable Coding mode."));
+  const standaloneShortcuts=[
+    ["Explain a concept","Explain a concept in simple terms with a practical example.","Understand a topic or idea."],
+    ["Draft something","Help me draft a clear, thoughtful message.","Write and refine content."],
+    ["Plan an idea","Help me turn an idea into a practical plan.","Organize thoughts into next steps."]
+  ];
   const cards=node("div","suggestions");
-  for(const [label,prompt,description] of shortcuts){
+  for(const [label,prompt,description] of (workspace?shortcuts:standalone?standaloneShortcuts:[])){
     const button=node("button","suggestion");button.type="button";
     button.append(node("strong","",label),node("small","",description));
     button.disabled=busy();button.addEventListener("click",()=>{$("prompt").value=prompt;$("prompt").focus()});
     cards.append(button);
   }
-  section.append(cards);return section;
+  if(workspace||standalone)section.append(cards);
+  return section;
 }
 const messageNodes=new WeakMap();
 let displayedChat=null;
@@ -82,6 +89,7 @@ function renderSidebar(){
   text("folder-name",workspace?workspace.split(/[\\/]/).filter(Boolean).at(-1)||workspace:"Open a folder");
   text("folder-path",workspace||"Choose files to work with");
   $("choose-folder").title=workspace||"Choose workspace";
+  text("workspace-mode-status",workspace?"Local workspace":"Standalone chat");
   text("chat-title",active().title);text("chat-subtitle",workspace||"No workspace selected");
 }
 function renderInspector(){
@@ -191,19 +199,21 @@ function renderControls(){
   const chat=active();
   for(const id of ["new-chat","choose-folder","model","quick","refresh-models"])$(id).disabled=busy()||discovering||choosing||checkingTrust||!api;
   $("refresh-models").disabled ||= !workspace;
-  $("permission").querySelector('option[value="auto"]').disabled=!trustInfo?.trusted;
+  $("permission").querySelector('option[value="auto"]').disabled=!workspace||!trustInfo?.trusted;
   $("permission").value=chat.permission;
   $("permission").disabled=busy()||choosing||checkingTrust||!api||$("quick").checked;
-  text("permission-status",$("quick").checked?"Chat only":chat.permission==="edit"?"Review edits":chat.permission==="auto"?"Auto file edits":"Read-only");
-  text("mode-description",chat.profile==="code"?"Git inspection · repo map · knowledge graph":"Workspace tasks · public fetch by approval");
-  $("profile").title=chat.profile==="code"?"Coding mode adds read-only Git and repository intelligence tools.":"General mode keeps codebase-specific Git and repository tools unavailable.";
+  text("permission-status",$("quick").checked?"Chat only":!workspace?(chat.permission==="edit"?"Public fetch · approval":"Standalone · no local tools"):chat.permission==="edit"?"Review edits":chat.permission==="auto"?"Auto file edits":"Read-only");
+  text("mode-description",chat.profile==="code"?"Git inspection · repo map · knowledge graph":workspace?"Workspace tasks · public fetch by approval":"Standalone chat · optional approved web fetch");
+  $("profile").title=chat.profile==="code"?"Coding mode adds read-only Git and repository intelligence tools.":"General mode can run without a workspace; local file tools require selecting a folder.";
   $("intelligence").disabled=busy()||choosing||!api||$("quick").checked;
   $("profile").disabled=busy()||choosing||!api;
-  $("send").disabled=busy()||discovering||choosing||checkingTrust||confirmTrust!==null||!workspace||!eventsReady;
+  $("send").disabled=busy()||discovering||choosing||checkingTrust||confirmTrust!==null||(!workspace&&chat.profile==="code")||!eventsReady;
+  $("prompt").placeholder=workspace?"Ask Forge about your workspace…":chat.profile==="code"?"Choose a workspace to use Coding mode…":"Ask Forge anything…";
+  if(!workspace)text("model-status","Using the configured default model. Open a workspace to discover installed models.");
   $("stop").hidden=!busy();
   $("prompt").disabled=busy()||!api;
   renderTrust();
-  text("run-status",api?(chat.turn.status||(workspace?($("quick").checked?"Chat only: no file tools for this turn.":""):"Choose a folder to begin.")):"Run this preview using npm run dev in desktop.");
+  text("run-status",api?(chat.turn.status||(workspace?($("quick").checked?"Chat only: no file tools for this turn.":""):chat.profile==="code"?"Choose a workspace to use Coding mode.":$("quick").checked?"Chat only: no tools for this turn.":chat.permission==="edit"?"Standalone General · public fetch requires approval; local files are unavailable.":"Standalone General · local file tools are unavailable.")):"Run this preview using npm run dev in desktop.");
 }
 function renderApproval(){
   const pending=active().turn.approval;
@@ -238,7 +248,7 @@ $("trust-refresh").addEventListener("click",()=>updateTrust());
 $("approve-change").addEventListener("click",()=>decideApproval(true));
 $("reject-change").addEventListener("click",()=>decideApproval(false));
 $("new-chat").addEventListener("click",()=>{if(busy())return;createChat();$("prompt").value="";render();$("prompt").focus()});
-$("profile").addEventListener("change",()=>{if(!busy()){active().profile=$("profile").value;renderControls()}});
+$("profile").addEventListener("change",()=>{if(!busy()){active().profile=$("profile").value;renderMessages();renderControls()}});
 $("choose-folder").addEventListener("click",async()=>{
   if(!api||busy()||discovering||choosing||checkingTrust)return;
   confirmTrust=null;choosing=true;renderControls();
@@ -259,8 +269,9 @@ $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.met
 $("composer").addEventListener("submit",async e=>{
   e.preventDefault();
   const prompt=$("prompt").value.trim();
-  if(!prompt||!eventsReady||!workspace||busy()||discovering||choosing||checkingTrust||confirmTrust!==null)return;
-  const chat=active();chat.turn=newTurn();chat.turn.status="Starting Forge…";chat.turn.startedAt=performance.now();
+  const chat=active();
+  if(!prompt||!eventsReady||(!workspace&&chat.profile==="code")||busy()||discovering||choosing||checkingTrust||confirmTrust!==null)return;
+  chat.turn=newTurn();chat.turn.status="Starting Forge…";chat.turn.startedAt=performance.now();
   if(!chat.messages.length)chat.title=prompt.replace(/\s+/g," ").slice(0,60);
   const turnProfile=chat.profile;
   chat.messages.push({role:"user",text:prompt,profile:turnProfile},{role:"assistant",turn:chat.turn,profile:turnProfile});

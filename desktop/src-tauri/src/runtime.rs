@@ -60,13 +60,30 @@ impl Request {
         Ok(())
     }
 
-    pub fn interactive_approval(&self) -> bool {
-        !self.quick && self.permission != PermissionMode::ReadOnly
+    pub fn validate_workspace(&self, has_workspace: bool) -> Result<(), String> {
+        if !has_workspace && self.profile != "general" {
+            return Err("Choose a workspace before using Coding mode.".into());
+        }
+        Ok(())
     }
 
-    fn allowed_tools(&self) -> &'static str {
+    pub fn interactive_approval(&self, has_workspace: bool) -> bool {
+        !self.quick && if has_workspace {
+            self.permission != PermissionMode::ReadOnly
+        } else {
+            self.profile == "general" && self.permission == PermissionMode::Edit
+        }
+    }
+
+    fn allowed_tools(&self, has_workspace: bool) -> &'static str {
         if self.quick {
             return "";
+        }
+        if !has_workspace {
+            return match (self.profile.as_str(), self.permission) {
+                ("general", PermissionMode::Edit) => "web_fetch",
+                _ => "",
+            };
         }
 
         match (self.profile.as_str(), self.permission) {
@@ -80,26 +97,38 @@ impl Request {
         }
     }
 
-    pub fn args(&self, session: Option<&str>) -> Result<Vec<String>, String> {
+    pub fn args(&self, session: Option<&str>, has_workspace: bool) -> Result<Vec<String>, String> {
         self.validate()?;
+        self.validate_workspace(has_workspace)?;
         let mut args: Vec<String> = [
             "-p", "--output-format", "stream-json", "--trace-context",
-            "--profile", &self.profile, "--allowed-tools", self.allowed_tools(),
-            "--max-turns", if self.quick { "1" } else { "8" },
+            "--profile", &self.profile, "--allowed-tools", self.allowed_tools(has_workspace),
+            "--max-turns", if self.quick || (!has_workspace && self.permission != PermissionMode::Edit) { "1" } else { "8" },
         ].iter().map(|s| s.to_string()).collect();
 
-        if self.interactive_approval() {
+        if self.interactive_approval(has_workspace) {
             args.extend(["--approval-stream".into(), (if self.permission==PermissionMode::Auto {"auto"} else {"review"}).into()]);
         }
 
         let mode_prompt = if self.profile == "code" {
             "Current mode: Coding. Use repo_map to orient in the codebase, and use git_status, git_diff or git_log when repository state/history is relevant. graph_query is available when the project has a graph. These code-intelligence tools are read-only. Do not assume shell, diagnostics, language-server processes, Git writes or arbitrary integrations are available."
-        } else {
+        } else if has_workspace {
             "Current mode: General. Help with everyday tasks, research, planning and writing; inspect workspace files only when relevant. Do not assume access to Git metadata, repository maps or code graphs in this mode."
+        } else {
+            "Current mode: General (standalone). Help with everyday tasks, research, planning and writing. No workspace is selected, so do not claim to inspect local files or project state. Public web fetch is available only when separately enabled by the current permission."
         };
 
         let permission_prompt = if self.quick {
             "Current turn: Chat only. Answer directly and concisely without tools. Do not claim to inspect files or current project state."
+        } else if !has_workspace {
+            match self.permission {
+                PermissionMode::ReadOnly =>
+                    "Current permission: Read-only. No workspace is selected, so answer directly without filesystem or project tools.",
+                PermissionMode::Edit =>
+                    "Current permission: Edit · ask. No workspace is selected; public web fetch is the only available tool and each fetch requires separate user approval. Workspace file tools are unavailable.",
+                PermissionMode::Auto =>
+                    "Current permission: Auto · file edits. No workspace is selected, so no file or web tools are available. Select and trust a workspace before using automatic file edits.",
+            }
         } else {
             match self.permission {
                 PermissionMode::ReadOnly =>
@@ -178,23 +207,23 @@ mod tests {
     #[test]
     fn arguments_are_read_only_and_prompt_is_not_a_flag() {
         let r = request();
-        let args = r.args(Some("abc123ef")).unwrap();
+        let args = r.args(Some("abc123ef"), true).unwrap();
         assert!(!args.contains(&"--yes".into()));
         assert!(!args.contains(&r.prompt));
         assert!(args.contains(&GENERAL_READ_TOOLS.into()));
         assert!(args.iter().any(|a|a.contains("Current permission: Read-only")));
-        assert!(r.args(Some("../../secret")).is_err());
+        assert!(r.args(Some("../../secret"), true).is_err());
     }
     #[test]
     fn mode_allowlists_are_distinct_and_fail_closed() {
         let general=request();
-        let general_args=general.args(None).unwrap();
+        let general_args=general.args(None, true).unwrap();
         assert_eq!(allowed(&general_args),GENERAL_READ_TOOLS);
         assert!(!allowed(&general_args).contains("git_status"));
         assert!(!allowed(&general_args).contains("repo_map"));
 
         let mut coding=request(); coding.profile="code".into();
-        let coding_args=coding.args(None).unwrap();
+        let coding_args=coding.args(None, true).unwrap();
         assert_eq!(allowed(&coding_args),CODING_READ_TOOLS);
         for tool in ["git_status","git_diff","git_log","repo_map","graph_query"] {
             assert!(allowed(&coding_args).contains(tool), "{tool} should be available in Coding mode");
@@ -206,20 +235,20 @@ mod tests {
     #[test]
     fn review_and_auto_permissions_have_separate_tool_capabilities() {
         let mut general=request(); general.permission=PermissionMode::Edit;
-        let review=general.args(None).unwrap();
+        let review=general.args(None, true).unwrap();
         assert_eq!(allowed(&review),GENERAL_REVIEW_TOOLS);
         assert!(allowed(&review).contains("web_fetch"));
         assert!(review.iter().any(|a|a=="review"));
         assert!(review.iter().any(|a|a.contains("Each file create/edit and each public web fetch requires a separate user approval")));
 
         general.permission=PermissionMode::Auto;
-        let auto=general.args(None).unwrap();
+        let auto=general.args(None, true).unwrap();
         assert_eq!(allowed(&auto),GENERAL_AUTO_TOOLS);
         assert!(!allowed(&auto).contains("web_fetch"));
         assert!(allowed(&auto).contains("create_file"));
 
         let mut coding=request(); coding.profile="code".into(); coding.permission=PermissionMode::Edit;
-        let coding_review=coding.args(None).unwrap();
+        let coding_review=coding.args(None, true).unwrap();
         assert_eq!(allowed(&coding_review),CODING_REVIEW_TOOLS);
         assert!(allowed(&coding_review).contains("repo_map"));
         assert!(allowed(&coding_review).contains("web_fetch"));
@@ -227,7 +256,7 @@ mod tests {
     #[test]
     fn quick_chat_never_offers_workspace_tools() {
         let mut r=request(); r.quick=true;
-        let args=r.args(None).unwrap();
+        let args=r.args(None, true).unwrap();
         assert_eq!(allowed(&args),"");
         assert_eq!(args[args.iter().position(|a|a=="--max-turns").unwrap()+1],"1");
         assert!(!args.contains(&"--approval-stream".into()));
@@ -237,16 +266,42 @@ mod tests {
     fn permission_defaults_and_unknown_modes_fail_closed() {
         let mut payload=serde_json::json!({"chatId":"chat-1","prompt":"test","profile":"general","model":"","intelligent":false});
         let r:Request=serde_json::from_value(payload.clone()).unwrap();
-        assert!(!r.interactive_approval());
+        assert!(!r.interactive_approval(true));
         payload["permission"]=serde_json::json!("unrestricted");
         assert!(serde_json::from_value::<Request>(payload).is_err());
     }
 
     #[test]
+    fn standalone_general_has_no_local_tools_and_only_approved_public_fetch() {
+        let mut general=request();
+        assert!(general.validate_workspace(false).is_ok());
+
+        let read_only=general.args(None,false).unwrap();
+        assert_eq!(allowed(&read_only),"");
+        assert!(!read_only.iter().any(|a|a=="--approval-stream"));
+
+        general.permission=PermissionMode::Edit;
+        let review=general.args(None,false).unwrap();
+        assert_eq!(allowed(&review),"web_fetch");
+        assert!(general.interactive_approval(false));
+        assert!(review.iter().any(|a|a=="review"));
+
+        general.permission=PermissionMode::Auto;
+        let auto=general.args(None,false).unwrap();
+        assert_eq!(allowed(&auto),"");
+        assert!(!general.interactive_approval(false));
+
+        let mut coding=request();
+        coding.profile="code".into();
+        assert!(coding.validate_workspace(false).is_err());
+        assert!(coding.args(None,false).is_err());
+    }
+
+    #[test]
     fn rejects_arbitrary_model_and_profile() {
         let mut r = request();
-        r.model = "--yes".into(); assert!(r.args(None).is_err());
-        r.model = "".into(); r.profile = "shell".into(); assert!(r.args(None).is_err());
+        r.model = "--yes".into(); assert!(r.args(None, true).is_err());
+        r.model = "".into(); r.profile = "shell".into(); assert!(r.args(None, true).is_err());
     }
     #[test]
     fn records_handle_fragmentation_oversize_and_bad_json() {
