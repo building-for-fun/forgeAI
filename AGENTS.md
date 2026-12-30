@@ -21,10 +21,16 @@
 - Write tools return `prepare()` → `{ preview, apply }`; mutate only in `apply()`.
 - Return `success()` / `rejected()` / `failure()`; never throw.
 - Permissions: `read` auto, `execute` denied, `write` needs approval unless `autoApprove()`. `run_command` is sandboxed, rejects shell operators, and auto-approves only read-only commands (`npm run typecheck|lint|test|build`, read-only `git`, `<tool> --version`); see `isSafeCommand` in `src/tools/shell/run-command.ts`.
-- Project instructions reload every turn, truncated at **3000 chars** — keep this file under that.
 - Config precedence: env > `~/.forge/.env` > `./.env`. Vars: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_TIMEOUT_MS`, `FORGE_MAX_ITERATIONS|CONTEXT_CHARS|TOOL_OUTPUT_CHARS`, `FORGE_NUM_CTX`, `FORGE_AUTO_CTX=0`, `FORGE_REDACT`, `FORGE_ALLOW_ENV`.
+- Project instructions reload every turn, truncated at **3000 chars** — keep this file under that.
 - Conventional commits (`feat:`, `fix:`, `refactor:`).
+
+## Documentation
+
+- Follow [the documentation strategy](docs/documentation-strategy.md); [docs/README.md](docs/README.md) is the central navigation page.
+- Update the relevant docs in the same change as CLI, configuration, SDK, tool, permission or user-visible behavior changes. Keep examples aligned with implementation; label proposed and experimental behavior clearly.
+- For user-visible features and fixes, update `CHANGELOG.md` under `[Unreleased]` in the same change. Include why it matters, how to try it, compatibility or limitations, and measured validation only when available.
 
 ## Release notes
 
-- For every user-visible feature or fix, update `CHANGELOG.md` under `[Unreleased]` in the same change. Include why it matters, how to try it, compatibility or limitations, and measured validation only when available. Promote notes to the exact version heading when bumping manifest and lockfile. GitHub releases use that section.
+Promote Unreleased notes to the exact version heading when bumping manifest and lockfile. GitHub releases use that section.
