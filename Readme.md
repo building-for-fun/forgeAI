@@ -1,6 +1,6 @@
 # Forge
 
-**A local-first agentic AI runtime for coding and everyday work.**
+**A local-first, developer-first agent platform.**
 
 Use local models through Ollama, connect hosted models when needed, and work
 with your files and tools from the terminal. Forge is designed to make smaller
@@ -42,12 +42,9 @@ Prefer a packaged installation? See [installation options](docs/user-guide/getti
 
 ## Documentation
 
-| Start here | Learn more |
-| --- | --- |
-| [Getting started](docs/user-guide/getting-started.md) | [Configuration and models](docs/user-guide/model-configuration.md) |
-| [Using Forge](docs/user-guide/usage.md) | [Skills, tools and integrations](docs/user-guide/integrations.md) |
-| [Headless mode and SDK](docs/headless.md) | [Safety and permissions](docs/safety.md) |
-| [Context and retrieval](docs/user-guide/README.md#context-and-retrieval) | [Full documentation](docs/user-guide/README.md) |
+Start at the [Forge documentation hub](docs/README.md) for tutorials, how-to
+guides, current references, architecture explanations, engineering notes and
+contributor resources.
 
 ## Project
 
