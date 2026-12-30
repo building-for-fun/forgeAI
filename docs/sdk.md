@@ -1,6 +1,6 @@
 # Current TypeScript SDK
 
-[Documentation home](README.md) · [Headless CLI](headless.md) · [Core architecture proposal](https://github.com/building-for-fun/forgeAI/pull/17)
+[Documentation home](README.md) · [Headless CLI](headless.md) · [Proposed Core architecture](core-architecture.md)
 
 **Status:** Current implementation reference for Forge v0.7.0. This page documents the SDK that exists today; it is not the proposed future Forge Core API.
 
@@ -162,4 +162,4 @@ The current SDK is an early in-process integration surface, not yet an isolated 
 
 For now, prefer sequential `runForge()` calls in one process and do not use it to execute concurrent jobs against different workspaces. If concurrent or multi-workspace execution is a requirement, use separate processes until runtime isolation is implemented.
 
-The [Core architecture proposal](https://github.com/building-for-fun/forgeAI/pull/17) describes a future direction for instance-scoped runtimes, sessions, policy and provider ownership. It is a proposal under review, not functionality exposed by the current SDK. This page will be updated when those public contracts are implemented and accepted.
+The [proposed Core architecture](core-architecture.md) describes a target direction for instance-scoped runtimes, sessions, policy and provider ownership. It is not implemented functionality or a frozen public API contract. This page will be updated as those contracts are designed, implemented and accepted.
