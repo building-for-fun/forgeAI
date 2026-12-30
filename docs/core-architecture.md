@@ -12,20 +12,48 @@ Its primary product is a reusable, local-first agent runtime and developer-facin
 
 The product relationship is:
 
-```text
-                    Forge Core
-       runtime · agents · sessions · context
-       providers · tools · permissions · events
-                         |
-             Public TypeScript SDK
-                         |
-              Application / transport API
-                         |
-        +----------------+----------------+
-        |                |                |
-       CLI            Desktop       External apps
-     reference        future          IDE / web /
-      client          client          automation
+```mermaid
+flowchart TB
+    subgraph CORE["Forge Core · modular monolith"]
+        direction TB
+        RUNTIME["Runtime lifecycle & orchestration"]
+        SESSION["Agents & sessions"]
+        CONTEXT["Context & retrieval"]
+        PROVIDERS["Model/provider adapters"]
+        CAPABILITIES["Tools, agents & extensions"]
+        POLICY["Permissions, trust & audit"]
+        EVENTS["Typed events & diagnostics"]
+
+        RUNTIME --> SESSION
+        SESSION --> CONTEXT
+        SESSION --> PROVIDERS
+        SESSION --> CAPABILITIES
+        SESSION --> POLICY
+        SESSION --> EVENTS
+    end
+
+    SDK["Public TypeScript SDK"]
+    TRANSPORT["Future local service adapter"]
+    CLI["CLI · reference client"]
+    DESKTOP["Desktop · future client"]
+    IDE["IDE integrations"]
+    APPS["Custom applications & automation"]
+
+    CORE --> SDK
+    SDK --> CLI
+    SDK --> DESKTOP
+    SDK --> IDE
+    SDK --> APPS
+    SDK -. "same contracts, separate process" .-> TRANSPORT
+    TRANSPORT -. "HTTP / event stream" .-> DESKTOP
+    TRANSPORT -. "HTTP / event stream" .-> APPS
+
+    classDef core fill:#e8f1ff,stroke:#4b77a8,color:#142b45
+    classDef api fill:#eaf7ef,stroke:#4e8965,color:#153923
+    classDef client fill:#f7f0e5,stroke:#a9874f,color:#3a2b12
+    class RUNTIME,SESSION,CONTEXT,PROVIDERS,CAPABILITIES,POLICY,EVENTS core
+    class SDK,TRANSPORT api
+    class CLI,DESKTOP,IDE,APPS client
 ```
 
 **Product rule:** Core owns reusable behavior. Applications own presentation and application-specific workflows.
@@ -194,6 +222,44 @@ The example is illustrative, not a frozen API signature. The first SDK design re
 
 A runtime may serve sessions from more than one workspace. Each session has an explicit workspace context. Runtime-level defaults and provider configuration may be shared, but workspace trust, grants and project discovery are scoped to the session workspace.
 
+The ownership boundary should look like this:
+
+```mermaid
+flowchart TB
+    subgraph PROCESS["One Node.js process"]
+        subgraph R1["ForgeRuntime A"]
+            A_SERVICES["Provider registry · tool registry · policy engine · MCP manager"]
+            A1["Session A1"]
+            A2["Session A2"]
+            WA["Workspace A"]
+            WB["Workspace B"]
+            A_SERVICES --> A1
+            A_SERVICES --> A2
+            A1 --- WA
+            A2 --- WB
+        end
+
+        subgraph R2["ForgeRuntime B"]
+            B_SERVICES["Independent providers · tools · policies · MCP manager"]
+            B1["Session B1"]
+            WC["Workspace C"]
+            B_SERVICES --> B1
+            B1 --- WC
+        end
+    end
+
+    A_SERVICES -.-|"No shared mutable state"| B_SERVICES
+
+    classDef runtime fill:#e8f1ff,stroke:#4b77a8,color:#142b45
+    classDef session fill:#eaf7ef,stroke:#4e8965,color:#153923
+    classDef workspace fill:#f7f0e5,stroke:#a9874f,color:#3a2b12
+    class A_SERVICES,B_SERVICES runtime
+    class A1,A2,B1 session
+    class WA,WB,WC workspace
+```
+
+Each runtime owns its mutable services. Sessions within a runtime share runtime-level services where appropriate, but retain their own conversation, turn state, cancellation and workspace association. Separate runtimes do not share mutable registries, approval handlers or caches.
+
 ### 5.2 ForgeSession
 
 A session is a durable conversation/lifecycle object owned by one runtime.
@@ -258,6 +324,45 @@ The application provides an approval adapter:
 - Future API: request event plus an authenticated response carrying an opaque approval ID.
 
 Approval IDs are bound to the originating runtime/session/turn and expire on cancellation, timeout or completion. A client cannot approve an arbitrary tool call by sending a tool name alone.
+
+The same policy path applies regardless of client:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as Application client
+    participant Session as ForgeSession
+    participant Agent as Agent runtime
+    participant Tools as Tool executor
+    participant Policy as Core policy engine
+    participant Approval as Client approval adapter
+
+    Client->>Session: send(prompt, signal)
+    Session->>Agent: execute turn with explicit context
+    Agent->>Tools: invoke tool(name, args, context)
+    Tools->>Policy: authorize(tool, args, workspace, session)
+
+    alt Read-only or policy auto-approved
+        Policy-->>Tools: allow
+    else Approval required
+        Policy-->>Approval: approval request + scoped ID
+        Approval-->>Client: display preview
+        Client-->>Approval: approve / reject
+        Approval->>Policy: resolve scoped approval ID
+        Policy-->>Tools: allow or deny
+    end
+
+    alt Allowed
+        Tools->>Tools: execute operation
+        Tools-->>Agent: structured result
+        Agent-->>Session: typed events + response
+        Session-->>Client: stream events / completion
+    else Denied
+        Tools-->>Agent: rejected result
+        Agent-->>Session: typed denial event
+        Session-->>Client: stream events / response
+    end
+```
 
 ### 5.6 Provider layer
 
