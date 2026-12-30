@@ -43,6 +43,7 @@ Machine-readable baselines are kept beside the engineering documents in `docs/`.
 ## Contribute and maintain Forge
 
 - [Development instructions](../AGENTS.md) — repository layout, commands, conventions and release-note expectations.
+- [Core migration baseline](core-migration-baseline.md) — current shared-state inventory, persistence compatibility and existing regression coverage.
 - [Development backlog](todo.md) — current implementation work; not a specification of shipped behavior.
 - [Releasing Forge](releasing.md) — versioning, package publishing and release procedure.
 - [Desktop distribution notes](desktop-distribution.md) — Desktop preview packaging and distribution work.
