@@ -23,7 +23,7 @@ For the documentation principles, page types and maintenance rules, see the [doc
 ## Build with Forge
 
 - [Current TypeScript SDK](sdk.md) — the implemented `runForge()` and `createAgentSession()` APIs, options, results, events and current limitations.
-- [Core architecture proposal](https://github.com/building-for-fun/forgeAI/pull/17) — runtime, session, isolation and public API boundaries; currently a draft under review, not yet a stable SDK contract.
+- [Proposed Core architecture](core-architecture.md) — target runtime, session, isolation and public API boundaries; describes intended direction, not current implementation.
 - [Comparison and roadmap notes](comparison-and-roadmap.md) — dated project assessment and historical planning context.
 
 The SDK guide documents the current v0.7.0 implementation. It distinguishes that in-process API from the proposed, not-yet-implemented multi-runtime Core contract.
@@ -51,7 +51,7 @@ Machine-readable baselines are kept beside the engineering documents in `docs/`.
 
 - New to Forge? Start with [Getting started](user-guide/getting-started.md).
 - Using Forge already? See [Using Forge](user-guide/usage.md).
-- Integrating Forge into an application? Start with the [current TypeScript SDK](sdk.md); read the [Core architecture proposal](https://github.com/building-for-fun/forgeAI/pull/17) for the future runtime direction.
+- Integrating Forge into an application? Start with the [current TypeScript SDK](sdk.md); read the [proposed Core architecture](core-architecture.md) for the target runtime direction.
 - Contributing code? Read [AGENTS.md](../AGENTS.md) and the [development backlog](todo.md).
 
 The documentation set follows [Diátaxis](documentation-strategy.md#2-use-diataxis-to-choose-the-kind-of-content) as a practical guide. Some current pages combine how-to and reference material; they will be separated when doing so improves clarity and the underlying interfaces are stable.
