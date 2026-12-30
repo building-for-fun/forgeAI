@@ -1,0 +1,21 @@
+{
+  "id": "legacy-session",
+  "root": "/workspace/forge-compat",
+  "title": "Legacy v0.7.0 conversation",
+  "updatedAt": "2026-12-01T12:00:00.000Z",
+  "profile": "code",
+  "mode": "build",
+  "plan": null,
+  "turns": [
+    [
+      {
+        "role": "user",
+        "content": "hello from the pre-Core session"
+      },
+      {
+        "role": "assistant",
+        "content": "This conversation was saved before Core extraction."
+      }
+    ]
+  ]
+}

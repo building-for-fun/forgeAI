@@ -1,0 +1,8 @@
+{
+  "projects": {
+    "/workspace/forge-compat": {
+      "trusted": true,
+      "grants": ["run_command", "edit_file"]
+    }
+  }
+}

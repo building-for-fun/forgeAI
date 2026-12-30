@@ -44,6 +44,11 @@ try {
 
   assert.equal(demo?.state, "connected");
   assert.deepEqual(demo?.tools.sort(), ["mcp__demo__boom", "mcp__demo__echo"]);
+  // Starting the singleton manager twice reuses its connected status snapshot.
+  const repeatedStart = await startMcp();
+  assert.equal(repeatedStart, statuses);
+  assert.equal(repeatedStart.filter((s) => s.state === "connected").length, 1);
+
   // Servers run in the OS sandbox when one exists.
   const { sandboxBackend, sandboxMode } = await import("../security/sandbox");
   assert.equal(demo?.sandboxed, Boolean(sandboxBackend()) && sandboxMode() !== "off");
@@ -73,5 +78,7 @@ try {
 
   console.log("mcp: ok");
 } finally {
+  // Shutdown is safe to call repeatedly and does not leak a child process.
+  await stopMcp();
   await stopMcp();
 }
