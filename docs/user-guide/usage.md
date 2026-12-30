@@ -113,6 +113,7 @@ forge setup
 forge setup vision
 ```
 
-Use [headless mode and SDK](../headless.md) for automation flags and examples,
-[safety](../safety.md) for rules and audit behavior, and [configuration](model-configuration.md)
-for model setup.
+Use the [headless CLI guide](../headless.md) for automation flags and examples,
+[the current TypeScript SDK guide](../sdk.md) for in-process integration,
+[safety](../safety.md) for rules and audit behavior, and
+[configuration](model-configuration.md) for model setup.

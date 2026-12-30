@@ -44,7 +44,8 @@ This is a practical classification of existing pages, not a claim that every pag
 | `docs/user-guide/model-configuration.md` | How-to / reference | Configuration guidance and current settings. |
 | `docs/user-guide/integrations.md` | How-to / reference | Skills, agents, MCP, LSP, hooks and tools. |
 | `docs/safety.md` | Explanation / how-to / reference | Security model, rules, approvals and sandbox behavior. |
-| `docs/headless.md` | How-to / reference | Headless CLI, output formats, current SDK entry point and examples. Split the CLI and SDK references when the public contracts warrant it. |
+| `docs/headless.md` | How-to / reference | Headless CLI, output formats, context tracing and command-line examples. |
+| `docs/sdk.md` | Reference / how-to | Current v0.7.0 TypeScript SDK surface, integration example, events and known limitations; distinguish it from the proposed Core API. |
 | `docs/core-architecture.md` | Explanation | Architecture proposal is currently under review in [PR #17](https://github.com/building-for-fun/forgeAI/pull/17); it is not an accepted implementation contract until reviewed and merged. |
 | `docs/releasing.md` | Maintainer how-to | Release and package publishing procedure. |
 | `docs/agent-intelligence.md` and retrieval documents | Explanation / engineering evidence | Experiments, methodology, limitations and measured results. |

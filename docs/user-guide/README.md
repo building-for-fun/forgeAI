@@ -12,7 +12,7 @@ developer integration and maintainer material, use the [central documentation hu
 ## Using Forge
 
 - [Using Forge](usage.md) — coding and general profiles, interactive workflow, session controls, attachments and context diagnostics.
-- [Headless mode](../headless.md) — non-interactive use, scripts, CI and the current SDK entry point.
+- [Headless CLI](../headless.md) — non-interactive use, scripts, CI and machine-readable output.
 
 ## Configuration and safety
 
@@ -29,6 +29,6 @@ developer integration and maintainer material, use the [central documentation hu
 - [Retrieval validation](../retrieval-validation.md) — frozen validation corpus, methodology and limitations.
 - [Context tracing](usage.md#context-diagnostics) — inspecting retrieved evidence in real Forge sessions.
 
-This page remains the user-focused entry point for existing links. The
+For in-process application integration, see the [current TypeScript SDK](../sdk.md). This page remains the user-focused entry point for existing links. The
 [documentation strategy](../documentation-strategy.md) explains how the wider
 documentation set is classified and maintained.
