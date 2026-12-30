@@ -1,6 +1,11 @@
-# Headless mode
+# Headless CLI
 
 Run Forge non-interactively for scripts, CI and automation. No TUI, no Node 26 needed (Node 22+ works).
+
+[Documentation home](README.md) · [SDK integration guide](sdk.md)
+
+This page covers the command-line interface. For in-process TypeScript integration,
+see the [current SDK guide](sdk.md).
 
 ```bash
 forge -p "your prompt" [options]
@@ -169,21 +174,9 @@ forge -p "Summarize README.md" --model qwen3:8b
 
 ## SDK
 
-Import Forge as a library (consumers need `tsx` or another TS loader):
+The TypeScript SDK is documented separately in [Current TypeScript SDK](sdk.md).
+This heading is retained so existing links to `headless.md#sdk` continue to work.
 
-```ts
-import { runForge } from "forge";
-
-const { result, sessionId, tools, usage } = await runForge({
-  prompt: "Summarize src/index.ts",
-  plan: true,           // read-only
-  maxTurns: 6,
-  // yes: true,         // allow writes
-  // resume: sessionId, // follow-up turn
-  // persist: false,    // don't save the session
-  // onEvent: (e) => {} // stream events
-});
-```
 
 ## Evals
 

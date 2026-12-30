@@ -18,15 +18,15 @@ For the documentation principles, page types and maintenance rules, see the [doc
 - [Configuration and models](user-guide/model-configuration.md) — local and hosted providers, environment settings and context sizing.
 - [Skills, tools and integrations](user-guide/integrations.md) — skills, custom agents, MCP, LSP, hooks, commands and Git tools.
 - [Safety and permissions](safety.md) — trust, rules, approvals, sandboxing and audit logs.
-- [Headless mode](headless.md) — non-interactive use, scripting, CI and machine-readable output.
+- [Headless CLI](headless.md) — non-interactive use, scripting, CI, output formats and context tracing.
 
 ## Build with Forge
 
-- [Headless mode and current SDK entry point](headless.md#sdk) — current `runForge()` integration example and event callback.
+- [Current TypeScript SDK](sdk.md) — the implemented `runForge()` and `createAgentSession()` APIs, options, results, events and current limitations.
 - [Core architecture proposal](https://github.com/building-for-fun/forgeAI/pull/17) — runtime, session, isolation and public API boundaries; currently a draft under review, not yet a stable SDK contract.
 - [Comparison and roadmap notes](comparison-and-roadmap.md) — dated project assessment and historical planning context.
 
-The SDK documentation is intentionally labelled as current/early-stage: the public runtime API is being designed and should not be treated as a finalized multi-runtime contract.
+The SDK guide documents the current v0.7.0 implementation. It distinguishes that in-process API from the proposed, not-yet-implemented multi-runtime Core contract.
 
 ## Understand the engineering
 
@@ -51,7 +51,7 @@ Machine-readable baselines are kept beside the engineering documents in `docs/`.
 
 - New to Forge? Start with [Getting started](user-guide/getting-started.md).
 - Using Forge already? See [Using Forge](user-guide/usage.md).
-- Integrating Forge into an application? Start with the [current SDK entry point](headless.md#sdk), and read the [Core architecture proposal](https://github.com/building-for-fun/forgeAI/pull/17) for work in progress.
+- Integrating Forge into an application? Start with the [current TypeScript SDK](sdk.md); read the [Core architecture proposal](https://github.com/building-for-fun/forgeAI/pull/17) for the future runtime direction.
 - Contributing code? Read [AGENTS.md](../AGENTS.md) and the [development backlog](todo.md).
 
 The documentation set follows [Diátaxis](documentation-strategy.md#2-use-diataxis-to-choose-the-kind-of-content) as a practical guide. Some current pages combine how-to and reference material; they will be separated when doing so improves clarity and the underlying interfaces are stable.
