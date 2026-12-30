@@ -46,6 +46,7 @@ This is a practical classification of existing pages, not a claim that every pag
 | `docs/safety.md` | Explanation / how-to / reference | Security model, rules, approvals and sandbox behavior. |
 | `docs/headless.md` | How-to / reference | Headless CLI, output formats, context tracing and command-line examples. |
 | `docs/sdk.md` | Reference / how-to | Current v0.7.0 TypeScript SDK surface, integration example, events and known limitations; distinguish it from the proposed Core API. |
+| `docs/core-concepts.md` | Explanation | Introduces the Core vocabulary and lifecycle; separates the current v0.7.0 SDK from the proposed target model. |
 | `docs/core-architecture.md` | Explanation | Proposed target architecture; describes intended direction, not current implementation or a frozen API contract. |
 | `docs/releasing.md` | Maintainer how-to | Release and package publishing procedure. |
 | `docs/agent-intelligence.md` and retrieval documents | Explanation / engineering evidence | Experiments, methodology, limitations and measured results. |
