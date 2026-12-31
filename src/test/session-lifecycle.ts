@@ -48,19 +48,25 @@ function writeCompletion(res: import("node:http").ServerResponse, answer: string
   res.end("data: [DONE]\n\n");
 }
 
+let holdNextProviderRequest = true;
+const receivedRequestPaths: string[] = [];
+
 const server = createServer((req, res) => {
+  receivedRequestPaths.push(`${req.method ?? "UNKNOWN"} ${req.url ?? "/"}`);
   let raw = "";
   req.setEncoding("utf8");
   req.on("data", (chunk) => {
     raw += chunk;
   });
   req.on("end", () => {
-    const body = JSON.parse(raw);
-    const messages = Array.isArray(body.messages) ? body.messages : [];
-    const lastUser = [...messages].reverse().find((message) => message.role === "user");
-    const prompt = typeof lastUser?.content === "string" ? lastUser.content : "";
-
-    if (prompt === "hold-until-aborted") {
+    // Hold the first provider completion request, independent of how the
+    // runtime serializes or enriches the user message in its context.
+    if (
+      holdNextProviderRequest &&
+      req.method === "POST" &&
+      req.url?.endsWith("/chat/completions")
+    ) {
+      holdNextProviderRequest = false;
       res.writeHead(200, {
         "content-type": "text/event-stream",
         "cache-control": "no-cache",
@@ -70,6 +76,11 @@ const server = createServer((req, res) => {
       markHeldRequestStarted();
       return;
     }
+
+    const body = JSON.parse(raw);
+    const messages = Array.isArray(body.messages) ? body.messages : [];
+    const lastUser = [...messages].reverse().find((message) => message.role === "user");
+    const prompt = typeof lastUser?.content === "string" ? lastUser.content : "";
 
     writeCompletion(res, "answer:" + prompt);
   });
@@ -116,7 +127,10 @@ try {
   await Promise.race([
     heldRequestStarted,
     new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("Timed out waiting for held provider request")), 10_000)
+      setTimeout(() => reject(new Error(
+        "Timed out waiting for held provider request; received: " +
+          (receivedRequestPaths.join(", ") || "no HTTP requests")
+      )), 10_000)
     ),
   ]);
   console.log("session-lifecycle: held request started");
