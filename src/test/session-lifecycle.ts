@@ -78,7 +78,8 @@ const server = createServer((req, res) => {
     }
 
     const body = JSON.parse(raw);
-    const messages = Array.isArray(body.messages) ? body.messages : [];
+    const messages: Array<{ role?: string; content?: unknown }> =
+      Array.isArray(body.messages) ? body.messages : [];
     // The runtime may append a final-instruction user message. Respond to the
     // original prompt that started this session turn, not that instruction.
     const firstUser = messages.find((message) => message.role === "user");
