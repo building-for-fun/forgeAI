@@ -79,8 +79,10 @@ const server = createServer((req, res) => {
 
     const body = JSON.parse(raw);
     const messages = Array.isArray(body.messages) ? body.messages : [];
-    const lastUser = [...messages].reverse().find((message) => message.role === "user");
-    const prompt = typeof lastUser?.content === "string" ? lastUser.content : "";
+    // The runtime may append a final-instruction user message. Respond to the
+    // original prompt that started this session turn, not that instruction.
+    const firstUser = messages.find((message) => message.role === "user");
+    const prompt = typeof firstUser?.content === "string" ? firstUser.content : "";
 
     writeCompletion(res, "answer:" + prompt);
   });
