@@ -48,19 +48,25 @@ function writeCompletion(res: import("node:http").ServerResponse, answer: string
   res.end("data: [DONE]\n\n");
 }
 
+let holdNextProviderRequest = true;
+const receivedRequestPaths: string[] = [];
+
 const server = createServer((req, res) => {
+  receivedRequestPaths.push(`${req.method ?? "UNKNOWN"} ${req.url ?? "/"}`);
   let raw = "";
   req.setEncoding("utf8");
   req.on("data", (chunk) => {
     raw += chunk;
   });
   req.on("end", () => {
-    const body = JSON.parse(raw);
-    const messages = Array.isArray(body.messages) ? body.messages : [];
-    const lastUser = [...messages].reverse().find((message) => message.role === "user");
-    const prompt = typeof lastUser?.content === "string" ? lastUser.content : "";
-
-    if (prompt === "hold-until-aborted") {
+    // Hold the first provider completion request, independent of how the
+    // runtime serializes or enriches the user message in its context.
+    if (
+      holdNextProviderRequest &&
+      req.method === "POST" &&
+      req.url?.endsWith("/chat/completions")
+    ) {
+      holdNextProviderRequest = false;
       res.writeHead(200, {
         "content-type": "text/event-stream",
         "cache-control": "no-cache",
@@ -70,6 +76,14 @@ const server = createServer((req, res) => {
       markHeldRequestStarted();
       return;
     }
+
+    const body = JSON.parse(raw);
+    const messages: Array<{ role?: string; content?: unknown }> =
+      Array.isArray(body.messages) ? body.messages : [];
+    // The runtime may append a final-instruction user message. Respond to the
+    // original prompt that started this session turn, not that instruction.
+    const firstUser = messages.find((message) => message.role === "user");
+    const prompt = typeof firstUser?.content === "string" ? firstUser.content : "";
 
     writeCompletion(res, "answer:" + prompt);
   });
@@ -94,14 +108,14 @@ try {
   const firstOutcomes: string[] = [];
   const secondOutcomes: string[] = [];
   const first = createAgentSession({
-    profile: "code",
+    profile: "code", // Exercise the provider-backed agent path; "general" may short-circuit this prompt.
     maxTurns: 1,
     onEvent: (event) => {
       if (event.type === "model.finished") firstOutcomes.push(event.metrics.outcome);
     },
   });
   const second = createAgentSession({
-    profile: "code",
+    profile: "general",
     maxTurns: 1,
     onEvent: (event) => {
       if (event.type === "model.finished") secondOutcomes.push(event.metrics.outcome);
@@ -111,25 +125,38 @@ try {
   second.setModel("lifecycle-test");
 
   const abort = new AbortController();
+  console.log("session-lifecycle: waiting for held request");
   const cancelled = first.send("hold-until-aborted", abort.signal);
-  await heldRequestStarted;
+  await Promise.race([
+    heldRequestStarted,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error(
+        "Timed out waiting for held provider request; received: " +
+          (receivedRequestPaths.join(", ") || "no HTTP requests")
+      )), 10_000)
+    ),
+  ]);
+  console.log("session-lifecycle: held request started");
 
   await assert.rejects(
     first.send("same session must reject a concurrent turn"),
     /already processing/
   );
 
+  console.log("session-lifecycle: checking independent session");
   const independentAnswer = await second.send("independent-session");
   assert.equal(independentAnswer, "answer:independent-session");
   assert.equal(second.getTurnCount(), 1);
   assert.deepEqual(secondOutcomes, ["completed"]);
 
+  console.log("session-lifecycle: aborting first session");
   abort.abort(new Error("test cancellation"));
   await assert.rejects(cancelled, /test cancellation/);
   assert.deepEqual(firstOutcomes, ["aborted"]);
   assert.equal(first.getTurnCount(), 0);
 
   // A cancelled turn releases the session's busy guard; it can be used again.
+  console.log("session-lifecycle: retrying first session");
   const retry = await first.send("first-session-retry");
   assert.equal(retry, "answer:first-session-retry");
   assert.equal(first.getTurnCount(), 1);
