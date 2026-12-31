@@ -36,7 +36,9 @@ for (const file of files) {
       },
     },
   );
-  const timedOut = r.error?.code === "ETIMEDOUT";
+  // Node adds errno fields (including code) to spawn errors.
+  const spawnError = r.error as NodeJS.ErrnoException | undefined;
+  const timedOut = spawnError?.code === "ETIMEDOUT";
   const ok = r.status === 0 && !r.error;
   console.log(`${ok ? "PASS" : "FAIL"} ${file}`);
 
