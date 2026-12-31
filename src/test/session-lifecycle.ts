@@ -94,14 +94,14 @@ try {
   const firstOutcomes: string[] = [];
   const secondOutcomes: string[] = [];
   const first = createAgentSession({
-    profile: "code",
+    profile: "general",
     maxTurns: 1,
     onEvent: (event) => {
       if (event.type === "model.finished") firstOutcomes.push(event.metrics.outcome);
     },
   });
   const second = createAgentSession({
-    profile: "code",
+    profile: "general",
     maxTurns: 1,
     onEvent: (event) => {
       if (event.type === "model.finished") secondOutcomes.push(event.metrics.outcome);
