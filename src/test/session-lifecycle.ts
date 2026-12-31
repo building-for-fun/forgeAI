@@ -111,25 +111,35 @@ try {
   second.setModel("lifecycle-test");
 
   const abort = new AbortController();
+  console.log("session-lifecycle: waiting for held request");
   const cancelled = first.send("hold-until-aborted", abort.signal);
-  await heldRequestStarted;
+  await Promise.race([
+    heldRequestStarted,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("Timed out waiting for held provider request")), 10_000)
+    ),
+  ]);
+  console.log("session-lifecycle: held request started");
 
   await assert.rejects(
     first.send("same session must reject a concurrent turn"),
     /already processing/
   );
 
+  console.log("session-lifecycle: checking independent session");
   const independentAnswer = await second.send("independent-session");
   assert.equal(independentAnswer, "answer:independent-session");
   assert.equal(second.getTurnCount(), 1);
   assert.deepEqual(secondOutcomes, ["completed"]);
 
+  console.log("session-lifecycle: aborting first session");
   abort.abort(new Error("test cancellation"));
   await assert.rejects(cancelled, /test cancellation/);
   assert.deepEqual(firstOutcomes, ["aborted"]);
   assert.equal(first.getTurnCount(), 0);
 
   // A cancelled turn releases the session's busy guard; it can be used again.
+  console.log("session-lifecycle: retrying first session");
   const retry = await first.send("first-session-retry");
   assert.equal(retry, "answer:first-session-retry");
   assert.equal(first.getTurnCount(), 1);
