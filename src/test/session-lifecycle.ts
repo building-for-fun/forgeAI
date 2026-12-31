@@ -94,7 +94,7 @@ try {
   const firstOutcomes: string[] = [];
   const secondOutcomes: string[] = [];
   const first = createAgentSession({
-    profile: "general",
+    profile: "code", // Exercise the provider-backed agent path; "general" may short-circuit this prompt.
     maxTurns: 1,
     onEvent: (event) => {
       if (event.type === "model.finished") firstOutcomes.push(event.metrics.outcome);
