@@ -10,6 +10,7 @@ const LIVE = new Set([
   "test-stream.ts",
   "benchmark.ts",
 ]);
+const TEST_TIMEOUT_MS = 90_000;
 const dir = dirname(fileURLToPath(import.meta.url));
 const only = process.argv[2];
 const files = readdirSync(dir)
@@ -19,17 +20,40 @@ const files = readdirSync(dir)
 const failed: string[] = [];
 
 for (const file of files) {
+  // Emit before spawning so CI logs identify a test even if it never exits.
+  console.log(`RUN  ${file}`);
   const r = spawnSync(
     process.execPath,
     ["--import", "tsx", join(dir, file)],
-    { encoding: "utf8", env: { ...process.env, FORGE_HOME: join(dir, ".nohome"), FORGE_AUDIT: "0" } }
+    {
+      encoding: "utf8",
+      timeout: TEST_TIMEOUT_MS,
+      maxBuffer: 10 * 1024 * 1024,
+      env: {
+        ...process.env,
+        FORGE_HOME: join(dir, ".nohome"),
+        FORGE_AUDIT: "0",
+      },
+    },
   );
-  const ok = r.status === 0;
+  const timedOut = r.error?.code === "ETIMEDOUT";
+  const ok = r.status === 0 && !r.error;
   console.log(`${ok ? "PASS" : "FAIL"} ${file}`);
 
   if (!ok) {
     failed.push(file);
-    console.log((r.stdout + r.stderr).split("\n").slice(-15).join("\n"));
+    if (timedOut) {
+      console.error(`Timed out after ${TEST_TIMEOUT_MS / 1000}s: ${file}`);
+    } else if (r.error) {
+      console.error(`Could not run ${file}: ${r.error.message}`);
+    } else if (r.signal) {
+      console.error(`${file} terminated by signal ${r.signal}`);
+    } else {
+      console.error(`${file} exited with status ${r.status}`);
+    }
+
+    const output = [r.stdout, r.stderr].filter(Boolean).join("\n");
+    if (output) console.log(output.split("\n").slice(-30).join("\n"));
   }
 }
 
